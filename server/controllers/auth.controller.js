@@ -58,6 +58,7 @@ const login = async (req, res) => {
           user_id: user.user_id,
           username: user.username,
           role: user.role,
+          staff_id: user.staff_id ?? null,
         },
       },
     });
@@ -152,4 +153,19 @@ const register = async (req, res) => {
     });
   }
 };
-module.exports = { login, register };
+
+const logout = async (req, res) => {
+  try {
+    return res.status(200).json({
+      success: true,
+      message: "Đăng xuất thành công",
+    });
+  } catch (error) {
+    console.error("Lỗi đăng xuất", error.message);
+    return res.status(500).json({
+      success: false,
+      message: "Lỗi server khi đăng xuất",
+    });
+  }
+};
+module.exports = { login, register, logout };

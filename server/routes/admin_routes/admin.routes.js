@@ -1,7 +1,7 @@
 const express = require("express");
 const controller = require("../../controllers/admin_controller/AdminUser.controller");
 const { authenticate } = require("../../middlewares/auth.middleware");
-const { requireRole } = require("../../middlewares/rbac.middleware");
+const { authorization } = require("../../middlewares/rbac.middleware");
 const { ROLES } = require("../../config/roles");
 const medicineController = require("../../controllers/admin_controller/AdminMedicine.controller");
 const router = express.Router();
@@ -9,8 +9,8 @@ const departmentController = require("../../controllers/admin_controller/AdminDe
 const staffController = require("../../controllers/admin_controller/AdminStaff.controller");
 const scheduleController = require("../../controllers/admin_controller/AdminSchedule.controller");
 const statisticsController = require( "../../controllers/admin_controller/AdminStatistics.controller");
+router.use(authenticate, authorization(ROLES.ADMIN));
 
-router.use(authenticate, requireRole(ROLES.ADMIN));
 
 //Quan ly nhan vien
 router.get("/staff", staffController.getAllStaff);
@@ -50,9 +50,11 @@ router.post("/medicines", medicineController.createMedicine);
 router.put("/medicines/:id", medicineController.updateMedicine);
 router.delete("/medicines/:id", medicineController.deleteMedicine);
 
+
 // ADMIN STATISTICS
 router.get("/statistics/overview", statisticsController.getOverview);// Tổng quan thống kê
 router.get("/statistics/doctors", statisticsController.getDoctorStatistics);// Số lượt khám theo bác sĩ
 router.get("/statistics/staff", statisticsController.getStaffStatistics);// Thống kê nhân viên
 router.get("/statistics/low-stock", statisticsController.getLowStock);// Thuốc dưới ngưỡng tồn kho
+
 module.exports = router;
