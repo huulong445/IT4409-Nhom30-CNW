@@ -4,7 +4,7 @@ const appointmentController = require("../controllers/appointment.controller");
 const { authenticate } = require("../middlewares/auth.middleware");
 const { authorization } = require("../middlewares/rbac.middleware");
 const { ROLES } = require("../config/roles");
-
+const paymentController = require("../controllers/payment.controller");
 const router = express.Router();
 
 router.get(
@@ -30,6 +30,12 @@ router.post(
   authenticate,
   authorization(ROLES.PATIENT),
   appointmentController.createAppointment,
+);
+router.post(
+  "/invoices/:id/payments",
+  authenticate,
+  authorization(ROLES.PATIENT),
+  paymentController.createPaymentRequest,
 );
 
 module.exports = router;
