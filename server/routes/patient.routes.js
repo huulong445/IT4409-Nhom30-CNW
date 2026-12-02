@@ -19,6 +19,24 @@ router.get(
   authorization(ROLES.PATIENT),
   appointmentController.getAvailability,
 );
+router.get(
+  "/appointments",
+  authenticate,
+  authorization(ROLES.PATIENT),
+  patientController.getOwnAppointments,
+);
+router.get(
+  "/medical-records",
+  authenticate,
+  authorization(ROLES.PATIENT),
+  patientController.getOwnMedicalRecords,
+);
+router.get(
+  "/lab-results",
+  authenticate,
+  authorization(ROLES.PATIENT),
+  patientController.getOwnLabResults,
+);
 router.post(
   "/",
   authenticate,

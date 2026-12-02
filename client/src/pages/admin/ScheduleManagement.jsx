@@ -25,7 +25,7 @@ export default function ScheduleManagement() {
   const [departments, setDepartments] = useState([]);
 
   const [filters, setFilters] = useState({
-    staff_id: "",
+    staff_search: "",
     department_id: "",
     room_id: "",
     from: "",
@@ -83,7 +83,7 @@ export default function ScheduleManagement() {
     setLoading(true);
     setError("");
     const params = { page, limit: 20 };
-    for (const key of ["staff_id", "department_id", "room_id", "from", "to"]) {
+    for (const key of ["staff_search", "department_id", "room_id", "from", "to"]) {
       if (appliedFilters[key]) {
         params[key] = appliedFilters[key];
       }
@@ -114,13 +114,21 @@ export default function ScheduleManagement() {
     e.preventDefault();
     setPage(1);
     setAppliedFilters({
-      staff_id: filters.staff_id || undefined,
+      staff_search: filters.staff_search.trim() || undefined,
       department_id: filters.department_id || undefined,
       room_id: filters.room_id || undefined,
       from: filters.from || undefined,
       to: filters.to || undefined,
     });
   };
+
+  const clearFilters = () => {
+    setFilters({ staff_search: "", department_id: "", room_id: "", from: "", to: "" });
+    setAppliedFilters({});
+    setPage(1);
+  };
+
+  const activeFilterCount = Object.values(appliedFilters).filter(Boolean).length;
 
   const openCreate = () => {
     setEditingId(null);
@@ -255,77 +263,82 @@ export default function ScheduleManagement() {
         </div>
       )}
 
-      {/* Bộ lọc */}
-      <form onSubmit={handleApplyFilters} className="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-6 items-end">
-        <label className="text-xs font-medium text-slate-700">
-          Nhân viên
-          <select
-            value={filters.staff_id}
-            onChange={(e) => setFilters((p) => ({ ...p, staff_id: e.target.value }))}
-            className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs"
-          >
-            <option value="">Tất cả nhân viên</option>
-            {staffList.map((s) => (
-              <option key={s.staff_id} value={s.staff_id}>
-                {s.full_name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="text-xs font-medium text-slate-700">
-          Khoa/Phòng
-          <select
-            value={filters.department_id}
-            onChange={(e) => setFilters((p) => ({ ...p, department_id: e.target.value }))}
-            className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs"
-          >
-            <option value="">Tất cả khoa</option>
-            {departments.map((d) => (
-              <option key={d.department_id} value={d.department_id}>
-                {d.department_name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="text-xs font-medium text-slate-700">
-          Phòng trực
-          <select
-            value={filters.room_id}
-            onChange={(e) => setFilters((p) => ({ ...p, room_id: e.target.value }))}
-            className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs"
-          >
-            <option value="">Tất cả phòng</option>
-            {rooms.map((r) => (
-              <option key={r.room_id} value={r.room_id}>
-                {r.room_number} - {r.room_name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="text-xs font-medium text-slate-700">
-          Từ ngày
-          <input
-            type="date"
-            value={filters.from}
-            onChange={(e) => setFilters((p) => ({ ...p, from: e.target.value }))}
-            className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-2 text-xs"
-          />
-        </label>
-        <label className="text-xs font-medium text-slate-700">
-          Đến ngày
-          <input
-            type="date"
-            value={filters.to}
-            onChange={(e) => setFilters((p) => ({ ...p, to: e.target.value }))}
-            className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-2 text-xs"
-          />
-        </label>
-        <button
-          type="submit"
-          className="flex items-center justify-center gap-1.5 rounded-lg bg-[#004282] px-4 py-2 text-xs font-semibold text-white"
-        >
-          <Search size={14} /> Lọc lịch
-        </button>
+      <form onSubmit={handleApplyFilters} className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="font-semibold text-slate-800">Tra cứu và lọc lịch</h2>
+            <p className="mt-0.5 text-xs text-slate-500">Tìm theo mã nhân viên hoặc họ tên, kết hợp lọc khoa/phòng và thời gian.</p>
+          </div>
+          <span className="text-xs text-slate-500">{activeFilterCount} bộ lọc đang áp dụng</span>
+        </div>
+        <div className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-6">
+          <label className="text-xs font-medium text-slate-700 lg:col-span-2">
+            Nhân viên (ID hoặc tên)
+            <input
+              type="search"
+              value={filters.staff_search}
+              onChange={(e) => setFilters((p) => ({ ...p, staff_search: e.target.value }))}
+              placeholder="VD: 102 hoặc Nguyễn Văn A"
+              className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm placeholder:text-slate-400"
+            />
+          </label>
+          <label className="text-xs font-medium text-slate-700">
+            Khoa/Phòng
+            <select
+              value={filters.department_id}
+              onChange={(e) => setFilters((p) => ({ ...p, department_id: e.target.value }))}
+              className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm"
+            >
+              <option value="">Tất cả khoa</option>
+              {departments.map((d) => (
+                <option key={d.department_id} value={d.department_id}>
+                  {d.department_name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="text-xs font-medium text-slate-700">
+            Phòng trực
+            <select
+              value={filters.room_id}
+              onChange={(e) => setFilters((p) => ({ ...p, room_id: e.target.value }))}
+              className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm"
+            >
+              <option value="">Tất cả phòng</option>
+              {rooms.map((r) => (
+                <option key={r.room_id} value={r.room_id}>
+                  {r.room_number} - {r.room_name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="text-xs font-medium text-slate-700">
+            Từ ngày
+            <input
+              type="date"
+              value={filters.from}
+              onChange={(e) => setFilters((p) => ({ ...p, from: e.target.value }))}
+              className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm"
+            />
+          </label>
+          <label className="text-xs font-medium text-slate-700">
+            Đến ngày
+            <input
+              type="date"
+              value={filters.to}
+              onChange={(e) => setFilters((p) => ({ ...p, to: e.target.value }))}
+              className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm"
+            />
+          </label>
+          <div className="flex gap-2 lg:col-span-6">
+            <button type="submit" className="flex items-center justify-center gap-1.5 rounded-lg bg-[#004282] px-4 py-2 text-sm font-semibold text-white hover:bg-[#00366d]">
+              <Search size={15} /> Lọc lịch
+            </button>
+            <button type="button" onClick={clearFilters} disabled={!activeFilterCount && !Object.values(filters).some(Boolean)} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50">
+              Xóa bộ lọc
+            </button>
+          </div>
+        </div>
       </form>
 
       {/* Bảng lịch làm việc */}
@@ -352,7 +365,10 @@ export default function ScheduleManagement() {
                 <tr key={item.staff_shift_id} className="border-t border-slate-100">
                   <td className="p-4 font-mono">{item.staff_shift_id}</td>
                   <td className="p-4 font-semibold text-[#004282]">{formatDate(item.work_date)}</td>
-                  <td className="p-4 font-medium">{item.full_name}</td>
+                  <td className="p-4">
+                    <div className="font-medium text-slate-800">{item.full_name}</div>
+                    <div className="mt-0.5 text-xs text-slate-500">ID: {item.staff_id}</div>
+                  </td>
                   <td className="p-4 text-slate-600">{item.department_name}</td>
                   <td className="p-4">
                     {item.shift_name} ({String(item.start_time).slice(0, 5)}–{String(item.end_time).slice(0, 5)})

@@ -5,13 +5,14 @@ const validId = (value) => /^(?:[1-9]\d*)$/.test(String(value)) && Number(value)
 const validDate = (value) => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
 
 const getAssignments = async (req, res) => {
-  const { page = "1", limit = "20", staff_id, department_id, room_id, from, to } = req.query;
+  const { page = "1", limit = "20", staff_id, staff_search, department_id, room_id, from, to } = req.query;
   if (!validId(page) || !validId(limit) || Number(limit) > 100) return fail(res, 400, "page/limit không hợp lệ (limit tối đa 100)");
   for (const [key, value] of [["staff_id", staff_id], ["department_id", department_id], ["room_id", room_id]]) if (value !== undefined && !validId(value)) return fail(res, 400, `${key} không hợp lệ`);
+  if (staff_search !== undefined && (typeof staff_search !== "string" || staff_search.trim().length > 100)) return fail(res, 400, "staff_search phải là chuỗi, tối đa 100 ký tự");
   if ((from !== undefined && !validDate(from)) || (to !== undefined && !validDate(to))) return fail(res, 400, "from/to phải có định dạng YYYY-MM-DD hợp lệ");
   if (from && to && from > to) return fail(res, 400, "from không được sau to");
   try {
-    const result = await scheduleModel.getAll({ staffId: staff_id && Number(staff_id), departmentId: department_id && Number(department_id), roomId: room_id && Number(room_id), from, to, limit: Number(limit), offset: (Number(page) - 1) * Number(limit) });
+    const result = await scheduleModel.getAll({ staffId: staff_id && Number(staff_id), staffSearch: staff_search?.trim(), departmentId: department_id && Number(department_id), roomId: room_id && Number(room_id), from, to, limit: Number(limit), offset: (Number(page) - 1) * Number(limit) });
     return res.json({ success: true, data: result.rows, pagination: { page: Number(page), limit: Number(limit), total: result.total, total_pages: Math.ceil(result.total / Number(limit)) } });
   } catch (error) { console.error("AdminSchedule:", error.message); return fail(res, 500, "Lỗi server khi lấy lịch làm việc"); }
 };

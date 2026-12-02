@@ -65,14 +65,22 @@ export default function PatientLayout() {
               </Link>
             )}
 
-            {authChecking ? <span className="text-xs text-blue-100">Đang xác minh...</span> : user ? (
+            {authChecking ? (
+              <span className="text-xs text-blue-100">Đang xác minh...</span>
+            ) : user ? (
               <div className="flex items-center gap-2.5">
                 <div className="flex items-center gap-2 bg-white/15 px-3 py-1.5 rounded-xl border border-white/20">
-                  {user.avatar ? <img
-                    src={user.avatar}
-                    alt={user.fullName || user.username}
-                    className="w-7 h-7 rounded-full object-cover border border-white/40"
-                  /> : <span className="flex h-7 w-7 items-center justify-center rounded-full border border-white/40 bg-white/20 font-bold">{(user.fullName || user.username || "?").charAt(0)}</span>}
+                  {user.avatar ? (
+                    <img
+                      src={user.avatar}
+                      alt={user.fullName || user.username}
+                      className="w-7 h-7 rounded-full object-cover border border-white/40"
+                    />
+                  ) : (
+                    <span className="flex h-7 w-7 items-center justify-center rounded-full border border-white/40 bg-white/20 font-bold">
+                      {(user.fullName || user.username || "?").charAt(0)}
+                    </span>
+                  )}
                   <div className="text-left hidden sm:block">
                     <div className="text-xs font-bold text-white leading-tight">
                       {user.fullName}
