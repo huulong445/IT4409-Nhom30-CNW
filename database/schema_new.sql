@@ -159,6 +159,8 @@ CREATE TABLE medical_records (
     symptoms TEXT, -- Triệu chứng lâm sàng
     diagnosis_icd10 VARCHAR(20), -- Mã chẩn đoán quốc tế ICD-10
     notes TEXT,
+    patient_notes TEXT,
+    vital_signs JSON NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT fk_records_appointment FOREIGN KEY (appointment_id) 

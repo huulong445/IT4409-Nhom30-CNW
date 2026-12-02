@@ -3,7 +3,27 @@ const MedicalRecordModel = require('../../models/doctor_model/MedicalRecord.mode
 // POST /api/medical-records
 exports.CreateMedicalRecord = async (req, res) => {
     try {
-        const { appointment_id, patient_id, doctor_id, symptoms, diagnosis_icd10, notes } = req.body;
+        const {
+            appointment_id,
+            patient_id,
+            doctor_id,
+            symptoms,
+            diagnosis_icd10,
+            notes,
+            patient_notes,
+            vital_signs
+        } = req.body;
+
+        if (
+            (patient_notes !== undefined && patient_notes !== null && typeof patient_notes !== "string") ||
+            (vital_signs !== undefined && vital_signs !== null &&
+                (typeof vital_signs !== "object" || Array.isArray(vital_signs)))
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "patient_notes phải là chuỗi và vital_signs phải là object JSON",
+            });
+        }
 
         const result = await MedicalRecordModel.create({
             appointment_id,
@@ -11,7 +31,9 @@ exports.CreateMedicalRecord = async (req, res) => {
             doctor_id,
             symptoms,
             diagnosis_icd10,
-            notes
+            notes,
+            patient_notes,
+            vital_signs
         });
 
         return res.status(201).json({
@@ -76,9 +98,26 @@ exports.GetMedicalRecordsByName = async (req, res) => {
 exports.UpdateMedicalRecord = async (req, res) => {
     try {
         const { record_id } = req.query;
-        const { symptoms, diagnosis_icd10, notes } = req.body;
+        const { symptoms, diagnosis_icd10, notes, patient_notes, vital_signs } = req.body;
 
-        const result = await MedicalRecordModel.update(record_id, { symptoms, diagnosis_icd10, notes });
+        if (
+            (patient_notes !== undefined && patient_notes !== null && typeof patient_notes !== "string") ||
+            (vital_signs !== undefined && vital_signs !== null &&
+                (typeof vital_signs !== "object" || Array.isArray(vital_signs)))
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "patient_notes phải là chuỗi và vital_signs phải là object JSON",
+            });
+        }
+
+        const result = await MedicalRecordModel.update(record_id, {
+            symptoms,
+            diagnosis_icd10,
+            notes,
+            patient_notes,
+            vital_signs
+        });
 
         if (result.affectedRows === 0) {
             return res.status(404).json({ success: false, message: "Không tìm thấy bệnh án để cập nhật" });

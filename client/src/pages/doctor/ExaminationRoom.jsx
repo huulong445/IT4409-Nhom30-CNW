@@ -46,19 +46,6 @@ import {
   Eye
 } from 'lucide-react';
 
-// Danh mục thuốc khớp med_id trong database (schema/data mẫu) để kê đơn trực tiếp qua POST /doctor/prescriptions
-const DB_MEDICINES = [
-  { med_id: 1, name: "Paracetamol 500mg", unit: "Viên", unit_price: 800, defaultUsage: "1 viên khi sốt trên 38.5 độ C" },
-  { med_id: 2, name: "Amoxicillin 500mg", unit: "Viên", unit_price: 2500, defaultUsage: "1 viên x 3 lần/ngày sau ăn" },
-  { med_id: 4, name: "Omeprazole 20mg", unit: "Viên", unit_price: 1500, defaultUsage: "1 viên buổi sáng trước ăn 30 phút" },
-  { med_id: 6, name: "Metformin 500mg", unit: "Viên", unit_price: 600, defaultUsage: "1 viên x 2 lần/ngày trong bữa ăn" },
-  { med_id: 13, name: "Amlodipine 5mg", unit: "Viên", unit_price: 500, defaultUsage: "1 viên buổi sáng" },
-  { med_id: 14, name: "Telmisartan 40mg", unit: "Viên", unit_price: 3500, defaultUsage: "1 viên buổi sáng sau ăn" },
-  { med_id: 15, name: "Aspirin 81mg", unit: "Viên", unit_price: 400, defaultUsage: "1 viên/ngày sau ăn trưa" },
-  { med_id: 16, name: "Atorvastatin 20mg", unit: "Viên", unit_price: 2800, defaultUsage: "1 viên buổi tối" },
-  { med_id: 17, name: "Bisoprolol 2.5mg", unit: "Viên", unit_price: 1800, defaultUsage: "1 viên buổi sáng" },
-];
-
 const ExaminationRoom = () => {
   const location = useLocation();
   const navigate = useNavigate();
@@ -195,6 +182,8 @@ const ExaminationRoom = () => {
   const [isDeleting, setIsDeleting] = useState(false);
   const [isSavingPrescription, setIsSavingPrescription] = useState(false);
   const [existingPrescriptions, setExistingPrescriptions] = useState([]);
+  const [medicines, setMedicines] = useState([]);
+  const [medicineListStatus, setMedicineListStatus] = useState("loading");
   const [selectedLabResult, setSelectedLabResult] = useState(null);
   const [loadingLabResultId, setLoadingLabResultId] = useState(null);
   const [recordSearchMode, setRecordSearchMode] = useState("full_name");
@@ -206,32 +195,71 @@ const ExaminationRoom = () => {
 
   // New medication form inside modal
   const [newMed, setNewMed] = useState({
-    med_id: 1,
-    name: "Paracetamol 500mg",
+    med_id: "",
+    name: "",
     quantity: 10,
-    unit: "Viên",
-    unit_price: 800,
-    dosage: "1 viên khi sốt trên 38.5 độ C",
+    unit: "",
+    unit_price: 0,
+    dosage: "",
     note: "",
-    frequency: "1 viên khi sốt trên 38.5 độ C",
+    frequency: "",
     duration: ""
   });
+
+  useEffect(() => {
+    let cancelled = false;
+    api.get("/doctor/medicines", { params: { page: 1, limit: 100 } })
+      .then(res => {
+        if (!res.data?.success || !Array.isArray(res.data?.data)) {
+          throw new Error(res.data?.message || "Phản hồi danh mục thuốc không hợp lệ.");
+        }
+        if (cancelled) return;
+        const list = res.data.data;
+        setMedicines(list);
+        setNewMed(current => {
+          if (current.med_id || list.length === 0) return current;
+          const first = list[0];
+          return {
+            ...current,
+            med_id: first.med_id,
+            name: first.name,
+            unit: first.unit,
+            unit_price: first.unit_price,
+          };
+        });
+        setMedicineListStatus("ready");
+      })
+      .catch(err => {
+        if (cancelled) return;
+        setMedicineListStatus("error");
+        setSaveError(
+          "Không thể tải danh mục thuốc: " +
+          (err.response?.data?.message || err.message)
+        );
+      });
+    return () => { cancelled = true; };
+  }, []);
 
   const handleAddMedication = () => {
     const qty = Number(newMed.quantity);
     const medId = Number(newMed.med_id);
-    const price = Number(newMed.unit_price);
+    const medicine = medicines.find(item => Number(item.med_id) === medId);
     const dosageText = (newMed.dosage || newMed.frequency || "").trim();
-    if (!Number.isInteger(medId) || medId <= 0 || !Number.isInteger(qty) ||
-        qty <= 0 || !Number.isFinite(price) || price < 0 || !dosageText) {
-      setSaveError("Hãy nhập med_id hợp lệ, số lượng > 0, đơn giá >= 0 và liều dùng.");
+    if (!medicine || !Number.isInteger(qty) || qty <= 0 || !dosageText) {
+      setSaveError("Hãy chọn thuốc trong danh mục, nhập số lượng > 0 và liều dùng.");
+      return;
+    }
+    if (prescriptions.some(item => Number(item.med_id) === medId)) {
+      setSaveError("Thuốc này đã có trong đơn nháp.");
       return;
     }
     setPrescriptions(current => [...current, {
       ...newMed,
-      med_id: medId,
+      med_id: Number(medicine.med_id),
+      name: medicine.name,
+      unit: medicine.unit,
+      unit_price: Number(medicine.unit_price),
       quantity: qty,
-      unit_price: price,
       dosage: dosageText,
       frequency: dosageText,
       id: Date.now()
@@ -309,6 +337,13 @@ const ExaminationRoom = () => {
           setRecordId(id);
           setSymptoms(prev => prev || detail.symptoms || "");
           setSelectedIcd(prev => prev || detail.diagnosis_icd10 || "");
+          setPatientNotes(prev => prev || detail.patient_notes || "");
+          const savedVitals = typeof detail.vital_signs === "string"
+            ? JSON.parse(detail.vital_signs)
+            : detail.vital_signs;
+          if (savedVitals && typeof savedVitals === "object" && !Array.isArray(savedVitals)) {
+            setVitals(prev => ({ ...prev, ...savedVitals }));
+          }
           // Backend chỉ lưu một trường notes; giữ nguyên nội dung khi chỉnh sửa.
           setExamNotes(prev => prev || detail.notes || "");
         }
@@ -469,6 +504,8 @@ const handleSaveRecord = async () => {
     doctor_id: doctorId,
     symptoms: symptoms.trim(),
     diagnosis_icd10: selectedIcd.trim(),
+    patient_notes: patientNotes.trim(),
+    vital_signs: vitals,
     notes: [
       examNotes.trim(),
       diagnosisDetails.trim(),
@@ -1293,7 +1330,7 @@ const handleSaveRecord = async () => {
                 <select
                   value={newMed.med_id}
                   onChange={(e) => {
-                    const found = DB_MEDICINES.find(m => m.med_id === Number(e.target.value));
+                    const found = medicines.find(m => Number(m.med_id) === Number(e.target.value));
                     if (found) {
                       setNewMed({
                         ...newMed,
@@ -1301,49 +1338,46 @@ const handleSaveRecord = async () => {
                         name: found.name,
                         unit: found.unit,
                         unit_price: found.unit_price,
-                        dosage: found.defaultUsage,
-                        frequency: found.defaultUsage
+                        dosage: "",
+                        frequency: ""
                       });
                     }
                   }}
+                  disabled={medicineListStatus !== "ready" || medicines.length === 0}
                   className="w-full p-2.5 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:outline-none focus:border-[#004282]"
                 >
-                  {DB_MEDICINES.map(m => (
-                    <option key={m.med_id} value={m.med_id}>[ID #{m.med_id}] {m.name} ({m.unit_price.toLocaleString("vi-VN")}đ/{m.unit})</option>
+                  {medicineListStatus === "loading" && <option value="">Đang tải danh mục thuốc...</option>}
+                  {medicineListStatus === "error" && <option value="">Không tải được danh mục thuốc</option>}
+                  {medicineListStatus === "ready" && medicines.length === 0 && <option value="">Danh mục thuốc trống</option>}
+                  {medicines.map(m => (
+                    <option key={m.med_id} value={m.med_id}>
+                      [ID #{m.med_id}] {m.name} ({Number(m.unit_price).toLocaleString("vi-VN")}đ/{m.unit})
+                    </option>
                   ))}
                 </select>
+                {medicineListStatus === "error" && (
+                  <p className="mt-1 text-xs text-red-600">Không thể kê thuốc khi chưa tải được danh mục từ máy chủ.</p>
+                )}
               </div>
 
-              <div className="grid grid-cols-3 gap-3">
-                <div>
-                  <label className="text-xs font-bold text-slate-700 block mb-1">Mã thuốc (med_id):</label>
-                  <input
-                    type="number"
-                    min={1}
-                    value={newMed.med_id}
-                    onChange={(e) => setNewMed({ ...newMed, med_id: Number(e.target.value) })}
-                    className="w-full p-2.5 text-sm bg-slate-50 border border-slate-300 rounded-xl"
-                  />
-                </div>
+              <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="text-xs font-bold text-slate-700 block mb-1">Số lượng:</label>
                   <input
                     type="number"
                     min={1}
                     value={newMed.quantity}
-                    onChange={(e) => setNewMed({ ...newMed, quantity: Number(e.target.value) })}
+                    onChange={(e) => setNewMed({ ...newMed, quantity: e.target.value === "" ? "" : Number(e.target.value) })}
                     className="w-full p-2.5 text-sm bg-slate-50 border border-slate-300 rounded-xl"
                   />
                 </div>
                 <div>
-                  <label className="text-xs font-bold text-slate-700 block mb-1">Đơn giá (đ):</label>
-                  <input
-                    type="number"
-                    min={0}
-                    value={newMed.unit_price}
-                    onChange={(e) => setNewMed({ ...newMed, unit_price: Number(e.target.value) })}
-                    className="w-full p-2.5 text-sm bg-slate-50 border border-slate-300 rounded-xl"
-                  />
+                  <label className="text-xs font-bold text-slate-700 block mb-1">Đơn giá từ danh mục:</label>
+                  <div className="rounded-xl border border-slate-200 bg-slate-100 p-2.5 text-sm text-slate-700">
+                    {newMed.med_id
+                      ? `${Number(newMed.unit_price).toLocaleString("vi-VN")}đ/${newMed.unit}`
+                      : "Chưa chọn thuốc"}
+                  </div>
                 </div>
               </div>
 
@@ -1378,7 +1412,8 @@ const handleSaveRecord = async () => {
                 </button>
                 <button
                   onClick={handleAddMedication}
-                  className="px-5 py-2 text-xs font-bold bg-[#004282] hover:bg-[#002f5e] text-white rounded-xl shadow transition"
+                  disabled={medicineListStatus !== "ready" || medicines.length === 0}
+                  className="px-5 py-2 text-xs font-bold bg-[#004282] hover:bg-[#002f5e] text-white rounded-xl shadow transition disabled:opacity-50"
                 >
                   Thêm vào đơn thuốc
                 </button>
