@@ -141,7 +141,7 @@ INSERT INTO shifts (shift_id, shift_name, start_time, end_time) VALUES
 INSERT INTO staff_shifts (staff_id, shift_id, room_id, work_date)
 SELECT p.staff_id, p.shift_id, p.room_id, d.work_date
 FROM (
-    SELECT DATE_ADD('2026-10-05', INTERVAL (a.n + 10 * b.n) DAY) AS work_date
+    SELECT DATE_ADD('2026-12-02', INTERVAL (a.n + 10 * b.n) DAY) AS work_date
     FROM (SELECT 0 n UNION ALL SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4
           UNION ALL SELECT 5 UNION ALL SELECT 6 UNION ALL SELECT 7 UNION ALL SELECT 8 UNION ALL SELECT 9) a
     CROSS JOIN (SELECT 0 n UNION ALL SELECT 1 UNION ALL SELECT 2) b
@@ -163,7 +163,7 @@ JOIN (
     UNION ALL SELECT 11, 2, 8                            -- KTV Yến: CĐHA, ca chiều
 ) 
 WHERE DAYOFWEEK(d.work_date) BETWEEN 2 AND 6
-  AND d.work_date <= '2026-10-30';
+  AND d.work_date <= '2026-12-30';
 
 -- Một vài ca đêm trực thêm vào ngày 2026-10-19
 INSERT INTO staff_shifts (staff_id, shift_id, room_id, work_date) VALUES
