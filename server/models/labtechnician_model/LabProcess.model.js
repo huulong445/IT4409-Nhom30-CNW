@@ -2,6 +2,38 @@
 const db = require('../../config/db.config.js');
 
 const LabProcessModel = {
+    // Lấy danh sách chỉ định được tạo trong ngày hiện tại
+    getTodayRequests: async () => {
+        const query = `
+            SELECT
+                lr.lab_request_id,
+                lr.record_id,
+                lr.patient_id,
+                lr.doctor_id,
+                lr.test_type,
+                lr.status,
+                lr.created_at,
+                p.full_name AS patient_name,
+                p.dob AS patient_dob,
+                p.gender AS patient_gender,
+                doctor.full_name AS doctor_name,
+                result.result_id
+            FROM lab_requests lr
+            JOIN patients p
+                ON lr.patient_id = p.patient_id
+            JOIN staff doctor
+                ON lr.doctor_id = doctor.staff_id
+            LEFT JOIN lab_results result
+                ON lr.lab_request_id = result.lab_request_id
+            WHERE lr.created_at >= CURRENT_DATE()
+              AND lr.created_at < CURRENT_DATE() + INTERVAL 1 DAY
+            ORDER BY lr.created_at DESC, lr.lab_request_id DESC
+        `;
+
+        const [rows] = await db.query(query);
+        return rows;
+    },
+
     // Nhập kết quả xét nghiệm
     create: async ({
         lab_request_id,

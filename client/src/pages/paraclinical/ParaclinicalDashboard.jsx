@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   FlaskConical,
   Search,
@@ -7,6 +7,7 @@ import {
   Save,
   AlertCircle,
   CheckCircle2,
+  RefreshCw,
 } from "lucide-react";
 import { useAuth } from "../../contexts/AuthContext";
 import api from "../../services/api";
@@ -26,9 +27,10 @@ const validId = (value) =>
 export default function ParaclinicalDashboard() {
   const { user } = useAuth();
   const [labRequestId, setLabRequestId] = useState("");
-  const [labTechId, setLabTechId] = useState(
-    user?.staff_id ? String(user.staff_id) : ""
-  );
+  const labTechId = user?.staff_id ? String(user.staff_id) : "";
+  const [todayRequests, setTodayRequests] = useState([]);
+  const [loadingRequests, setLoadingRequests] = useState(true);
+  const [requestsError, setRequestsError] = useState("");
   const [resultId, setResultId] = useState("");
   const [resultJson, setResultJson] = useState(DEFAULT_RESULT_JSON);
   const [attachmentUrl, setAttachmentUrl] = useState("");
@@ -44,6 +46,54 @@ export default function ParaclinicalDashboard() {
       throw new Error("result_data phải là một JSON object (ví dụ: {\"conclusion\": \"...\"}).");
     }
     return parsed;
+  };
+
+  const fetchTodayRequests = useCallback(async () => {
+    const res = await api.get("/labtechnician/lab/requests/today");
+    if (!res.data?.success || !Array.isArray(res.data.data)) {
+      throw new Error(res.data?.message || "Phản hồi danh sách chỉ định không hợp lệ.");
+    }
+    return res.data.data;
+  }, []);
+
+  const loadTodayRequests = async () => {
+    setLoadingRequests(true);
+    setRequestsError("");
+    try {
+      setTodayRequests(await fetchTodayRequests());
+    } catch (err) {
+      setRequestsError(
+        err.response?.data?.message || err.message || "Không thể tải chỉ định hôm nay."
+      );
+    } finally {
+      setLoadingRequests(false);
+    }
+  };
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchTodayRequests()
+      .then((requests) => {
+        if (!cancelled) setTodayRequests(requests);
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setRequestsError(
+            err.response?.data?.message || err.message || "Không thể tải chỉ định hôm nay."
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingRequests(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [fetchTodayRequests]);
+
+  const refreshTodayRequests = async () => {
+    await loadTodayRequests();
   };
 
   // 1. PUT /api/v1/labtechnician/lab/status
@@ -66,6 +116,7 @@ export default function ParaclinicalDashboard() {
         res.data.message ||
           `Đã chuyển chỉ định #${labRequestId} sang trạng thái PROCESSING.`
       );
+      await refreshTodayRequests();
     } catch (err) {
       setError(err.response?.data?.message || err.message || "Lỗi cập nhật trạng thái.");
     } finally {
@@ -113,8 +164,12 @@ export default function ParaclinicalDashboard() {
     event.preventDefault();
     setError("");
     setNotice("");
-    if (!validId(labRequestId) || !validId(labTechId)) {
-      setError("Vui lòng nhập lab_request_id và lab_tech_id là số nguyên dương.");
+    if (!validId(labRequestId)) {
+      setError("Vui lòng nhập lab_request_id là số nguyên dương.");
+      return;
+    }
+    if (!validId(labTechId)) {
+      setError("Tài khoản technician chưa được liên kết với hồ sơ nhân viên.");
       return;
     }
     let resultDataObj;
@@ -129,7 +184,6 @@ export default function ParaclinicalDashboard() {
     try {
       const res = await api.post("/labtechnician/lab/process", {
         lab_request_id: Number(labRequestId),
-        lab_tech_id: Number(labTechId),
         result_data: resultDataObj,
         attachment_url: attachmentUrl.trim() || null,
       });
@@ -140,6 +194,7 @@ export default function ParaclinicalDashboard() {
       setNotice(
         `Đã nhập kết quả xét nghiệm thành công! Mã kết quả (result_id): ${res.data.result_id}.`
       );
+      await refreshTodayRequests();
     } catch (err) {
       setError(err.response?.data?.message || err.message || "Lỗi nhập kết quả xét nghiệm.");
     } finally {
@@ -191,9 +246,101 @@ export default function ParaclinicalDashboard() {
           <FlaskConical className="text-purple-700" /> Tiếp nhận & trả kết quả cận lâm sàng
         </h1>
         <p className="mt-1 text-sm text-slate-500">
-          Quản lý quy trình xét nghiệm: Tiếp nhận mẫu (PROCESSING), Tra cứu, Nhập mới và Cập nhật kết quả.
+          Danh sách chỉ định hôm nay được tải tự động khi đăng nhập. Technician: {user?.fullName || "—"}.
         </p>
       </div>
+
+      <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 p-4">
+          <div>
+            <h2 className="font-bold text-slate-800">Chỉ định trong ngày</h2>
+            <p className="mt-1 text-xs text-slate-500">
+              {todayRequests.length} chỉ định được tạo hôm nay
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={loadingRequests}
+          onClick={refreshTodayRequests}
+            className="inline-flex items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+          >
+            <RefreshCw size={15} className={loadingRequests ? "animate-spin" : ""} />
+            Tải lại
+          </button>
+        </div>
+        {requestsError && (
+          <div role="alert" className="m-4 flex items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+            <span>{requestsError}</span>
+            <button type="button" onClick={refreshTodayRequests} className="shrink-0 font-semibold underline">
+              Thử lại
+            </button>
+          </div>
+        )}
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[720px] text-left text-sm">
+            <thead className="bg-slate-50 text-xs uppercase text-slate-600">
+              <tr>
+                <th className="px-4 py-3">Mã chỉ định</th>
+                <th className="px-4 py-3">Bệnh nhân</th>
+                <th className="px-4 py-3">Nội dung chỉ định</th>
+                <th className="px-4 py-3">Bác sĩ chỉ định</th>
+                <th className="px-4 py-3">Thời gian</th>
+                <th className="px-4 py-3">Trạng thái</th>
+                <th className="px-4 py-3">Thao tác</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {todayRequests.map((request) => (
+                <tr key={request.lab_request_id} className="hover:bg-slate-50">
+                  <td className="px-4 py-3 font-mono">#{request.lab_request_id}</td>
+                  <td className="px-4 py-3">
+                    <div className="font-medium text-slate-800">{request.patient_name}</div>
+                    <div className="text-xs text-slate-500">Mã BN: {request.patient_id}</div>
+                  </td>
+                  <td className="px-4 py-3">{request.test_type}</td>
+                  <td className="px-4 py-3">{request.doctor_name || "—"}</td>
+                  <td className="px-4 py-3 text-xs">
+                    {request.created_at ? new Date(request.created_at).toLocaleTimeString("vi-VN") : "—"}
+                  </td>
+                  <td className="px-4 py-3">
+                    <span className={`rounded-full px-2 py-1 text-xs font-medium ${
+                      request.status === "REQUESTED"
+                        ? "bg-amber-50 text-amber-800"
+                        : request.status === "PROCESSING"
+                        ? "bg-blue-50 text-blue-800"
+                        : request.status === "COMPLETED"
+                        ? "bg-emerald-50 text-emerald-800"
+                        : "bg-slate-100 text-slate-600"
+                    }`}>
+                      {{
+                        REQUESTED: "Chờ tiếp nhận",
+                        PROCESSING: "Đang xử lý",
+                        COMPLETED: "Đã hoàn thành",
+                        CANCELLED: "Đã hủy",
+                      }[request.status] || request.status}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3">
+                    <button
+                      type="button"
+                      onClick={() => setLabRequestId(String(request.lab_request_id))}
+                      className="font-semibold text-blue-700 hover:underline"
+                    >
+                      Chọn
+                    </button>
+                  </td>
+                </tr>
+              ))}
+              {loadingRequests && (
+                <tr><td colSpan={7} className="px-4 py-8 text-center text-slate-500">Đang tải chỉ định hôm nay...</td></tr>
+              )}
+              {!loadingRequests && !requestsError && todayRequests.length === 0 && (
+                <tr><td colSpan={7} className="px-4 py-8 text-center text-slate-500">Hôm nay chưa có chỉ định nào.</td></tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
 
       {error && (
         <div role="alert" className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
@@ -277,14 +424,11 @@ export default function ParaclinicalDashboard() {
 
         <div className="grid gap-4 sm:grid-cols-3">
           <label className="text-sm font-semibold text-slate-700">
-            Mã KTV (lab_tech_id) — dùng khi POST
+            Technician đang đăng nhập
             <input
               type="number"
-              min="1"
               value={labTechId}
-              disabled={busy}
-              onChange={(e) => setLabTechId(e.target.value)}
-              placeholder="Ví dụ: 10"
+              disabled
               className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal text-sm"
             />
           </label>

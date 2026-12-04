@@ -2,26 +2,49 @@
 const LabProcessModel = require('../../models/labtechnician_model/LabProcess.model.js');
 
 const LabProcessController = {
+    // GET /api/labtechnician/lab/requests/today
+    GetTodayLabRequests: async (req, res) => {
+        try {
+            const data = await LabProcessModel.getTodayRequests();
+
+            return res.status(200).json({
+                success: true,
+                data
+            });
+        } catch (error) {
+            return res.status(500).json({
+                success: false,
+                message: error.message
+            });
+        }
+    },
+
     // POST /api/lab/process
     // Nhập kết quả xét nghiệm
     CreateLabResult: async (req, res) => {
         try {
             const {
                 lab_request_id,
-                lab_tech_id,
                 result_data,
                 attachment_url
             } = req.body;
+            const lab_tech_id = req.user.staff_id;
 
             if (
                 !lab_request_id ||
-                !lab_tech_id ||
                 result_data === undefined ||
                 result_data === null
             ) {
                 return res.status(400).json({
                     success: false,
-                    message: 'Vui lòng cung cấp lab_request_id, lab_tech_id và result_data'
+                    message: 'Vui lòng cung cấp lab_request_id và result_data'
+                });
+            }
+
+            if (!lab_tech_id) {
+                return res.status(403).json({
+                    success: false,
+                    message: 'Tài khoản technician chưa được liên kết với hồ sơ nhân viên'
                 });
             }
 
