@@ -1,5 +1,45 @@
 const patientModel = require("../models/patient.model");
 
+const getPatientFilter = (req) => {
+  if (req.query.patient_id === undefined) return undefined;
+  if (
+    typeof req.query.patient_id !== "string" ||
+    !/^[1-9]\d*$/.test(req.query.patient_id)
+  ) {
+    return null;
+  }
+
+  const patientId = Number(req.query.patient_id);
+  return Number.isSafeInteger(patientId) && patientId <= 2147483647
+    ? patientId
+    : null;
+};
+
+const getOwnRecords = async (req, res, loadRecords, errorMessage) => {
+  const patientId = getPatientFilter(req);
+  if (patientId === null) {
+    return res.status(400).json({
+      success: false,
+      message: "patient_id phải là số nguyên dương hợp lệ",
+    });
+  }
+
+  try {
+    const records = await loadRecords(req.user.user_id, patientId);
+    return res.status(200).json({
+      success: true,
+      count: records.length,
+      data: records,
+    });
+  } catch (error) {
+    console.error("getOwnPatientRecords:", error.message);
+    return res.status(500).json({
+      success: false,
+      message: errorMessage,
+    });
+  }
+};
+
 const getOwnPatients = async (req, res) => {
   try {
     const patients = await patientModel.getPatientsByUserId(req.user.user_id);
@@ -148,4 +188,34 @@ const createPatient = async (req, res) => {
   }
 };
 
-module.exports = { getOwnPatients, createPatient };
+const getOwnAppointments = (req, res) =>
+  getOwnRecords(
+    req,
+    res,
+    patientModel.getAppointmentsByUserId,
+    "Lỗi server khi lấy lịch hẹn khám bệnh",
+  );
+
+const getOwnMedicalRecords = (req, res) =>
+  getOwnRecords(
+    req,
+    res,
+    patientModel.getMedicalRecordsByUserId,
+    "Lỗi server khi lấy bệnh án",
+  );
+
+const getOwnLabResults = (req, res) =>
+  getOwnRecords(
+    req,
+    res,
+    patientModel.getLabResultsByUserId,
+    "Lỗi server khi lấy kết quả xét nghiệm",
+  );
+
+module.exports = {
+  getOwnPatients,
+  createPatient,
+  getOwnAppointments,
+  getOwnMedicalRecords,
+  getOwnLabResults,
+};

@@ -11,11 +11,15 @@ const SELECT_ASSIGNMENT = `
   JOIN rooms r ON r.room_id = ss.room_id
 `;
 
-const getAll = async ({ staffId, departmentId, roomId, from, to, limit, offset }) => {
+const getAll = async ({ staffId, staffSearch, departmentId, roomId, from, to, limit, offset }) => {
   const conditions = [];
   const values = [];
   for (const [column, value] of [["ss.staff_id", staffId], ["s.department_id", departmentId], ["ss.room_id", roomId]]) {
     if (value !== undefined) { conditions.push(`${column} = ?`); values.push(value); }
+  }
+  if (staffSearch) {
+    conditions.push("(CAST(ss.staff_id AS CHAR) = ? OR s.full_name LIKE ?)");
+    values.push(staffSearch, `%${staffSearch}%`);
   }
   if (from) { conditions.push("ss.work_date >= ?"); values.push(from); }
   if (to) { conditions.push("ss.work_date <= ?"); values.push(to); }

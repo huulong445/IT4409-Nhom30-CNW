@@ -141,11 +141,11 @@ INSERT INTO shifts (shift_id, shift_name, start_time, end_time) VALUES
 INSERT INTO staff_shifts (staff_id, shift_id, room_id, work_date)
 SELECT p.staff_id, p.shift_id, p.room_id, d.work_date
 FROM (
-    SELECT DATE_ADD('2026-12-02', INTERVAL (a.n + 10 * b.n) DAY) AS work_date
+    SELECT DATE_ADD('2026-12-30', INTERVAL (a.n + 10 * b.n) DAY) AS work_date
     FROM (SELECT 0 n UNION ALL SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4
           UNION ALL SELECT 5 UNION ALL SELECT 6 UNION ALL SELECT 7 UNION ALL SELECT 8 UNION ALL SELECT 9) a
     CROSS JOIN (SELECT 0 n UNION ALL SELECT 1 UNION ALL SELECT 2) b
-) d
+)
 JOIN (
     SELECT 1 AS staff_id, 1 AS shift_id, 10 AS room_id   -- Quản trị viên: ca sáng
     UNION ALL SELECT 2, 1, 1                             -- BS Tùng: Nội 1, ca sáng

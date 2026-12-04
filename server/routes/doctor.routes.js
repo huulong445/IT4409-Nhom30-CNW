@@ -11,6 +11,7 @@ const {
 } = require("../controllers/doctor_controller/WaitingPatients.controller");
 
 const labResultController = require("../controllers/doctor_controller/LabResult.controller");
+const doctorMedicineController = require("../controllers/doctor_controller/Medicine.controller");
 // Middleware xác thực
 const { authenticate } = require("../middlewares/auth.middleware");
 const { authorization } = require("../middlewares/rbac.middleware");
@@ -90,5 +91,6 @@ router.get("/appointments", doctorController.GetWaitingPatients);
 router.put("/appointment/status", UpdateAppointmentStatus);
 // GET /api/v1/doctor/lab-results?lab_request_id=12
 router.get("/lab-results", labResultController.GetLabResultById);
+router.get("/medicines", doctorMedicineController.GetMedicines);
 
 module.exports = router;

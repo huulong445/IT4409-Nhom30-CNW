@@ -67,7 +67,10 @@ b, Lấy thông tin lịch sử khám chi tiết từng lần
 
 c, Nhập chẩn đoán lâm sàng (mã ICD-10/11), triệu chứng, diễn biến bệnh.
 - GỌI API: POST /api/v1/doctor/medical-records
-- Input: {appointment_id, patient_id, doctor_id, symptoms, diagnosis_icd10, notes} ở request body
+- Input: {appointment_id, patient_id, doctor_id, symptoms, diagnosis_icd10, notes, patient_notes, vital_signs} ở request body
+- `patient_notes` là lưu ý/tiền sử bệnh nhân; `vital_signs` là object JSON chứa bpSystolic, bpDiastolic, heartRate, temperature, spo2, weight, height.
+- PUT `/api/v1/doctor/medical-records?record_id=...` cũng nhận `patient_notes` và `vital_signs` để cập nhật.
+- Với database đã tạo trước thay đổi này, chạy `database/migrate/migrate_medical_record_exam_details.sql` một lần. Database khởi tạo mới từ `schema_new.sql` đã có các cột.
 
 d, Xóa chấn đoán
 - API: DELETE/api/v1/doctor/medical-records
@@ -159,6 +162,11 @@ b, Xem đơn thuốc
     ]
 }
 
+c, Lấy danh mục thuốc để kê đơn
+- API: GET /api/v1/doctor/medicines
+- Query tùy chọn: page, limit (tối đa 100), search
+- Trả về `data` gồm `med_id`, `name`, `unit_price`, `quantity`, `is_insurance_covered`, `unit`. Phòng khám dùng ID và đơn giá thực tế này khi gửi đơn thuốc.
+- API POST `/api/v1/doctor/prescriptions` vẫn nhận `record_id`, `doctor_id` và `medication_details` theo mục a.
 
 
 5. Lấy kết quả LabResults

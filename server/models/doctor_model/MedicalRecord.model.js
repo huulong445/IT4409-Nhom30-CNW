@@ -1,12 +1,31 @@
 const db = require('../../config/db.config.js');
 
 const MedicalRecordModel = {
-    create: async ({ appointment_id, patient_id, doctor_id, symptoms, diagnosis_icd10, notes }) => {
+    create: async ({
+        appointment_id,
+        patient_id,
+        doctor_id,
+        symptoms,
+        diagnosis_icd10,
+        notes,
+        patient_notes,
+        vital_signs
+    }) => {
         const query = `
-            INSERT INTO medical_records (appointment_id, patient_id, doctor_id, symptoms, diagnosis_icd10, notes)
-            VALUES (?, ?, ?, ?, ?, ?)
+            INSERT INTO medical_records
+                (appointment_id, patient_id, doctor_id, symptoms, diagnosis_icd10, notes, patient_notes, vital_signs)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         `;
-        const [result] = await db.query(query, [appointment_id, patient_id, doctor_id, symptoms, diagnosis_icd10, notes]);
+        const [result] = await db.query(query, [
+            appointment_id,
+            patient_id,
+            doctor_id,
+            symptoms,
+            diagnosis_icd10,
+            notes,
+            patient_notes ?? null,
+            vital_signs == null ? null : JSON.stringify(vital_signs)
+        ]);
         return result;
     },
 
@@ -38,9 +57,20 @@ const MedicalRecordModel = {
     return rows;
     },
 
-    update: async (record_id, { symptoms, diagnosis_icd10, notes }) => {
-        const query = `UPDATE medical_records SET symptoms = ?, diagnosis_icd10 = ?, notes = ? WHERE record_id = ?`;
-        const [result] = await db.query(query, [symptoms, diagnosis_icd10, notes, record_id]);
+    update: async (record_id, { symptoms, diagnosis_icd10, notes, patient_notes, vital_signs }) => {
+        const fields = ["symptoms = ?", "diagnosis_icd10 = ?", "notes = ?"];
+        const values = [symptoms, diagnosis_icd10, notes];
+        if (patient_notes !== undefined) {
+            fields.push("patient_notes = ?");
+            values.push(patient_notes);
+        }
+        if (vital_signs !== undefined) {
+            fields.push("vital_signs = ?");
+            values.push(vital_signs == null ? null : JSON.stringify(vital_signs));
+        }
+        values.push(record_id);
+        const query = `UPDATE medical_records SET ${fields.join(", ")} WHERE record_id = ?`;
+        const [result] = await db.query(query, values);
         return result;
     },
 

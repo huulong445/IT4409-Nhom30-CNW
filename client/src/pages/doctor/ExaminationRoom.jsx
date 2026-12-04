@@ -1082,11 +1082,30 @@ import React, { useState, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import api from '../../services/api';
 import { useAuth } from "../../contexts/AuthContext";
-import {
-  MOCK_ICD10_LIST,
-  MOCK_COMMON_MEDICATIONS,
-  MOCK_LAB_TESTS
-} from '../../services/mockData';
+
+const ICD10_CATALOG = [
+  { code: "I10", name: "Bệnh tăng huyết áp vô căn (nguyên phát)" },
+  { code: "I20.0", name: "Cơn đau thắt ngực không ổn định" },
+  { code: "I25.1", name: "Bệnh tim do xơ vữa động mạch" },
+  { code: "E11.9", name: "Đái tháo đường type 2 không có biến chứng" },
+  { code: "E78.0", name: "Tăng cholesterol máu thuần túy" },
+  { code: "K29.7", name: "Viêm dạ dày, không đặc hiệu" },
+  { code: "J00", name: "Viêm mũi họng cấp (Cảm thường)" },
+  { code: "J45.9", name: "Hen phế quản, không xác định" },
+  { code: "M54.5", name: "Đau thắt lưng dưới" },
+  { code: "R42", name: "Chóng mặt và hoa mắt" }
+];
+
+const LAB_TEST_CATALOG = [
+  { id: 1, category: "Xét nghiệm Huyết học", name: "Tổng phân tích tế bào máu ngoại vi (24 thông số)", code: "XN-HH-01" },
+  { id: 2, category: "Xét nghiệm Sinh hóa", name: "Định lượng Glucose máu", code: "XN-SH-01" },
+  { id: 3, category: "Xét nghiệm Sinh hóa", name: "Đo hoạt độ men gan (AST/ALT)", code: "XN-SH-02" },
+  { id: 4, category: "Xét nghiệm Sinh hóa", name: "Bộ mỡ máu toàn phần (Cholesterol, Triglycerid, HDL-C, LDL-C)", code: "XN-SH-03" },
+  { id: 5, category: "Xét nghiệm Sinh hóa", name: "Định lượng Ure, Creatinin máu (Đánh giá chức năng thận)", code: "XN-SH-04" },
+  { id: 6, category: "Chẩn đoán hình ảnh", name: "Điện tâm đồ thông thường (ECG 12 chuyển đạo)", code: "CDHA-ECG" },
+  { id: 7, category: "Chẩn đoán hình ảnh", name: "Siêu âm Doppler Tim qua thành ngực", code: "CDHA-SATM" },
+  { id: 8, category: "Chẩn đoán hình ảnh", name: "Chụp X-quang ngực thẳng kỹ thuật số (CR/DR)", code: "CDHA-XQN" }
+];
 import {
   ArrowLeft,
   Save,
@@ -1101,7 +1120,8 @@ import {
   Trash2,
   Clock,
   ShieldCheck,
-  Stethoscope
+  Stethoscope,
+  Eye
 } from 'lucide-react';
 
 const EMPTY_MED = {
@@ -1119,9 +1139,79 @@ const ExaminationRoom = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
 
-  // Chỉ lấy bệnh nhân từ navigation state; không tự chọn hồ sơ mẫu
   const initialPatient = location.state?.patient ?? {};
   const [patient, setPatient] = useState(initialPatient);
+  const [loadingInProgress, setLoadingInProgress] = useState(!location.state?.patient);
+
+  // Tự động tải bệnh nhân đang ở trạng thái IN_PROGRESS khi mở trực tiếp Phòng khám từ menu
+  useEffect(() => {
+    if (location.state?.patient) {
+      setPatient(location.state.patient);
+      setLoadingInProgress(false);
+      return;
+    }
+
+    let cancelled = false;
+    setLoadingInProgress(true);
+    const now = new Date();
+    const today = [
+      now.getFullYear(),
+      String(now.getMonth() + 1).padStart(2, "0"),
+      String(now.getDate()).padStart(2, "0"),
+    ].join("-");
+
+    api.get("/doctor/appointments", { params: { date: today } })
+      .then((res) => {
+        if (cancelled) return;
+        const list = Array.isArray(res.data?.data) ? res.data.data : [];
+        const activeIndex = list.findIndex((item) => item.status === "IN_PROGRESS");
+        if (activeIndex === -1) {
+          setPatient({});
+          return;
+        }
+        const item = list[activeIndex];
+        const dob = item.dob ? new Date(item.dob) : null;
+        let age = null;
+        if (dob && !Number.isNaN(dob.getTime())) {
+          age = now.getFullYear() - dob.getFullYear();
+          if (
+            now.getMonth() < dob.getMonth() ||
+            (now.getMonth() === dob.getMonth() && now.getDate() < dob.getDate())
+          ) {
+            age--;
+          }
+        }
+        setPatient({
+          id: item.patient_id,
+          appointmentId: item.appointment_id,
+          appointmentDate: item.appointment_date
+            ? String(item.appointment_date).slice(0, 10)
+            : today,
+          queueNumber: String(activeIndex + 1).padStart(2, "0"),
+          patientId: String(item.patient_id ?? "—"),
+          fullName: item.full_name || "Chưa có tên",
+          gender:
+            item.gender === "MALE" ? "Nam" :
+            item.gender === "FEMALE" ? "Nữ" : "Khác",
+          age,
+          dob: item.dob ? String(item.dob).slice(0, 10) : null,
+          phone: "—",
+          hasInsurance: Boolean(item.insurance_number),
+          insuranceNumber: item.insurance_number || "",
+          status: "IN_PROGRESS",
+          rawStatus: "IN_PROGRESS",
+          timeSlot: item.appointment_time ?? item.time_slot ?? null,
+        });
+      })
+      .catch(() => {
+        if (!cancelled) setPatient({});
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingInProgress(false);
+      });
+
+    return () => { cancelled = true; };
+  }, [location.state?.patient]);
 
   // Vital signs state
   const [vitals, setVitals] = useState({
@@ -1178,6 +1268,17 @@ const ExaminationRoom = () => {
   const [isSendingLabs, setIsSendingLabs] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [isSavingPrescription, setIsSavingPrescription] = useState(false);
+  const [existingPrescriptions, setExistingPrescriptions] = useState([]);
+  const [medicines, setMedicines] = useState([]);
+  const [medicineListStatus, setMedicineListStatus] = useState("loading");
+  const [selectedLabResult, setSelectedLabResult] = useState(null);
+  const [loadingLabResultId, setLoadingLabResultId] = useState(null);
+  const [recordSearchMode, setRecordSearchMode] = useState("full_name");
+  const [recordSearchValue, setRecordSearchValue] = useState("");
+  const [recordSearchResults, setRecordSearchResults] = useState([]);
+  const [recordSearchLoading, setRecordSearchLoading] = useState(false);
+  const [recordSearchError, setRecordSearchError] = useState("");
   const [saveError, setSaveError] = useState("");
 
   // Lịch sử khám
@@ -1195,21 +1296,76 @@ const ExaminationRoom = () => {
   const [labResults, setLabResults] = useState({});
 
   // New medication form inside modal
-  const [newMed, setNewMed] = useState(EMPTY_MED);
+  const [newMed, setNewMed] = useState({
+    med_id: "",
+    name: "",
+    quantity: 10,
+    unit: "",
+    unit_price: 0,
+    dosage: "",
+    note: "",
+    frequency: "",
+    duration: ""
+  });
+
+  useEffect(() => {
+    let cancelled = false;
+    api.get("/doctor/medicines", { params: { page: 1, limit: 100 } })
+      .then(res => {
+        if (!res.data?.success || !Array.isArray(res.data?.data)) {
+          throw new Error(res.data?.message || "Phản hồi danh mục thuốc không hợp lệ.");
+        }
+        if (cancelled) return;
+        const list = res.data.data;
+        setMedicines(list);
+        setNewMed(current => {
+          if (current.med_id || list.length === 0) return current;
+          const first = list[0];
+          return {
+            ...current,
+            med_id: first.med_id,
+            name: first.name,
+            unit: first.unit,
+            unit_price: first.unit_price,
+          };
+        });
+        setMedicineListStatus("ready");
+      })
+      .catch(err => {
+        if (cancelled) return;
+        setMedicineListStatus("error");
+        setSaveError(
+          "Không thể tải danh mục thuốc: " +
+          (err.response?.data?.message || err.message)
+        );
+      });
+    return () => { cancelled = true; };
+  }, []);
 
   const handleAddMedication = () => {
-    if (!newMed.name.trim() || !Number.isInteger(Number(newMed.quantity)) ||
-        Number(newMed.quantity) <= 0 || !newMed.frequency.trim()) {
-      setSaveError("Hãy chọn thuốc, nhập số lượng và hướng dẫn sử dụng hợp lệ.");
+    const qty = Number(newMed.quantity);
+    const medId = Number(newMed.med_id);
+    const medicine = medicines.find(item => Number(item.med_id) === medId);
+    const dosageText = (newMed.dosage || newMed.frequency || "").trim();
+    if (!medicine || !Number.isInteger(qty) || qty <= 0 || !dosageText) {
+      setSaveError("Hãy chọn thuốc trong danh mục, nhập số lượng > 0 và liều dùng.");
       return;
     }
-    if (!Number.isInteger(Number(newMed.med_id)) || Number(newMed.med_id) <= 0 ||
-        !Number.isFinite(Number(newMed.unit_price)) || Number(newMed.unit_price) < 0) {
-      setSaveError("Thuốc này thiếu med_id hoặc đơn giá hợp lệ từ danh mục.");
+    if (prescriptions.some(item => Number(item.med_id) === medId)) {
+      setSaveError("Thuốc này đã có trong đơn nháp.");
       return;
     }
-    setPrescriptions(current => [...current, { ...newMed, id: Date.now() }]);
-    setNewMed(EMPTY_MED);
+    setPrescriptions(current => [...current, {
+      ...newMed,
+      med_id: Number(medicine.med_id),
+      name: medicine.name,
+      unit: medicine.unit,
+      unit_price: Number(medicine.unit_price),
+      quantity: qty,
+      dosage: dosageText,
+      frequency: dosageText,
+      id: Date.now()
+    }]);
     setShowMedModal(false);
     setSaveError("");
   };
@@ -1258,8 +1414,8 @@ const ExaminationRoom = () => {
       return () => { cancelled = true; };
     }
 
-    api.get(`/doctor/medical-records/patient/${patientIdForLookup}`)
-      .then(res => {
+    api.get("/doctor/medical-records/patient", { params: { patient_id: patientIdForLookup } })
+      .then(async res => {
         if (!res.data?.success || !Array.isArray(res.data?.data)) {
           throw new Error(res.data?.message || "Không thể kiểm tra bệnh án của bệnh nhân.");
         }
@@ -1278,11 +1434,29 @@ const ExaminationRoom = () => {
           if (!Number.isInteger(id) || id <= 0) {
             throw new Error("Bệnh án đã có nhưng record_id không hợp lệ.");
           }
+          // Gọi thêm GET /doctor/medical-records?record_id=... để đồng bộ chi tiết mới nhất
+          let detail = matching;
+          try {
+            const detailRes = await api.get("/doctor/medical-records", { params: { record_id: id } });
+            if (detailRes.data?.success && detailRes.data?.data) {
+              detail = detailRes.data.data;
+            }
+          } catch {
+            // Dùng dữ liệu từ danh sách nếu không tải được chi tiết
+          }
+          if (cancelled) return;
           setRecordId(id);
-          setSymptoms(prev => prev || matching.symptoms || "");
-          setSelectedIcd(prev => prev || matching.diagnosis_icd10 || "");
+          setSymptoms(prev => prev || detail.symptoms || "");
+          setSelectedIcd(prev => prev || detail.diagnosis_icd10 || "");
+          setPatientNotes(prev => prev || detail.patient_notes || "");
+          const savedVitals = typeof detail.vital_signs === "string"
+            ? JSON.parse(detail.vital_signs)
+            : detail.vital_signs;
+          if (savedVitals && typeof savedVitals === "object" && !Array.isArray(savedVitals)) {
+            setVitals(prev => ({ ...prev, ...savedVitals }));
+          }
           // Backend chỉ lưu một trường notes; giữ nguyên nội dung khi chỉnh sửa.
-          setExamNotes(prev => prev || matching.notes || "");
+          setExamNotes(prev => prev || detail.notes || "");
         }
         setRecordLookupState("ready");
       })
@@ -1452,25 +1626,53 @@ const ExaminationRoom = () => {
     }
   };
 
-  // Xóa một chỉ định CLS đã gửi
-  const handleDeleteLab = async (req) => {
-    if (isSendingLabs) return;
-    if (!window.confirm(`Xóa chỉ định "${req.test_type}"?`)) return;
-    setSaveError("");
-    try {
-      const res = await api.delete("/doctor/lab-requests", {
-        params: { lab_request_id: req.lab_request_id }
-      });
-      if (!res.data?.success) throw new Error(res.data?.message || "Backend không xác nhận xóa.");
-      setExistingLabRequests(cur => cur.filter(r => r.lab_request_id !== req.lab_request_id));
-      setLabResults(cur => {
-        const { [req.lab_request_id]: _removed, ...rest } = cur;
-        return rest;
-      });
-    } catch (err) {
-      setLabListStatus("error"); // chưa chắc đã xóa hay chưa -> bắt tải lại
-      setSaveError((err.response?.data?.message || err.message) + ". Hãy tải lại chỉ định để xác minh.");
-    }
+
+
+const handleSaveRecord = async () => {
+  setSaveError("");
+  setSaveSuccess(false);
+
+  if (recordLookupState !== "ready") {
+    setSaveError("Chưa kiểm tra được bệnh án hiện có. Không thể lưu khi trạng thái chưa rõ.");
+    return;
+  }
+
+  const appointmentId = Number(patient?.appointmentId);
+  const patientId = Number(patient?.id);
+  const doctorId = Number(user?.staff_id ?? user?.staffId);
+
+  if (
+    !Number.isInteger(appointmentId) || appointmentId <= 0 ||
+    !Number.isInteger(patientId) || patientId <= 0
+  ) {
+    setSaveError(
+      "Thiếu appointment_id hoặc patient_id hợp lệ. " +
+      "Vui lòng chọn bệnh nhân từ hàng đợi."
+    );
+    return;
+  }
+
+  if (!Number.isInteger(doctorId) || doctorId <= 0) {
+    setSaveError(
+      "Không có staff_id của bác sĩ. Không thể lưu bệnh án " +
+      "bằng user_id hoặc ID giả."
+    );
+    return;
+  }
+
+  const medicalRecord = {
+    appointment_id: appointmentId,
+    patient_id: patientId,
+    doctor_id: doctorId,
+    symptoms: symptoms.trim(),
+    diagnosis_icd10: selectedIcd.trim(),
+    patient_notes: patientNotes.trim(),
+    vital_signs: vitals,
+    notes: [
+      examNotes.trim(),
+      diagnosisDetails.trim(),
+      doctorAdvice.trim()
+    ].filter(Boolean).join("\n\n")
   };
 
   // Cập nhật chỉ định CLS (test_type và/hoặc status). Chưa gắn UI vì chưa rõ danh sách status hợp lệ.
@@ -1509,11 +1711,14 @@ const ExaminationRoom = () => {
     }
   };
 
-  // Gửi đơn thuốc lên backend
-  const handleSendPrescription = async () => {
-    setSaveSuccess(false);
-    setSaveError("");
-    const doctorId = Number(user?.staff_id ?? user?.staffId);
+  try {
+    const res = recordId
+      ? await api.put("/doctor/medical-records", {
+          symptoms: medicalRecord.symptoms,
+          diagnosis_icd10: medicalRecord.diagnosis_icd10,
+          notes: medicalRecord.notes
+        }, { params: { record_id: recordId } })
+      : await api.post("/doctor/medical-records", medicalRecord);
 
     if (!recordId || recordLookupState !== "ready") {
       setSaveError("Cần lưu hoặc tải bệnh án hợp lệ trước khi gửi đơn thuốc.");
@@ -1681,7 +1886,9 @@ const ExaminationRoom = () => {
     setSaveSuccess(false);
     setIsDeleting(true);
     try {
-      const res = await api.delete(`/doctor/medical-records/${id}`);
+      const res = await api.delete("/doctor/medical-records", {
+        params: { record_id: id }
+      });
       if (!res.data?.success) throw new Error(res.data?.message || "Backend không xác nhận xóa bệnh án.");
       setRecordId(null);
       setExistingLabRequests([]);
@@ -1704,12 +1911,154 @@ const ExaminationRoom = () => {
     }
   };
 
-  if (!location.state?.patient) {
+  // Tải đơn thuốc đã lưu theo record_id (GET /doctor/prescriptions?record_id=...)
+  useEffect(() => {
+    if (!recordId) {
+      setExistingPrescriptions([]);
+      return;
+    }
+    let cancelled = false;
+    api.get("/doctor/prescriptions", { params: { record_id: recordId } })
+      .then(res => {
+        if (!cancelled && res.data?.success && Array.isArray(res.data?.data)) {
+          setExistingPrescriptions(res.data.data);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setExistingPrescriptions([]);
+      });
+    return () => { cancelled = true; };
+  }, [recordId]);
+
+  const handleSavePrescription = async () => {
+    setSaveError("");
+    setSaveSuccess(false);
+    const doctorId = Number(user?.staff_id ?? user?.staffId);
+    if (!recordId) {
+      setSaveError("Cần lưu bệnh án để có record_id trước khi gửi đơn thuốc.");
+      return;
+    }
+    if (!Number.isInteger(doctorId) || doctorId <= 0) {
+      setSaveError("Thiếu staff_id của bác sĩ.");
+      return;
+    }
+    if (prescriptions.length === 0) {
+      setSaveError("Chưa có thuốc nào trong đơn nháp.");
+      return;
+    }
+    setIsSavingPrescription(true);
+    try {
+      const medication_details = prescriptions.map(med => ({
+        med_id: Number(med.med_id),
+        quantity: Number(med.quantity),
+        unit_price: Number(med.unit_price),
+        dosage: String(med.dosage || med.frequency || "").trim(),
+        note: String(med.note || "").trim() || null,
+      }));
+      const res = await api.post("/doctor/prescriptions", {
+        record_id: recordId,
+        doctor_id: doctorId,
+        medication_details,
+      });
+      if (!res.data?.success) {
+        throw new Error(res.data?.message || "Không thể lưu đơn thuốc.");
+      }
+      setPrescriptions([]);
+      setToastMessage(`Đã kê đơn thuốc #${res.data.prescription_id} thành công!`);
+      setSaveSuccess(true);
+      const reloadRes = await api.get("/doctor/prescriptions", { params: { record_id: recordId } }).catch(() => null);
+      if (reloadRes?.data?.success && Array.isArray(reloadRes.data.data)) {
+        setExistingPrescriptions(reloadRes.data.data);
+      }
+    } catch (err) {
+      setSaveError(err.response?.data?.message || err.message || "Không thể lưu đơn thuốc.");
+    } finally {
+      setIsSavingPrescription(false);
+    }
+  };
+
+  const handleViewLabResult = async (labRequestId) => {
+    setSaveError("");
+    setLoadingLabResultId(labRequestId);
+    try {
+      const res = await api.get("/doctor/lab-results", {
+        params: { lab_request_id: labRequestId },
+      });
+      if (!res.data?.success || !res.data?.data) {
+        throw new Error(res.data?.message || "Không lấy được kết quả xét nghiệm.");
+      }
+      setSelectedLabResult({
+        is_completed: Boolean(res.data.is_completed),
+        message: res.data.message,
+        ...res.data.data,
+      });
+    } catch (err) {
+      setSaveError(err.response?.data?.message || err.message || "Không thể xem kết quả xét nghiệm.");
+    } finally {
+      setLoadingLabResultId(null);
+    }
+  };
+
+  const handleCompleteAppointment = async () => {
+    const appointmentId = Number(patient?.appointmentId);
+    if (!Number.isInteger(appointmentId) || appointmentId <= 0) return;
+    setSaveError("");
+    try {
+      const res = await api.put("/doctor/appointment/status", {
+        appointment_id: appointmentId,
+        status: "COMPLETED",
+      });
+      if (!res.data?.success) throw new Error(res.data?.message || "Không thể hoàn tất lịch hẹn.");
+      setToastMessage("Đã hoàn tất lịch hẹn (COMPLETED)!");
+      setSaveSuccess(true);
+    } catch (err) {
+      setSaveError(err.response?.data?.message || err.message || "Không thể cập nhật trạng thái lịch hẹn.");
+    }
+  };
+
+  const handleSearchMedicalRecords = async (e) => {
+    e.preventDefault();
+    const val = recordSearchValue.trim();
+    setRecordSearchError("");
+    setRecordSearchResults([]);
+    if (!val) {
+      setRecordSearchError("Vui lòng nhập giá trị cần tra cứu.");
+      return;
+    }
+    setRecordSearchLoading(true);
+    try {
+      let res;
+      if (recordSearchMode === "record_id") {
+        res = await api.get("/doctor/medical-records", { params: { record_id: val } });
+        setRecordSearchResults(res.data?.data ? [res.data.data] : []);
+      } else if (recordSearchMode === "patient_id") {
+        res = await api.get("/doctor/medical-records/patient", { params: { patient_id: val } });
+        setRecordSearchResults(Array.isArray(res.data?.data) ? res.data.data : []);
+      } else {
+        res = await api.get("/doctor/medical-records/patient/name", { params: { full_name: val } });
+        setRecordSearchResults(Array.isArray(res.data?.data) ? res.data.data : []);
+      }
+    } catch (err) {
+      setRecordSearchError(err.response?.data?.message || err.message || "Không tìm thấy bệnh án.");
+    } finally {
+      setRecordSearchLoading(false);
+    }
+  };
+
+  if (loadingInProgress) {
+    return (
+      <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-600">
+        Đang kiểm tra bệnh nhân đang khám trong phòng...
+      </div>
+    );
+  }
+
+  if (!patient?.id || !patient?.appointmentId) {
     return (
       <div className="rounded-xl border border-amber-200 bg-amber-50 p-6">
-        <h2 className="font-bold text-amber-900">Chưa chọn bệnh nhân</h2>
+        <h2 className="font-bold text-amber-900">Không có bệnh nhân nào trong phòng khám</h2>
         <p className="mt-2 text-sm text-amber-800">
-          Vui lòng chọn một lịch hẹn hợp lệ từ hàng đợi khám bệnh.
+          Hiện chưa có bệnh nhân nào đang khám (IN_PROGRESS). Vui lòng chọn một lịch hẹn từ hàng đợi khám bệnh.
         </p>
         <button
           type="button"
@@ -1801,25 +2150,34 @@ const ExaminationRoom = () => {
             </button>
           )}
 
-          {/* Nút lưu bệnh án */}
-          <button
-            onClick={handleSaveRecord}
-            disabled={isSaving || isDeleting || isSendingLabs || isSendingRx || recordLookupState !== "ready"}
-            className="flex items-center gap-2 px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold disabled:opacity-50"
-          >
-            <Save className="w-4 h-4" />
-            {isSaving ? "Đang lưu..." : "Lưu bệnh án"}
-          </button>
-          {recordId && recordLookupState === "ready" && (
-            <button
-              type="button"
-              onClick={handleDeleteRecord}
-              disabled={isDeleting || isSaving || isSendingLabs || isSendingRx}
-              className="inline-flex items-center gap-1 rounded-xl border border-red-200 px-3 py-2 text-xs font-bold text-red-700 disabled:opacity-50"
-            >
-              <Trash2 size={16} /> {isDeleting ? "Đang xóa..." : "Xóa bệnh án"}
-            </button>
-          )}
+      {/* Nút hoàn tất khám & lưu bệnh án */}
+      <button
+        onClick={handleSaveRecord}
+        disabled={isSaving || isDeleting || isSendingLabs || recordLookupState !== "ready"}
+        className="flex items-center gap-2 px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold disabled:opacity-50"
+      >
+        <Save className="w-4 h-4" />
+        {isSaving ? "Đang lưu..." : "Lưu bệnh án"}
+      </button>
+      <button
+        type="button"
+        onClick={handleCompleteAppointment}
+        disabled={isSaving || isDeleting || isSendingLabs}
+        className="flex items-center gap-1.5 px-4 py-2 bg-[#004282] hover:bg-[#002f5e] text-white rounded-xl text-xs font-bold disabled:opacity-50"
+      >
+        <CheckCircle2 className="w-4 h-4" />
+        Hoàn tất lịch hẹn
+      </button>
+      {recordId && recordLookupState === "ready" && (
+        <button
+          type="button"
+          onClick={handleDeleteRecord}
+          disabled={isDeleting || isSaving || isSendingLabs}
+          className="inline-flex items-center gap-1 rounded-xl border border-red-200 px-3 py-2 text-xs font-bold text-red-700 disabled:opacity-50"
+        >
+          <Trash2 size={16} /> {isDeleting ? "Đang xóa..." : "Xóa bệnh án"}
+        </button>
+      )}
         </div>
       </div>
 
@@ -2040,7 +2398,7 @@ const ExaminationRoom = () => {
                     className="p-1.5 text-xs font-bold bg-white border border-blue-300 rounded-lg text-[#004282] focus:outline-none"
                   >
                     <option value="" disabled>Chọn mã ICD-10</option>
-                    {MOCK_ICD10_LIST.map(icd => (
+                    {ICD10_CATALOG.map(icd => (
                       <option key={icd.code} value={icd.code}>
                         [{icd.code}] - {icd.name}
                       </option>
@@ -2188,75 +2546,78 @@ const ExaminationRoom = () => {
               <p className="mt-2 text-xs text-slate-500">Chưa có chỉ định được ghi nhận.</p>
             ) : (
               <ul className="mt-3 space-y-2">
-                {existingLabRequests.map(req => {
-                  const result = labResults[req.lab_request_id];
-                  return (
-                    <li key={req.lab_request_id} className="rounded-lg border border-slate-100 p-2 text-xs">
-                      <div className="flex items-center justify-between gap-2">
-                        <div>
-                          <span className="font-medium">{req.test_type}</span>
-                          <span className="ml-2 text-slate-500">{req.status || "Chưa rõ trạng thái"}</span>
-                        </div>
-                        <div className="flex gap-1">
-                          <button
-                            type="button"
-                            onClick={() => handleViewLabResult(req.lab_request_id)}
-                            className="rounded border border-purple-200 px-2 py-0.5 text-purple-700"
-                          >
-                            Xem KQ
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteLab(req)}
-                            disabled={isSendingLabs}
-                            title="Xóa chỉ định"
-                            className="rounded border border-red-200 px-2 py-0.5 text-red-700 disabled:opacity-50"
-                          >
-                            <Trash2 className="w-3 h-3" />
-                          </button>
-                        </div>
-                      </div>
-                      {result?.state === "loading" && (
-                        <p className="mt-1 text-slate-500">Đang tải kết quả...</p>
-                      )}
-                      {result?.state === "error" && (
-                        <p className="mt-1 text-red-700">{result.message}</p>
-                      )}
-                      {result?.state === "ready" && (
-                        (Array.isArray(result.data) ? result.data.length === 0 : !result.data)
-                          ? <p className="mt-1 text-slate-500">Chưa có kết quả.</p>
-                          : <pre className="mt-1 overflow-x-auto rounded bg-slate-50 p-2 text-[11px]">
-                              {JSON.stringify(result.data, null, 2)}
-                            </pre>
-                      )}
-                    </li>
-                  );
-                })}
+                {existingLabRequests.map(req => (
+                  <li key={req.lab_request_id} className="rounded-lg border border-slate-100 p-2 text-xs flex items-center justify-between gap-2">
+                    <div>
+                      <span className="font-medium">{req.test_type}</span>
+                      <span className="ml-2 text-slate-500">{req.status || "Chưa rõ trạng thái"}</span>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={loadingLabResultId === req.lab_request_id}
+                      onClick={() => handleViewLabResult(req.lab_request_id)}
+                      className="inline-flex items-center gap-1 rounded border border-emerald-200 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-50 disabled:opacity-50"
+                    >
+                      <Eye size={12} />
+                      {loadingLabResultId === req.lab_request_id ? "..." : "Xem KQ"}
+                    </button>
+                  </li>
+                ))}
               </ul>
+            )}
+            {selectedLabResult && (
+              <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50/40 p-3 text-xs space-y-1.5">
+                <div className="flex items-center justify-between font-bold text-slate-800">
+                  <span>KQ CLS #{selectedLabResult.lab_request_id}: {selectedLabResult.test_type}</span>
+                  <button type="button" onClick={() => setSelectedLabResult(null)} className="text-slate-500 hover:text-slate-800">✕</button>
+                </div>
+                <p className="text-slate-600">{selectedLabResult.message}</p>
+                {selectedLabResult.is_completed && (
+                  <pre className="overflow-x-auto rounded bg-white p-2 border text-[11px] font-mono">
+                    {JSON.stringify(selectedLabResult.result_data, null, 2)}
+                  </pre>
+                )}
+              </div>
             )}
           </div>
 
-          {/* Đơn thuốc nháp */}
-          <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm">
-            <div className="flex items-center justify-between mb-3 border-b pb-2">
+          {/* Đơn thuốc điện tử */}
+          <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm space-y-3">
+            <div className="flex items-center justify-between border-b pb-2">
               <h4 className="text-sm font-bold text-slate-800 uppercase tracking-wide flex items-center gap-2">
                 <Pill className="w-4 h-4 text-emerald-600" />
-                Đơn Thuốc Nháp ({prescriptions.length})
+                Đơn Thuốc ({prescriptions.length} nháp)
               </h4>
-              <button
-                onClick={() => setShowMedModal(true)}
-                className="text-xs text-emerald-700 hover:text-emerald-800 font-bold flex items-center gap-1 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200 transition"
-              >
-                <Plus className="w-3.5 h-3.5" /> Thêm thuốc
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowMedModal(true)}
+                  className="text-xs text-emerald-700 hover:text-emerald-800 font-bold flex items-center gap-1 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200 transition"
+                >
+                  <Plus className="w-3.5 h-3.5" /> Thêm thuốc
+                </button>
+                {prescriptions.length > 0 && (
+                  <button
+                    type="button"
+                    disabled={isSavingPrescription || !recordId}
+                    onClick={handleSavePrescription}
+                    className="text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-bold flex items-center gap-1 px-2.5 py-1 rounded-lg disabled:opacity-50"
+                  >
+                    <Save className="w-3.5 h-3.5" />
+                    {isSavingPrescription ? "Đang gửi..." : "Lưu đơn"}
+                  </button>
+                )}
+              </div>
             </div>
 
-            <p className="mb-2 text-xs text-amber-700">
-              Thuốc ở đây chưa gửi lên hệ thống. Bấm "Lưu đơn thuốc" để ghi vào database.
-            </p>
+            {!recordId && (
+              <p className="text-xs text-amber-700">
+                Cần lưu bệnh án để có mã bệnh án trước khi gửi đơn thuốc (POST /doctor/prescriptions).
+              </p>
+            )}
             {prescriptions.length === 0 ? (
-              <div className="text-xs text-slate-400 py-6 text-center italic">
-                Chưa có thuốc nào trong đơn.
+              <div className="text-xs text-slate-400 py-4 text-center italic">
+                Chưa có thuốc nào trong đơn nháp.
               </div>
             ) : (
               <div className="space-y-3">
@@ -2264,8 +2625,8 @@ const ExaminationRoom = () => {
                   <div key={med.id} className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs">
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <span className="font-bold text-slate-900">{index + 1}. {med.name}</span>
-                        <span className="ml-2 text-slate-500">Số lượng: <strong>{med.quantity} {med.unit}</strong></span>
+                        <span className="font-bold text-slate-900">{index + 1}. {med.name} (ID: {med.med_id})</span>
+                        <span className="ml-2 text-slate-500">SL: <strong>{med.quantity} {med.unit}</strong> • {Number(med.unit_price).toLocaleString("vi-VN")}đ</span>
                       </div>
                       <button
                         onClick={() => handleRemoveMedication(med.id)}
@@ -2276,62 +2637,27 @@ const ExaminationRoom = () => {
                       </button>
                     </div>
                     <div className="text-slate-600 mt-1 italic text-[11px] bg-white p-1.5 rounded border border-slate-100">
-                      Cách dùng: {med.frequency}{med.duration ? ` (${med.duration})` : ""}
+                      Liều dùng: {med.dosage || med.frequency} {med.note ? `(${med.note})` : ""}
                     </div>
                   </div>
                 ))}
               </div>
             )}
 
-            {prescriptions.length > 0 && (
-              <button
-                type="button"
-                onClick={handleSendPrescription}
-                disabled={isSendingRx || isSaving || isDeleting || rxListStatus !== "ready" || !recordId}
-                className="mt-3 w-full rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
-              >
-                {isSendingRx ? "Đang lưu đơn..." : "Lưu đơn thuốc"}
-              </button>
-            )}
-          </div>
-
-          {/* Đơn thuốc đã lưu */}
-          <div className="rounded-2xl border border-slate-200 bg-white p-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h4 className="text-sm font-bold text-slate-800">
-                Đơn thuốc đã lưu ({existingPrescriptions.length})
-              </h4>
-              <button
-                type="button"
-                disabled={!recordId || isSendingRx}
-                onClick={() => { setSaveError(""); setRxRefreshKey(v => v + 1); }}
-                className="rounded-lg border border-blue-200 px-2 py-1 text-xs font-semibold text-blue-700 disabled:opacity-50"
-              >
-                Tải lại đơn thuốc
-              </button>
-            </div>
-            {!recordId ? (
-              <p className="mt-2 text-xs text-slate-500">Cần lưu hoặc tải bệnh án trước.</p>
-            ) : rxListStatus === "loading" ? (
-              <p className="mt-2 text-xs text-slate-500">Đang tải đơn thuốc...</p>
-            ) : rxListStatus === "error" ? (
-              <p className="mt-2 text-xs text-red-700">Không xác minh được đơn thuốc. Hãy tải lại.</p>
-            ) : existingPrescriptions.length === 0 ? (
-              <p className="mt-2 text-xs text-slate-500">Chưa có đơn thuốc.</p>
-            ) : (
-              existingPrescriptions.map(rx => (
-                <div key={rx.prescription_id} className="mt-3 rounded-lg border border-slate-100 p-2 text-xs">
-                  <div className="font-semibold">Đơn #{rx.prescription_id}</div>
-                  <ul className="mt-1 space-y-1">
-                    {rx.details?.map(d => (
-                      <li key={d.detail_id}>
-                        <strong>{d.med_name}</strong> × {d.quantity} — {d.dosage}
-                        {d.note ? <span className="text-slate-500"> ({d.note})</span> : null}
-                      </li>
+            {existingPrescriptions.length > 0 && (
+              <div className="border-t pt-3 space-y-2">
+                <p className="text-xs font-bold text-slate-700">Đơn thuốc đã lưu trên hệ thống ({existingPrescriptions.length}):</p>
+                {existingPrescriptions.map((p) => (
+                  <div key={p.prescription_id} className="rounded-lg border border-emerald-200 bg-emerald-50/40 p-2.5 text-xs space-y-1">
+                    <div className="font-semibold text-emerald-900">Đơn #{p.prescription_id}</div>
+                    {(p.details || []).map((d, idx) => (
+                      <div key={d.detail_id ?? idx} className="text-slate-700">
+                        • {d.med_name || `Thuốc #${d.med_id}`} × {d.quantity} — {d.dosage}
+                      </div>
                     ))}
-                  </ul>
-                </div>
-              ))
+                  </div>
+                ))}
+              </div>
             )}
           </div>
         </div>
@@ -2350,57 +2676,79 @@ const ExaminationRoom = () => {
 
             <div className="p-5 space-y-4">
               <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1">Chọn thuốc từ danh sách tham khảo (chưa đồng bộ kho):</label>
+                <label className="text-xs font-bold text-slate-700 block mb-1">Chọn thuốc theo danh mục DB:</label>
                 <select
-                  value={newMed.name}
+                  value={newMed.med_id}
                   onChange={(e) => {
-                    const found = MOCK_COMMON_MEDICATIONS.find(m => m.name === e.target.value);
-                    setNewMed({
-                      ...newMed,
-                      name: e.target.value,
-                      med_id: found?.id ?? null,              // đổi theo tên field thật trong mockData/API
-                      unit_price: found?.unitPrice ?? null,   // đổi theo tên field thật trong mockData/API
-                      unit: found ? found.unit : 'Viên',
-                      frequency: found ? found.defaultUsage : newMed.frequency
-                    });
+                    const found = medicines.find(m => Number(m.med_id) === Number(e.target.value));
+                    if (found) {
+                      setNewMed({
+                        ...newMed,
+                        med_id: found.med_id,
+                        name: found.name,
+                        unit: found.unit,
+                        unit_price: found.unit_price,
+                        dosage: "",
+                        frequency: ""
+                      });
+                    }
                   }}
+                  disabled={medicineListStatus !== "ready" || medicines.length === 0}
                   className="w-full p-2.5 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:outline-none focus:border-[#004282]"
                 >
-                  <option value="">Chọn thuốc tham khảo (chưa xác thực)</option>
-                  {MOCK_COMMON_MEDICATIONS.map(m => (
-                    <option key={m.id} value={m.name}>{m.name}</option>
+                  {medicineListStatus === "loading" && <option value="">Đang tải danh mục thuốc...</option>}
+                  {medicineListStatus === "error" && <option value="">Không tải được danh mục thuốc</option>}
+                  {medicineListStatus === "ready" && medicines.length === 0 && <option value="">Danh mục thuốc trống</option>}
+                  {medicines.map(m => (
+                    <option key={m.med_id} value={m.med_id}>
+                      [ID #{m.med_id}] {m.name} ({Number(m.unit_price).toLocaleString("vi-VN")}đ/{m.unit})
+                    </option>
                   ))}
                 </select>
+                {medicineListStatus === "error" && (
+                  <p className="mt-1 text-xs text-red-600">Không thể kê thuốc khi chưa tải được danh mục từ máy chủ.</p>
+                )}
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="text-xs font-bold text-slate-700 block mb-1">Số lượng:</label>
                   <input
                     type="number"
+                    min={1}
                     value={newMed.quantity}
-                    onChange={(e) => setNewMed({ ...newMed, quantity: Number(e.target.value) })}
+                    onChange={(e) => setNewMed({ ...newMed, quantity: e.target.value === "" ? "" : Number(e.target.value) })}
                     className="w-full p-2.5 text-sm bg-slate-50 border border-slate-300 rounded-xl"
                   />
                 </div>
                 <div>
-                  <label className="text-xs font-bold text-slate-700 block mb-1">Đơn vị tính:</label>
-                  <input
-                    type="text"
-                    value={newMed.unit}
-                    onChange={(e) => setNewMed({ ...newMed, unit: e.target.value })}
-                    className="w-full p-2.5 text-sm bg-slate-50 border border-slate-300 rounded-xl"
-                  />
+                  <label className="text-xs font-bold text-slate-700 block mb-1">Đơn giá từ danh mục:</label>
+                  <div className="rounded-xl border border-slate-200 bg-slate-100 p-2.5 text-sm text-slate-700">
+                    {newMed.med_id
+                      ? `${Number(newMed.unit_price).toLocaleString("vi-VN")}đ/${newMed.unit}`
+                      : "Chưa chọn thuốc"}
+                  </div>
                 </div>
               </div>
 
               <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1">Hướng dẫn sử dụng:</label>
-                <textarea
-                  rows={2}
-                  value={newMed.frequency}
-                  onChange={(e) => setNewMed({ ...newMed, frequency: e.target.value })}
-                  placeholder="Ví dụ: Uống 1 viên vào 08h sáng sau bữa ăn..."
+                <label className="text-xs font-bold text-slate-700 block mb-1">Liều dùng (dosage):</label>
+                <input
+                  type="text"
+                  value={newMed.dosage}
+                  onChange={(e) => setNewMed({ ...newMed, dosage: e.target.value, frequency: e.target.value })}
+                  placeholder="Ví dụ: Sáng 1 viên, Tối 1 viên..."
+                  className="w-full p-2.5 text-sm bg-slate-50 border border-slate-300 rounded-xl"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-slate-700 block mb-1">Ghi chú (note):</label>
+                <input
+                  type="text"
+                  value={newMed.note}
+                  onChange={(e) => setNewMed({ ...newMed, note: e.target.value })}
+                  placeholder="Ví dụ: Uống sau khi ăn..."
                   className="w-full p-2.5 text-sm bg-slate-50 border border-slate-300 rounded-xl"
                 />
               </div>
@@ -2425,7 +2773,8 @@ const ExaminationRoom = () => {
                 </button>
                 <button
                   onClick={handleAddMedication}
-                  className="px-5 py-2 text-xs font-bold bg-[#004282] hover:bg-[#002f5e] text-white rounded-xl shadow transition"
+                  disabled={medicineListStatus !== "ready" || medicines.length === 0}
+                  className="px-5 py-2 text-xs font-bold bg-[#004282] hover:bg-[#002f5e] text-white rounded-xl shadow transition disabled:opacity-50"
                 >
                   Thêm vào đơn thuốc
                 </button>
@@ -2451,7 +2800,7 @@ const ExaminationRoom = () => {
                 Danh mục gợi ý ở frontend; chưa đồng bộ giá/danh mục xét nghiệm từ backend. Việc tích chọn chỉ tạo bản nháp.
               </p>
 
-              {MOCK_LAB_TESTS.map(test => {
+              {LAB_TEST_CATALOG.map(test => {
                 const isSelected = labOrders.some(l => l.id === test.id);
                 return (
                   <div
