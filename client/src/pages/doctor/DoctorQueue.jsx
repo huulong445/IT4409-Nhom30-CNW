@@ -169,31 +169,63 @@ const DoctorQueue = () => {
   };
 
   const handleStartExam = async (patient, isConclusion = false) => {
-    if (!patient?.appointmentId || !patient?.id) {
-      window.alert("Thiếu ID lịch hẹn hoặc bệnh nhân.");
-      return;
-    }
-
-    if (patient.rawStatus === "PENDING") {
-      try {
-        await api.put("/doctor/appointment/status", {
-          appointment_id: patient.appointmentId,
-          status: "IN_PROGRESS",
-        });
-      } catch {
-        // Cho phép mở phòng khám ngay cả khi không đổi trạng thái tự động được
+      if (!patient?.appointmentId || !patient?.id) {
+          setQueueError("Thiếu ID lịch hẹn hoặc bệnh nhân.");
+          return;
       }
-    }
 
-    navigate("/doctor/exam", {
-      state: {
-        patient: {
-          ...patient,
-          status: patient.rawStatus === "PENDING" ? "IN_PROGRESS" : patient.status,
-          isConclusion,
-        },
-      },
-    });
+      if (updatingStatusId !== null) return;
+
+      if (patient.rawStatus === "CANCELLED") {
+          setQueueError("Không thể khám lịch hẹn đã bị hủy.");
+          return;
+      }
+
+      setQueueError("");
+      setStatusNotice("");
+      setUpdatingStatusId(patient.appointmentId);
+
+      try {
+          let nextStatus = patient.rawStatus;
+
+          if (patient.rawStatus === "PENDING") {
+              const res = await api.put(
+                  "/doctor/appointment/status",
+                  {
+                      appointment_id: patient.appointmentId,
+                      status: "IN_PROGRESS",
+                  }
+              );
+
+              if (!res.data?.success) {
+                  throw new Error(
+                      res.data?.message ||
+                      "Không thể bắt đầu khám."
+                  );
+              }
+
+              nextStatus = "IN_PROGRESS";
+          }
+
+          navigate("/doctor/exam", {
+              state: {
+                  patient: {
+                      ...patient,
+                      rawStatus: nextStatus,
+                      status: nextStatus,
+                      isConclusion,
+                  },
+              },
+          });
+      } catch (err) {
+          setQueueError(
+              err.response?.data?.message ||
+              err.message ||
+              "Không thể bắt đầu khám bệnh."
+          );
+      } finally {
+          setUpdatingStatusId(null);
+      }
   };
 
   // Hủy / khôi phục lịch hẹn bằng PUT /doctor/appointment/status
@@ -440,7 +472,7 @@ const DoctorQueue = () => {
           <div className="flex items-center gap-2">
             <Users className="w-4 h-4 text-[#004282]" />
             <h3 className="font-bold text-slate-800 text-sm">
-              Danh Sách Bệnh Nhân Tiếp Nhận Phòng Khám 204
+              Danh sách bệnh nhân theo lịch hẹn
             </h3>
             <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-blue-100 text-[#004282]">
               {filteredQueue.length} bệnh nhân
@@ -633,6 +665,10 @@ const DoctorQueue = () => {
                           ) : (
                             <button
                               onClick={() => handleStartExam(item)}
+                              disabled={
+                                  updatingStatusId !== null ||
+                                  item.rawStatus === "CANCELLED"
+                              }
                               className={`px-3 py-1 rounded-lg text-xs font-semibold shadow-sm transition ${
                                 isInProgress
                                   ? 'bg-blue-600 hover:bg-blue-700 text-white'
