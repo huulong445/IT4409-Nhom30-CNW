@@ -1,3 +1,4 @@
+import LabResultView from "../../components/LabResultView";
 import React, { useState, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import api from '../../services/api';
@@ -1223,9 +1224,7 @@ const handleSaveRecord = async () => {
                 </div>
                 <p className="text-slate-600">{selectedLabResult.message}</p>
                 {selectedLabResult.is_completed && (
-                  <pre className="overflow-x-auto rounded bg-white p-2 border text-[11px] font-mono">
-                    {JSON.stringify(selectedLabResult.result_data, null, 2)}
-                  </pre>
+                  <LabResultView data={selectedLabResult.result_data} />
                 )}
               </div>
             )}

@@ -1,3 +1,4 @@
+import LabResultView from "../../components/LabResultView";
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -74,17 +75,6 @@ const statusClass = (status) => {
   if (status === 'CANCELLED') return 'bg-red-50 text-red-700';
   if (status === 'IN_PROGRESS' || status === 'PROCESSING') return 'bg-blue-50 text-blue-700';
   return 'bg-amber-50 text-amber-700';
-};
-
-const formatResultData = (value) => {
-  if (value === null || value === undefined || value === '') return '';
-  if (typeof value !== 'string') return JSON.stringify(value, null, 2);
-
-  try {
-    return JSON.stringify(JSON.parse(value), null, 2);
-  } catch {
-    return value;
-  }
 };
 
 const getSafeAttachmentUrl = (value) => {
@@ -418,7 +408,7 @@ export default function PatientHome() {
             <div className="space-y-3">
               {patientData.results.map((result) => {
                 const attachmentUrl = getSafeAttachmentUrl(result.attachment_url);
-                const resultData = formatResultData(result.result_data);
+                const resultData = result.result_data;
                 return (
                   <article key={result.lab_request_id} className="rounded-xl border border-slate-200 p-4">
                     <div className="flex flex-wrap items-start justify-between gap-3">
@@ -438,9 +428,7 @@ export default function PatientHome() {
                         {resultData && (
                           <div>
                             <h4 className="text-sm font-semibold text-slate-700">Kết quả</h4>
-                            <pre className="mt-2 overflow-x-auto whitespace-pre-wrap rounded-lg bg-slate-50 p-3 text-xs text-slate-700">
-                              {resultData}
-                            </pre>
+                            <div className="mt-2"><LabResultView data={resultData} /></div>
                           </div>
                         )}
                         {attachmentUrl && (

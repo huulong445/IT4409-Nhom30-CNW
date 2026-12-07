@@ -10,15 +10,9 @@ import {
 } from "lucide-react";
 import { useAuth } from "../../contexts/AuthContext";
 import api from "../../services/api";
+import LabResultFields, { validateLabResult } from "./LabResultFields";
 
-const DEFAULT_RESULT_JSON = JSON.stringify(
-  {
-    conclusion: "Bình thường",
-    note: "Đã kiểm tra mẫu đạt chuẩn",
-  },
-  null,
-  2
-);
+const DEFAULT_RESULT_JSON = "{}";
 
 const validId = (value) =>
   /^[1-9]\d*$/.test(String(value).trim()) && Number.isSafeInteger(Number(value));
@@ -26,9 +20,7 @@ const validId = (value) =>
 export default function ParaclinicalDashboard() {
   const { user } = useAuth();
   const [labRequestId, setLabRequestId] = useState("");
-  const [labTechId, setLabTechId] = useState(
-    user?.staff_id ? String(user.staff_id) : ""
-  );
+  const labTechId = user?.staff_id ? String(user.staff_id) : "";
   const [resultId, setResultId] = useState("");
   const [resultJson, setResultJson] = useState(DEFAULT_RESULT_JSON);
   const [attachmentUrl, setAttachmentUrl] = useState("");
@@ -43,7 +35,19 @@ export default function ParaclinicalDashboard() {
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
       throw new Error("result_data phải là một JSON object (ví dụ: {\"conclusion\": \"...\"}).");
     }
-    return parsed;
+    return validateLabResult(parsed);
+  };
+
+  // Do not carry an old result into a different lab request.
+  const selectRequest = (next) => {
+    if (busy || next === labRequestId) return;
+    setLabRequestId(next);
+    setResultId("");
+    setResultJson(DEFAULT_RESULT_JSON);
+    setFetchedResult(null);
+    setAttachmentUrl("");
+    setError("");
+    setNotice("");
   };
 
   // 1. PUT /api/v1/labtechnician/lab/status
@@ -92,14 +96,14 @@ export default function ParaclinicalDashboard() {
         throw new Error(res.data?.message || "Không tìm thấy kết quả xét nghiệm.");
       }
       const data = res.data.data;
+      const parsedData = typeof data.result_data === "string" ? JSON.parse(data.result_data) : data.result_data;
+      if (!parsedData || typeof parsedData !== "object" || Array.isArray(parsedData)) {
+        throw new Error("Không thể đọc dữ liệu kết quả hiện tại.");
+      }
       setFetchedResult(data);
       setResultId(String(data.result_id || ""));
       setAttachmentUrl(data.attachment_url || "");
-      const parsedData =
-        typeof data.result_data === "string"
-          ? JSON.parse(data.result_data)
-          : data.result_data;
-      setResultJson(JSON.stringify(parsedData || {}, null, 2));
+      setResultJson(JSON.stringify(parsedData));
       setNotice(`Đã tải kết quả #${data.result_id} cho chỉ định #${labRequestId}.`);
     } catch (err) {
       setError(err.response?.data?.message || err.message || "Không thể tra cứu kết quả.");
@@ -111,6 +115,7 @@ export default function ParaclinicalDashboard() {
   // 3. POST /api/v1/labtechnician/lab/process
   const handleCreateResult = async (event) => {
     event.preventDefault();
+    if (busy || resultId) return;
     setError("");
     setNotice("");
     if (!validId(labRequestId) || !validId(labTechId)) {
@@ -121,7 +126,7 @@ export default function ParaclinicalDashboard() {
     try {
       resultDataObj = parseJsonObject(resultJson);
     } catch (jsonErr) {
-      setError("JSON result_data không hợp lệ: " + jsonErr.message);
+      setError(jsonErr.message || "Dữ liệu kết quả không hợp lệ.");
       return;
     }
 
@@ -149,6 +154,7 @@ export default function ParaclinicalDashboard() {
 
   // 4. PUT /api/v1/labtechnician/lab/process?result_id=...
   const handleUpdateResult = async () => {
+    if (busy) return;
     setError("");
     setNotice("");
     if (!validId(resultId)) {
@@ -159,7 +165,7 @@ export default function ParaclinicalDashboard() {
     try {
       resultDataObj = parseJsonObject(resultJson);
     } catch (jsonErr) {
-      setError("JSON result_data không hợp lệ: " + jsonErr.message);
+      setError(jsonErr.message || "Dữ liệu kết quả không hợp lệ.");
       return;
     }
 
@@ -191,7 +197,7 @@ export default function ParaclinicalDashboard() {
           <FlaskConical className="text-purple-700" /> Tiếp nhận & trả kết quả cận lâm sàng
         </h1>
         <p className="mt-1 text-sm text-slate-500">
-          Quản lý quy trình xét nghiệm: Tiếp nhận mẫu (PROCESSING), Tra cứu, Nhập mới và Cập nhật kết quả.
+          Quản lý quy trình xét nghiệm: Tiếp nhận mẫu, Tra cứu, Nhập mới và Cập nhật kết quả.
         </p>
       </div>
 
@@ -219,14 +225,14 @@ export default function ParaclinicalDashboard() {
         </h2>
         <div className="flex flex-col sm:flex-row gap-3 sm:items-end">
           <label className="flex-1 text-sm font-semibold text-slate-700">
-            Mã chỉ định xét nghiệm (lab_request_id)
+            Mã chỉ định xét nghiệm
             <input
               type="number"
               min="1"
               value={labRequestId}
               disabled={busy}
-              onChange={(e) => setLabRequestId(e.target.value)}
-              placeholder="Ví dụ: 13 (REQUESTED) hoặc 11 (PROCESSING) hoặc 1 (COMPLETED)"
+              onChange={(e) => selectRequest(e.target.value)}
+              placeholder="Nhập mã chỉ định"
               className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal text-sm"
             />
           </label>
@@ -236,21 +242,21 @@ export default function ParaclinicalDashboard() {
             onClick={handleStartProcessing}
             className="inline-flex items-center justify-center gap-2 rounded-lg bg-purple-700 hover:bg-purple-800 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
           >
-            <Play size={16} /> Tiếp nhận mẫu (PROCESSING)
+            <Play size={16} /> Tiếp nhận mẫu
           </button>
           <button
             type="submit"
             disabled={busy}
             className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#004282] hover:bg-[#003366] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
           >
-            <Search size={16} /> Xem kết quả (GET)
+            <Search size={16} /> Xem kết quả
           </button>
         </div>
 
         {fetchedResult && (
           <div className="rounded-lg border border-blue-200 bg-blue-50/40 p-4 text-xs space-y-2">
             <div className="grid gap-2 sm:grid-cols-3 text-slate-700">
-              <div><strong>Result ID:</strong> #{fetchedResult.result_id}</div>
+              <div><strong>Mã kết quả:</strong> #{fetchedResult.result_id}</div>
               <div><strong>KTV:</strong> {fetchedResult.lab_tech_name || `#${fetchedResult.lab_tech_id}`}</div>
               <div><strong>Hoàn thành:</strong> {fetchedResult.completed_at ? new Date(fetchedResult.completed_at).toLocaleString("vi-VN") : "—"}</div>
             </div>
@@ -272,73 +278,61 @@ export default function ParaclinicalDashboard() {
         className="rounded-xl border border-slate-200 bg-white p-5 space-y-4 shadow-sm"
       >
         <h2 className="font-bold text-slate-800 text-base">
-          2. Nhập mới (POST) hoặc Cập nhật (PUT) kết quả xét nghiệm
+          2. Phiếu kết quả cận lâm sàng
         </h2>
 
         <div className="grid gap-4 sm:grid-cols-3">
           <label className="text-sm font-semibold text-slate-700">
-            Mã KTV (lab_tech_id) — dùng khi POST
+            Mã kỹ thuật viên
             <input
               type="number"
               min="1"
               value={labTechId}
-              disabled={busy}
-              onChange={(e) => setLabTechId(e.target.value)}
-              placeholder="Ví dụ: 10"
+              disabled
               className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal text-sm"
             />
           </label>
           <label className="text-sm font-semibold text-slate-700">
-            Mã kết quả (result_id) — dùng khi PUT
+            Mã kết quả (tự động)
             <input
               type="number"
               min="1"
               value={resultId}
-              disabled={busy}
-              onChange={(e) => setResultId(e.target.value)}
-              placeholder="Tự điền khi Xem/Nhập KQ"
+              disabled
+              placeholder="Tự điền khi có kết quả"
               className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal text-sm"
             />
           </label>
           <label className="text-sm font-semibold text-slate-700">
-            Link file đính kèm (attachment_url)
+            Đường dẫn tệp đính kèm (nếu có)
             <input
               type="text"
               value={attachmentUrl}
               disabled={busy}
               onChange={(e) => setAttachmentUrl(e.target.value)}
-              placeholder="https://pacs.hospital.vn/results/..."
+              placeholder="https://..."
               className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal text-sm"
             />
           </label>
         </div>
 
-        <label className="block text-sm font-semibold text-slate-700">
-          Dữ liệu kết quả (result_data — JSON Object)
-          <textarea
-            rows={7}
-            value={resultJson}
-            disabled={busy}
-            onChange={(e) => setResultJson(e.target.value)}
-            className="mt-1 w-full rounded-lg border border-slate-300 p-3 font-mono text-xs"
-          />
-        </label>
+        <LabResultFields key={labRequestId} value={resultJson} onChange={setResultJson} disabled={busy} />
 
         <div className="flex flex-wrap gap-3">
           <button
             type="submit"
-            disabled={busy}
+            disabled={busy || Boolean(resultId)}
             className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
           >
-            <PlusCircle size={16} /> Nhập kết quả mới (POST)
+            <PlusCircle size={16} /> Lưu kết quả mới
           </button>
           <button
             type="button"
-            disabled={busy}
+            disabled={busy || !resultId}
             onClick={handleUpdateResult}
             className="inline-flex items-center gap-2 rounded-lg bg-[#004282] hover:bg-[#003366] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
           >
-            <Save size={16} /> Cập nhật kết quả (PUT)
+            <Save size={16} /> Lưu thay đổi
           </button>
         </div>
       </form>
