@@ -3,7 +3,8 @@ const db = require("../../config/db.config");
 const SELECT_ASSIGNMENT = `
   SELECT ss.staff_shift_id, ss.staff_id, s.full_name, s.department_id,
          d.department_name, ss.shift_id, sh.shift_name, sh.start_time,
-         sh.end_time, ss.room_id, r.room_number, r.room_name, ss.work_date
+         sh.end_time, ss.room_id, r.room_number, r.room_name,
+         DATE_FORMAT(ss.work_date, '%Y-%m-%d') AS work_date
   FROM staff_shifts ss
   JOIN staff s ON s.staff_id = ss.staff_id
   JOIN departments d ON d.department_id = s.department_id
