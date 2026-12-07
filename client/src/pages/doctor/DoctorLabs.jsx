@@ -155,7 +155,7 @@
 // }
 
 
-
+import LabResultView from "../../components/LabResultView";
 import { useState } from "react";
 import {
   FlaskConical, Search, RefreshCw, Pencil, Trash2,
@@ -868,9 +868,7 @@ export default function DoctorLabs() {
                   </a>
                 </div>
               )}
-              <pre className="overflow-x-auto rounded-lg bg-slate-50 border p-3 font-mono text-xs text-slate-800">
-                {JSON.stringify(labResultDetail.result_data, null, 2)}
-              </pre>
+              <LabResultView data={labResultDetail.result_data} />
             </div>
           ) : (
             <p className="text-sm text-amber-700">
