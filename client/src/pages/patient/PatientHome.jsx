@@ -391,13 +391,19 @@ export default function PatientHome() {
                         <dd className="mt-1 whitespace-pre-wrap text-slate-600">{record.symptoms}</dd>
                       </div>
                     )}
+                    {record.patient_notes && (
+                      <div>
+                        <dt className="font-semibold text-slate-700">Lý do khám đã đăng ký</dt>
+                        <dd className="mt-1 whitespace-pre-wrap text-slate-600">{record.patient_notes}</dd>
+                      </div>
+                    )}
                     {record.notes && (
                       <div>
                         <dt className="font-semibold text-slate-700">Kết luận / ghi chú</dt>
                         <dd className="mt-1 whitespace-pre-wrap text-slate-600">{record.notes}</dd>
                       </div>
                     )}
-                    {!record.symptoms && !record.notes && !record.diagnosis_icd10 && (
+                    {!record.symptoms && !record.patient_notes && !record.notes && !record.diagnosis_icd10 && (
                       <dd className="text-slate-500">Chưa có nội dung bệnh án.</dd>
                     )}
                   </dl>

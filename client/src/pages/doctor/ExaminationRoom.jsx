@@ -752,11 +752,15 @@ const ExaminationRoom = () => {
 
     try {
       const res = recordId
-        ? await api.put(`/doctor/medical-records/${recordId}`, {
-            symptoms: medicalRecord.symptoms,
-            diagnosis_icd10: medicalRecord.diagnosis_icd10,
-            notes: medicalRecord.notes,
-          })
+        ? await api.put(
+            "/doctor/medical-records",
+            {
+              symptoms: medicalRecord.symptoms,
+              diagnosis_icd10: medicalRecord.diagnosis_icd10,
+              notes: medicalRecord.notes,
+            },
+            { params: { record_id: recordId } },
+          )
         : await api.post("/doctor/medical-records", medicalRecord);
 
       if (!res.data?.success) {
