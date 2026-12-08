@@ -91,7 +91,7 @@ const Login = () => {
     if (!identifier.trim()) {
       setErrorMessage(
         loginMode === 'PATIENT'
-          ? 'Vui lòng nhập username đã đăng ký (API chưa hỗ trợ đăng nhập bằng số điện thoại).'
+          ? 'Vui lòng nhập username, số điện thoại hoặc email đã đăng ký.'
           : 'Vui lòng nhập tên đăng nhập nội bộ (Username).'
       );
       return;
@@ -204,7 +204,7 @@ const Login = () => {
           <form onSubmit={handleLoginSubmit} className="space-y-4">
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                {loginMode === 'PATIENT' ? 'Số điện thoại hoặc CCCD' : 'Tên đăng nhập (Username)'}
+                {loginMode === 'PATIENT' ? 'Username, số điện thoại hoặc email' : 'Tên đăng nhập (Username)'}
               </label>
               <div className="relative">
                 <input
@@ -213,7 +213,7 @@ const Login = () => {
                   onChange={(e) => setIdentifier(e.target.value)}
                   placeholder={
                     loginMode === 'PATIENT'
-                      ? 'Nhập SĐT (vd: 0912 345 678) hoặc CCCD...'
+                      ? 'Nhập username, số điện thoại hoặc email...'
                       : 'Ví dụ: bs_trung, bs_xetnghiem, admin_bv...'
                   }
                   className="w-full pl-9 pr-3 py-2.5 text-xs border border-slate-300 rounded-xl focus:outline-none focus:border-[#004282] focus:ring-2 focus:ring-blue-100 transition font-medium"
