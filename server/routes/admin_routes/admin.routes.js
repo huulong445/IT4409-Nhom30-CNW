@@ -9,6 +9,8 @@ const departmentController = require("../../controllers/admin_controller/AdminDe
 const staffController = require("../../controllers/admin_controller/AdminStaff.controller");
 const scheduleController = require("../../controllers/admin_controller/AdminSchedule.controller");
 const statisticsController = require( "../../controllers/admin_controller/AdminStatistics.controller");
+const shiftChangeController = require("../../controllers/ShiftChangeRequest.controller");
+
 router.use(authenticate, authorization(ROLES.ADMIN));
 
 
@@ -56,5 +58,9 @@ router.get("/statistics/overview", statisticsController.getOverview);// Tổng q
 router.get("/statistics/doctors", statisticsController.getDoctorStatistics);// Số lượt khám theo bác sĩ
 router.get("/statistics/staff", statisticsController.getStaffStatistics);// Thống kê nhân viên
 router.get("/statistics/low-stock", statisticsController.getLowStock);// Thuốc dưới ngưỡng tồn kho
+
+//Quản lý yêu cầu chỉnh ca
+router.get("/shift-change-requests", shiftChangeController.listRequests,);
+router.patch("/shift-change-requests/:id/review", shiftChangeController.reviewRequest,);
 
 module.exports = router;
