@@ -65,7 +65,9 @@ const getAppointmentsByUserId = async (userId, patientId) => {
   const [rows] = await db.query(
     `SELECT a.appointment_id, a.patient_id, p.full_name AS patient_name,
             a.doctor_id, s.full_name AS doctor_name, d.department_name,
-            a.room_id, r.room_name, a.appointment_date, a.appointment_time,
+            a.room_id, r.room_name,
+            DATE_FORMAT(a.appointment_date, '%Y-%m-%d') AS appointment_date,
+            a.appointment_time,
             a.status, a.created_at
      FROM appointments a
      JOIN patients p ON p.patient_id = a.patient_id
@@ -87,7 +89,8 @@ const getMedicalRecordsByUserId = async (userId, patientId) => {
             p.full_name AS patient_name, mr.doctor_id,
             s.full_name AS doctor_name, mr.symptoms, mr.diagnosis_icd10,
             mr.notes, mr.patient_notes, mr.created_at,
-            a.appointment_date, a.appointment_time
+            DATE_FORMAT(a.appointment_date, '%Y-%m-%d') AS appointment_date,
+            a.appointment_time
      FROM medical_records mr
      JOIN patients p ON p.patient_id = mr.patient_id
      JOIN staff s ON s.staff_id = mr.doctor_id

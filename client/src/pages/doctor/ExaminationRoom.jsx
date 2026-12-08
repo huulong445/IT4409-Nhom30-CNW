@@ -95,6 +95,16 @@ const EMPTY_MED = {
   duration: "",
 };
 
+const EMPTY_VITALS = {
+  bpSystolic: "",
+  bpDiastolic: "",
+  heartRate: "",
+  temperature: "",
+  spo2: "",
+  weight: "",
+  height: "",
+};
+
 const ExaminationRoom = () => {
   const location = useLocation();
   const navigate = useNavigate();
@@ -185,15 +195,7 @@ const ExaminationRoom = () => {
   }, [location.state?.patient]);
 
   // Vital signs state
-  const [vitals, setVitals] = useState({
-    bpSystolic: "",
-    bpDiastolic: "",
-    heartRate: "",
-    temperature: "",
-    spo2: "",
-    weight: "",
-    height: "",
-  });
+  const [vitals, setVitals] = useState(EMPTY_VITALS);
 
   // Calculate BMI
   const heightInMeters = Number(vitals.height) / 100;
@@ -467,15 +469,17 @@ const ExaminationRoom = () => {
             typeof detail.vital_signs === "string"
               ? JSON.parse(detail.vital_signs)
               : detail.vital_signs;
-          if (
+          setVitals(
             savedVitals &&
             typeof savedVitals === "object" &&
             !Array.isArray(savedVitals)
-          ) {
-            setVitals((prev) => ({ ...prev, ...savedVitals }));
-          }
+              ? { ...EMPTY_VITALS, ...savedVitals }
+              : EMPTY_VITALS,
+          );
           // Backend chỉ lưu một trường notes; giữ nguyên nội dung khi chỉnh sửa.
           setExamNotes((prev) => prev || detail.notes || "");
+        } else {
+          setVitals(EMPTY_VITALS);
         }
         setRecordLookupState("ready");
       })
@@ -738,6 +742,7 @@ const ExaminationRoom = () => {
       doctor_id: doctorId,
       symptoms: symptoms.trim(),
       diagnosis_icd10: selectedIcd.trim(),
+      vital_signs: vitals,
       notes: [examNotes.trim(), diagnosisDetails.trim(), doctorAdvice.trim()]
         .filter(Boolean)
         .join("\n\n"),
@@ -757,6 +762,7 @@ const ExaminationRoom = () => {
             {
               symptoms: medicalRecord.symptoms,
               diagnosis_icd10: medicalRecord.diagnosis_icd10,
+              vital_signs: medicalRecord.vital_signs,
               notes: medicalRecord.notes,
             },
             { params: { record_id: recordId } },
