@@ -86,7 +86,8 @@ const getMedicalRecordsByUserId = async (userId, patientId) => {
     `SELECT mr.record_id, mr.appointment_id, mr.patient_id,
             p.full_name AS patient_name, mr.doctor_id,
             s.full_name AS doctor_name, mr.symptoms, mr.diagnosis_icd10,
-            mr.notes, mr.created_at, a.appointment_date, a.appointment_time
+            mr.notes, mr.patient_notes, mr.created_at,
+            a.appointment_date, a.appointment_time
      FROM medical_records mr
      JOIN patients p ON p.patient_id = mr.patient_id
      JOIN staff s ON s.staff_id = mr.doctor_id

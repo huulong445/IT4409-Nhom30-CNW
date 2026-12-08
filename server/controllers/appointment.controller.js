@@ -53,6 +53,7 @@ const createAppointment = async (req, res) => {
     "room_id",
     "appointment_date",
     "appointment_time",
+    "patient_reason",
   ];
 
   if (!body || typeof body !== "object" || Array.isArray(body)) {
@@ -77,6 +78,8 @@ const createAppointment = async (req, res) => {
   const room_id = parseId(body.room_id);
   const appointment_date = parseAppointmentDate(body.appointment_date);
   const appointment_time = parseAppointmentTime(body.appointment_time);
+  const patient_reason =
+    typeof body.patient_reason === "string" ? body.patient_reason.trim() : "";
 
   if (!patient_id || !doctor_id || !room_id) {
     return res.status(400).json({
@@ -99,6 +102,21 @@ const createAppointment = async (req, res) => {
     });
   }
 
+  const [, minute, second] = appointment_time.split(":").map(Number);
+  if (minute % 15 !== 0 || second !== 0) {
+    return res.status(400).json({
+      success: false,
+      message: "Giờ khám phải trùng với một khung giờ 15 phút",
+    });
+  }
+
+  if (!patient_reason || patient_reason.length > 500) {
+    return res.status(400).json({
+      success: false,
+      message: "Vui lòng nhập lý do khám, tối đa 500 ký tự",
+    });
+  }
+
   const requestedTime = new Date(`${appointment_date}T${appointment_time}`);
   if (requestedTime <= new Date()) {
     return res.status(400).json({
@@ -115,6 +133,7 @@ const createAppointment = async (req, res) => {
       room_id,
       appointment_date,
       appointment_time,
+      patient_reason,
     });
 
     if (!appointment) {
@@ -138,6 +157,13 @@ const createAppointment = async (req, res) => {
       return res.status(409).json({
         success: false,
         message: "Bác sĩ không trực tại phòng này vào thời gian đã chọn",
+      });
+    }
+
+    if (error.code === "APPOINTMENT_SLOT_TAKEN") {
+      return res.status(409).json({
+        success: false,
+        message: "Khung giờ vừa được đặt. Vui lòng chọn khung giờ khác.",
       });
     }
 
@@ -166,9 +192,34 @@ const getAvailability = async (req, res) => {
     });
   }
 
+  const filterNames = ["department_id", "doctor_id", "room_id"];
+  const providedFilters = filterNames.filter(
+    (filter) => req.query[filter] !== undefined,
+  );
+  if (providedFilters.length > 1) {
+    return res.status(400).json({
+      success: false,
+      message: "Chỉ được lọc lịch theo một khoa, bác sĩ hoặc phòng khám",
+    });
+  }
+  const filters = {};
+  for (const filter of providedFilters) {
+    const parsedId = parseId(req.query[filter]);
+    if (!parsedId) {
+      return res.status(400).json({
+        success: false,
+        message: `${filter} phải là số nguyên dương hợp lệ`,
+      });
+    }
+    filters[filter] = parsedId;
+  }
+
   try {
     const availability =
-      await appointmentModel.getDoctorAvailabilityByDate(appointment_date);
+      await appointmentModel.getDoctorAvailabilityByDate(
+        appointment_date,
+        filters,
+      );
 
     return res.status(200).json({
       success: true,
@@ -183,4 +234,20 @@ const getAvailability = async (req, res) => {
   }
 };
 
-module.exports = { createAppointment, getAvailability };
+const getBookingOptions = async (req, res) => {
+  try {
+    const options = await appointmentModel.getBookingOptions();
+    return res.status(200).json({
+      success: true,
+      data: options,
+    });
+  } catch (error) {
+    console.error("getBookingOptions:", error.message);
+    return res.status(500).json({
+      success: false,
+      message: "Lỗi server khi lấy danh mục đặt lịch",
+    });
+  }
+};
+
+module.exports = { createAppointment, getAvailability, getBookingOptions };
