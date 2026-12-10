@@ -36,3 +36,10 @@ yarn-error.log*
 # OS generated files
 .DS_Store
 Thumbs.db
+
+# Postman files & folders
+postman/
+*postman_collection.json
+*postman_environment.json
+*postman_globals.json
+*postman_dump.json
