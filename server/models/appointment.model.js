@@ -19,15 +19,19 @@ const getBookingOptions = async () => {
   );
   const [doctors] = await db.query(
     `SELECT s.staff_id AS doctor_id, s.full_name AS doctor_name, s.title,
+            COALESCE(f.fee_amount, default_fee.fee_amount) AS consultation_fee,
             d.department_id, d.department_name
      FROM staff s
      JOIN users u ON u.user_id = s.user_id
      JOIN departments d ON d.department_id = s.department_id
      JOIN rooms r ON r.department_id = d.department_id
+     LEFT JOIN consultation_fees f ON f.title = s.title
+     LEFT JOIN consultation_fees default_fee ON default_fee.title = 'DEFAULT'
      WHERE u.role = 'DOCTOR'
        AND u.is_active = TRUE
        AND r.room_type = 'CLINIC'
-     GROUP BY s.staff_id, s.full_name, s.title,
+     GROUP BY s.staff_id, s.full_name, s.title, f.fee_amount,
+              default_fee.fee_amount,
               d.department_id, d.department_name
      ORDER BY d.department_name, s.full_name`,
   );
@@ -46,7 +50,17 @@ const getBookingOptions = async () => {
      ORDER BY d.department_name, b.building_name, r.room_number`,
   );
 
-  return { departments, doctors, rooms };
+  return {
+    departments,
+    doctors: doctors.map((doctor) => ({
+      ...doctor,
+      consultation_fee:
+        doctor.consultation_fee === null
+          ? null
+          : Number(doctor.consultation_fee),
+    })),
+    rooms,
+  };
 };
 
 const createAppointment = async ({
@@ -215,6 +229,7 @@ const getDoctorAvailabilityByDate = async (appointment_date, filters = {}) => {
     `SELECT ss.staff_shift_id, ss.staff_id AS doctor_id,
             s.full_name AS doctor_name,
             s.title AS doctor_title,
+            COALESCE(f.fee_amount, default_fee.fee_amount) AS consultation_fee,
             d.department_id, d.department_name,
             ss.room_id,
             r.room_name, r.room_number, b.building_name,
@@ -231,6 +246,8 @@ const getDoctorAvailabilityByDate = async (appointment_date, filters = {}) => {
      JOIN departments d ON d.department_id = r.department_id
      JOIN staff s ON s.staff_id = ss.staff_id
      JOIN users u ON u.user_id = s.user_id
+     LEFT JOIN consultation_fees f ON f.title = s.title
+     LEFT JOIN consultation_fees default_fee ON default_fee.title = 'DEFAULT'
      WHERE ss.work_date = ?
        AND r.room_type = 'CLINIC'
        AND u.role = 'DOCTOR'
@@ -290,7 +307,14 @@ const getDoctorAvailabilityByDate = async (appointment_date, filters = {}) => {
       if (!occupied) available_slots.push(time);
     }
 
-    return { ...shift, available_slots };
+    return {
+      ...shift,
+      consultation_fee:
+        shift.consultation_fee === null
+          ? null
+          : Number(shift.consultation_fee),
+      available_slots,
+    };
   });
 };
 

@@ -10,6 +10,8 @@ const {
     UpdateAppointmentStatus
 } = require("../controllers/doctor_controller/WaitingPatients.controller");
 
+const shiftChangeController = require("../controllers/ShiftChangeRequest.controller");
+
 const labResultController = require("../controllers/doctor_controller/LabResult.controller");
 const doctorMedicineController = require("../controllers/doctor_controller/Medicine.controller");
 // Middleware xác thực
@@ -92,5 +94,11 @@ router.put("/appointment/status", UpdateAppointmentStatus);
 // GET /api/v1/doctor/lab-results?lab_request_id=12
 router.get("/lab-results", labResultController.GetLabResultById);
 router.get("/medicines", doctorMedicineController.GetMedicines);
+
+//chỉnh ca
+router.get("/schedules", shiftChangeController.getMySchedules,);
+router.post("/shift-change-requests", shiftChangeController.createRequest,);
+router.get("/shift-change-requests", shiftChangeController.listRequests,);
+router.patch("/shift-change-requests/:id/cancel", shiftChangeController.cancelRequest,);
 
 module.exports = router;
