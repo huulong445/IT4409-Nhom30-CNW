@@ -75,7 +75,7 @@ export const AuthProvider = ({ children }) => {
       clearSessionStorage();
       setUser(null);
       const response = await api.post("/auth/login", {
-        username: identifier.trim(),
+        identifier: identifier.trim(),
         password,
       });
       if (startedAt !== revision.current) return { success: false, message: "Có phiên đăng nhập mới hơn." };

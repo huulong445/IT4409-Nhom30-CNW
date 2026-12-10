@@ -4,26 +4,27 @@ const authModel = require("../models/auth.model");
 const AdminUserModel = require("../models/admin_model/AdminUser.model");
 const login = async (req, res) => {
   try {
-    const { username, password } = req.body || {};
+    const { identifier, username, password } = req.body || {};
+    const loginIdentifier = typeof identifier === "string" ? identifier : username;
 
     if (
-      typeof username !== "string" ||
-      !username.trim() ||
+      typeof loginIdentifier !== "string" ||
+      !loginIdentifier.trim() ||
       typeof password !== "string" ||
       !password
     ) {
       return res.status(400).json({
         success: false,
-        message: "Vui lòng nhập username và password",
+        message: "Vui lòng nhập thông tin đăng nhập và mật khẩu",
       });
     }
 
-    const user = await authModel.findByUsername(username.trim());
+    const user = await authModel.findByIdentifier(loginIdentifier.trim());
 
     if (!user || !(await bcrypt.compare(password, user.password_hash))) {
       return res.status(401).json({
         success: false,
-        message: "Tên đăng nhập hoặc mật khẩu không đúng",
+        message: "Thông tin đăng nhập hoặc mật khẩu không đúng",
       });
     }
 
