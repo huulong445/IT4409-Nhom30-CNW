@@ -17,56 +17,6 @@ const ICD10_CATALOG = [
   { code: "R42", name: "Chóng mặt và hoa mắt" },
 ];
 
-const LAB_TEST_CATALOG = [
-  {
-    id: 1,
-    category: "Xét nghiệm Huyết học",
-    name: "Tổng phân tích tế bào máu ngoại vi (24 thông số)",
-    code: "XN-HH-01",
-  },
-  {
-    id: 2,
-    category: "Xét nghiệm Sinh hóa",
-    name: "Định lượng Glucose máu",
-    code: "XN-SH-01",
-  },
-  {
-    id: 3,
-    category: "Xét nghiệm Sinh hóa",
-    name: "Đo hoạt độ men gan (AST/ALT)",
-    code: "XN-SH-02",
-  },
-  {
-    id: 4,
-    category: "Xét nghiệm Sinh hóa",
-    name: "Bộ mỡ máu toàn phần (Cholesterol, Triglycerid, HDL-C, LDL-C)",
-    code: "XN-SH-03",
-  },
-  {
-    id: 5,
-    category: "Xét nghiệm Sinh hóa",
-    name: "Định lượng Ure, Creatinin máu (Đánh giá chức năng thận)",
-    code: "XN-SH-04",
-  },
-  {
-    id: 6,
-    category: "Chẩn đoán hình ảnh",
-    name: "Điện tâm đồ thông thường (ECG 12 chuyển đạo)",
-    code: "CDHA-ECG",
-  },
-  {
-    id: 7,
-    category: "Chẩn đoán hình ảnh",
-    name: "Siêu âm Doppler Tim qua thành ngực",
-    code: "CDHA-SATM",
-  },
-  {
-    id: 8,
-    category: "Chẩn đoán hình ảnh",
-    name: "Chụp X-quang ngực thẳng kỹ thuật số (CR/DR)",
-    code: "CDHA-XQN",
-  },
-];
 import {
   ArrowLeft,
   Save,
@@ -236,6 +186,9 @@ const ExaminationRoom = () => {
 
   // Lab orders draft list
   const [labOrders, setLabOrders] = useState([]);
+  const [labServices, setLabServices] = useState([]);
+  const [labServicesStatus, setLabServicesStatus] = useState("loading");
+  const [labServicesError, setLabServicesError] = useState("");
 
   // Modals
   const [showMedModal, setShowMedModal] = useState(false);
@@ -328,6 +281,31 @@ const ExaminationRoom = () => {
     };
   }, []);
 
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .get("/lab-services")
+      .then((res) => {
+        if (!res.data?.success || !Array.isArray(res.data?.data)) {
+          throw new Error(
+            res.data?.message || "Phản hồi danh mục xét nghiệm không hợp lệ.",
+          );
+        }
+        if (cancelled) return;
+        setLabServices(res.data.data);
+        setLabServicesStatus("ready");
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setLabServicesStatus("error");
+        setLabServicesError(err.response?.data?.message || err.message);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const handleAddMedication = () => {
     const qty = Number(newMed.quantity);
     const medId = Number(newMed.med_id);
@@ -368,12 +346,10 @@ const ExaminationRoom = () => {
   const handleToggleLab = (test) => {
     const alreadySaved = existingLabRequests.some(
       (req) =>
-        String(req.test_type || "")
-          .trim()
-          .toLowerCase() ===
-        String(test.name || "")
-          .trim()
-          .toLowerCase(),
+        (req.lab_service_id &&
+          Number(req.lab_service_id) === Number(test.lab_service_id)) ||
+        String(req.test_type || "").trim().toLowerCase() ===
+          String(test.name || "").trim().toLowerCase(),
     );
     if (alreadySaved) {
       setSaveError(
@@ -382,9 +358,22 @@ const ExaminationRoom = () => {
       return;
     }
     setLabOrders((current) =>
-      current.some((item) => item.id === test.id)
-        ? current.filter((item) => item.id !== test.id)
-        : [...current, { ...test, status: "Chưa gửi" }],
+      current.some(
+        (item) =>
+          Number(item.lab_service_id) === Number(test.lab_service_id),
+      )
+        ? current.filter(
+            (item) =>
+              Number(item.lab_service_id) !== Number(test.lab_service_id),
+          )
+        : [
+            ...current,
+            {
+              ...test,
+              id: Number(test.lab_service_id),
+              status: "Chưa gửi",
+            },
+          ],
     );
     setSaveError("");
   };
@@ -640,12 +629,9 @@ const ExaminationRoom = () => {
       labOrders.some((lab) =>
         existingLabRequests.some(
           (req) =>
-            String(req.test_type || "")
-              .trim()
-              .toLowerCase() ===
-            String(lab.name || "")
-              .trim()
-              .toLowerCase(),
+            Number(req.lab_service_id) === Number(lab.lab_service_id) ||
+            String(req.test_type || "").trim().toLowerCase() ===
+              String(lab.name || "").trim().toLowerCase(),
         ),
       )
     ) {
@@ -663,6 +649,7 @@ const ExaminationRoom = () => {
           record_id: recordId,
           patient_id: patientIdForLookup,
           doctor_id: doctorId,
+          lab_service_id: Number(lab.lab_service_id),
           test_type: lab.name,
         });
         if (
@@ -680,6 +667,7 @@ const ExaminationRoom = () => {
           {
             lab_request_id: Number(res.data.lab_request_id),
             record_id: recordId,
+            lab_service_id: Number(lab.lab_service_id),
             test_type: lab.name,
             status: "REQUESTED",
           },
@@ -2012,46 +2000,65 @@ const ExaminationRoom = () => {
 
             <div className="p-5 max-h-[70vh] overflow-y-auto space-y-3">
               <p className="text-xs text-slate-500 mb-2">
-                Danh mục gợi ý ở frontend; chưa đồng bộ giá/danh mục xét nghiệm
-                từ backend. Việc tích chọn chỉ tạo bản nháp.
+                Giá dịch vụ được lấy từ danh mục đang hoạt động trên hệ thống.
+                Việc tích chọn chỉ tạo bản nháp.
               </p>
 
-              {LAB_TEST_CATALOG.map((test) => {
-                const isSelected = labOrders.some((l) => l.id === test.id);
-                return (
-                  <div
-                    key={test.id}
-                    onClick={() => handleToggleLab(test)}
-                    className={`p-3 rounded-xl border text-xs flex items-center justify-between cursor-pointer transition ${
-                      isSelected
-                        ? "bg-blue-50 border-[#004282] shadow-sm"
-                        : "bg-slate-50 border-slate-200 hover:bg-slate-100"
-                    }`}
-                  >
-                    <div className="flex items-center gap-3">
-                      <input
-                        type="checkbox"
-                        checked={isSelected}
-                        onChange={() => {}}
-                        className="w-4 h-4 text-[#004282] rounded"
-                      />
-                      <div>
-                        <div className="font-semibold text-slate-900">
-                          {test.name}
-                        </div>
-                        <div className="text-[11px] text-slate-400">
-                          {test.category} • Mã: {test.code}
+              {labServicesStatus === "loading" ? (
+                <p className="text-xs text-slate-500">
+                  Đang tải danh mục xét nghiệm...
+                </p>
+              ) : labServicesStatus === "error" ? (
+                <p className="text-xs text-red-700">
+                  Không thể tải danh mục xét nghiệm: {labServicesError}
+                </p>
+              ) : labServices.length === 0 ? (
+                <p className="text-xs text-slate-500">
+                  Hiện chưa có dịch vụ xét nghiệm đang hoạt động.
+                </p>
+              ) : (
+                labServices.map((test) => {
+                  const isSelected = labOrders.some(
+                    (lab) =>
+                      Number(lab.lab_service_id) ===
+                      Number(test.lab_service_id),
+                  );
+                  return (
+                    <div
+                      key={test.lab_service_id}
+                      onClick={() => handleToggleLab(test)}
+                      className={`p-3 rounded-xl border text-xs flex items-center justify-between cursor-pointer transition ${
+                        isSelected
+                          ? "bg-blue-50 border-[#004282] shadow-sm"
+                          : "bg-slate-50 border-slate-200 hover:bg-slate-100"
+                      }`}
+                    >
+                      <div className="flex items-center gap-3">
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          onChange={() => {}}
+                          className="w-4 h-4 text-[#004282] rounded"
+                        />
+                        <div>
+                          <div className="font-semibold text-slate-900">
+                            {test.name}
+                          </div>
+                          <div className="text-[11px] text-slate-400">
+                            Mã: {test.code}
+                            {test.description ? ` • ${test.description}` : ""}
+                          </div>
                         </div>
                       </div>
+                      <div className="text-right">
+                        <span className="text-[11px] font-semibold text-slate-700">
+                          {Number(test.unit_price).toLocaleString("vi-VN")}đ
+                        </span>
+                      </div>
                     </div>
-                    <div className="text-right">
-                      <span className="text-[11px] text-slate-500">
-                        Chưa có giá xác minh
-                      </span>
-                    </div>
-                  </div>
-                );
-              })}
+                  );
+                })
+              )}
             </div>
 
             <div className="p-4 bg-slate-50 border-t flex justify-end">

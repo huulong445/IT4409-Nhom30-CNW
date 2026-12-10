@@ -196,6 +196,7 @@ export default function PatientBooking() {
           doctor_id: shift.doctor_id,
           doctor_name: shift.doctor_name,
           doctor_title: shift.doctor_title,
+          consultation_fee: shift.consultation_fee,
           department_name: shift.department_name,
           room_id: shift.room_id,
           room_name: shift.room_name,
@@ -1081,6 +1082,15 @@ export default function PatientBooking() {
                                   ? ` · ${group.doctor_title}`
                                   : " · Bác sĩ"}{" "}
                                 {group.doctor_name}
+                                {group.consultation_fee != null && (
+                                  <span className="ml-1 font-semibold text-emerald-700">
+                                    · Phí khám{" "}
+                                    {Number(
+                                      group.consultation_fee,
+                                    ).toLocaleString("vi-VN")}
+                                    đ
+                                  </span>
+                                )}
                               </p>
                             </div>
                             <div className="space-y-4 p-4">
@@ -1368,8 +1378,12 @@ export default function PatientBooking() {
                   <Activity size={15} className="text-[#004282]" />
                   Phí dự kiến
                 </dt>
-                <dd className="font-semibold text-slate-800">
-                  Chưa có dữ liệu
+                <dd className="font-semibold text-emerald-700">
+                  {selectedSlot?.consultation_fee != null
+                    ? `${Number(
+                        selectedSlot.consultation_fee,
+                      ).toLocaleString("vi-VN")}đ`
+                    : "Chưa có dữ liệu"}
                 </dd>
               </div>
             </dl>
