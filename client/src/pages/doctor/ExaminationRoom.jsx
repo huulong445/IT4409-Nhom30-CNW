@@ -1,5 +1,7 @@
 import LabResultView from "../../components/LabResultView";
-import React, { useState, useEffect } from "react";
+import Barcode from "../../components/Barcode";
+import React, { useState, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import { useLocation, useNavigate } from "react-router-dom";
 import api from "../../services/api";
 import { useAuth } from "../../contexts/AuthContext";
@@ -53,6 +55,92 @@ const EMPTY_VITALS = {
   spo2: "",
   weight: "",
   height: "",
+};
+
+const formatCurrency = (amount) =>
+  `${Number(amount).toLocaleString("vi-VN")} ₫`;
+
+const numberToVietnameseWords = (amount) => {
+  const value = Math.round(Number(amount));
+  if (!Number.isSafeInteger(value) || value < 0) return "Không xác định";
+  if (value === 0) return "Không đồng";
+
+  const digits = [
+    "không",
+    "một",
+    "hai",
+    "ba",
+    "bốn",
+    "năm",
+    "sáu",
+    "bảy",
+    "tám",
+    "chín",
+  ];
+  const scales = ["", "nghìn", "triệu", "tỷ", "nghìn tỷ"];
+  const readGroup = (group, hasHigherGroup) => {
+    const hundreds = Math.floor(group / 100);
+    const tens = Math.floor((group % 100) / 10);
+    const units = group % 10;
+    const words = [];
+
+    if (hundreds > 0 || hasHigherGroup) {
+      words.push(digits[hundreds], "trăm");
+    }
+    if (tens === 0) {
+      if (units > 0 && (hundreds > 0 || hasHigherGroup)) words.push("lẻ");
+    } else if (tens === 1) {
+      words.push("mười");
+    } else {
+      words.push(digits[tens], "mươi");
+    }
+    if (units > 0) {
+      if (tens > 1 && units === 1) words.push("mốt");
+      else if (tens > 0 && units === 5) words.push("lăm");
+      else words.push(digits[units]);
+    }
+    return words.join(" ");
+  };
+
+  const groups = [];
+  let remainder = value;
+  while (remainder > 0) {
+    groups.push(remainder % 1000);
+    remainder = Math.floor(remainder / 1000);
+  }
+
+  const highestGroup = groups.length - 1;
+  const words = [];
+  for (let index = highestGroup; index >= 0; index -= 1) {
+    if (groups[index] === 0) continue;
+    words.push(readGroup(groups[index], index < highestGroup));
+    if (scales[index]) words.push(scales[index]);
+  }
+  const result = `${words.join(" ")} đồng`;
+  return result.charAt(0).toLocaleUpperCase("vi-VN") + result.slice(1);
+};
+
+const formatInvoiceDate = (value) => {
+  const [year, month, day] = String(value || "").slice(0, 10).split("-");
+  if (!year || !month || !day) return "Ngày lập hóa đơn";
+  return `Ngày ${Number(day)} tháng ${Number(month)} năm ${year}`;
+};
+
+const paymentMethodLabels = {
+  CASH: "Tiền mặt",
+  BANK_TRANSFER: "Chuyển khoản",
+  CARD: "Thẻ",
+  OTHER: "Khác",
+};
+
+const VITAL_LABELS = {
+  bpSystolic: "Huyết áp tâm thu",
+  bpDiastolic: "Huyết áp tâm trương",
+  heartRate: "Nhịp tim",
+  temperature: "Nhiệt độ",
+  spo2: "SpO₂",
+  weight: "Cân nặng",
+  height: "Chiều cao",
 };
 
 const ExaminationRoom = () => {
@@ -215,6 +303,12 @@ const ExaminationRoom = () => {
   const [recordSearchLoading, setRecordSearchLoading] = useState(false);
   const [recordSearchError, setRecordSearchError] = useState("");
   const [saveError, setSaveError] = useState("");
+  const [invoice, setInvoice] = useState(null);
+  const [isIssuingInvoice, setIsIssuingInvoice] = useState(false);
+  const invoicePrintTriggered = useRef(false);
+  const [medicalReport, setMedicalReport] = useState(null);
+  const [isPreparingReport, setIsPreparingReport] = useState(false);
+  const reportPrintTriggered = useRef(false);
 
   // Lịch sử khám
   const [history, setHistory] = useState([]);
@@ -228,6 +322,42 @@ const ExaminationRoom = () => {
 
   // Kết quả CLS: { [lab_request_id]: { state, data?, message? } }
   const [labResults, setLabResults] = useState({});
+
+  useEffect(() => {
+    if (!invoice) {
+      document.body.classList.remove("printing-invoice");
+      invoicePrintTriggered.current = false;
+      return;
+    }
+
+    document.body.classList.add("printing-invoice");
+    return () => document.body.classList.remove("printing-invoice");
+  }, [invoice]);
+
+  useEffect(() => {
+    if (!invoice || invoicePrintTriggered.current) return;
+
+    invoicePrintTriggered.current = true;
+    window.print();
+  }, [invoice]);
+
+  useEffect(() => {
+    if (!medicalReport) {
+      document.body.classList.remove("printing-medical-report");
+      reportPrintTriggered.current = false;
+      return;
+    }
+
+    document.body.classList.add("printing-medical-report");
+    return () => document.body.classList.remove("printing-medical-report");
+  }, [medicalReport]);
+
+  useEffect(() => {
+    if (!medicalReport || reportPrintTriggered.current) return;
+
+    reportPrintTriggered.current = true;
+    window.print();
+  }, [medicalReport]);
 
   // New medication form inside modal
   const [newMed, setNewMed] = useState({
@@ -972,6 +1102,70 @@ const ExaminationRoom = () => {
     }
   };
 
+  const handlePrintInvoice = async () => {
+    setSaveError("");
+    if (!recordId || recordLookupState !== "ready") {
+      setSaveError("Vui lòng lưu kết quả khám trước khi in hóa đơn.");
+      return;
+    }
+    if (labListStatus !== "ready") {
+      setSaveError("Vui lòng tải xong danh sách chỉ định trước khi in hóa đơn.");
+      return;
+    }
+    if (labOrders.length > 0) {
+      setSaveError(
+        "Vui lòng gửi các chỉ định xét nghiệm đang chọn trước khi in hóa đơn.",
+      );
+      return;
+    }
+
+    setIsIssuingInvoice(true);
+    try {
+      const res = await api.post(
+        `/doctor/appointments/${patient.appointmentId}/invoice`,
+      );
+      if (!res.data?.success || !res.data?.data) {
+        throw new Error(res.data?.message || "Không thể lập hóa đơn.");
+      }
+      setInvoice(res.data.data);
+    } catch (err) {
+      setSaveError(
+        err.response?.data?.message || err.message || "Không thể lập hóa đơn.",
+      );
+    } finally {
+      setIsIssuingInvoice(false);
+    }
+  };
+
+  const handlePrintMedicalReport = async () => {
+    setSaveError("");
+    if (!recordId || recordLookupState !== "ready") {
+      setSaveError("Vui lòng lưu kết quả khám trước khi in.");
+      return;
+    }
+
+    setIsPreparingReport(true);
+    try {
+      const res = await api.get("/doctor/medical-records/report", {
+        params: { record_id: recordId },
+      });
+      if (!res.data?.success || !res.data?.data) {
+        throw new Error(
+          res.data?.message || "Không thể tải kết quả khám để in.",
+        );
+      }
+      setMedicalReport(res.data.data);
+    } catch (err) {
+      setSaveError(
+        err.response?.data?.message ||
+          err.message ||
+          "Không thể tải kết quả khám để in.",
+      );
+    } finally {
+      setIsPreparingReport(false);
+    }
+  };
+
   const handleSearchMedicalRecords = async (e) => {
     e.preventDefault();
     const val = recordSearchValue.trim();
@@ -1012,6 +1206,477 @@ const ExaminationRoom = () => {
       setRecordSearchLoading(false);
     }
   };
+
+  if (medicalReport) {
+    const reportVitals = medicalReport.vital_signs || {};
+    const vitalEntries = Object.entries(reportVitals).filter(
+      ([, value]) => value !== null && value !== undefined && value !== "",
+    );
+    const heightInMeters = Number(reportVitals.height) / 100;
+    const weight = Number(reportVitals.weight);
+    const bmi =
+      weight > 0 && heightInMeters > 0
+        ? (weight / (heightInMeters * heightInMeters)).toFixed(1)
+        : null;
+    const diagnosis = ICD10_CATALOG.find(
+      (item) => item.code === medicalReport.diagnosis_icd10,
+    );
+
+    return createPortal(
+      <div className="medical-report-preview min-h-screen bg-slate-100 p-4 sm:p-8">
+        <div className="no-print mx-auto mb-4 flex max-w-4xl justify-between gap-3">
+          <button
+            type="button"
+            onClick={() => setMedicalReport(null)}
+            className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700"
+          >
+            Quay lại phòng khám
+          </button>
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="inline-flex items-center gap-2 rounded-lg bg-[#004282] px-4 py-2 text-sm font-semibold text-white"
+          >
+            <Printer className="h-4 w-4" />
+            In kết quả khám
+          </button>
+        </div>
+
+        <article className="medical-report-print mx-auto max-w-4xl space-y-6 bg-white p-8 shadow-lg sm:p-12">
+          <header className="border-b-2 border-slate-800 pb-5 text-center">
+            <p className="text-sm font-bold uppercase tracking-widest text-slate-600">
+              Bệnh viện Đại học Y Dược
+            </p>
+            <h1 className="mt-3 text-3xl font-bold uppercase text-slate-900">
+              Kết quả khám bệnh
+            </h1>
+            <p className="mt-2 text-sm text-slate-600">
+              Mã bệnh án: BA-{medicalReport.record_id}
+            </p>
+            <p className="mt-1 text-xs text-slate-500">
+              Mã lịch hẹn: #{medicalReport.appointment_id}
+            </p>
+            <Barcode
+              value={`APT-${medicalReport.appointment_id}`}
+              label={`Mã vạch lịch hẹn ${medicalReport.appointment_id}`}
+            />
+          </header>
+
+          <section className="grid gap-x-8 gap-y-2 text-sm sm:grid-cols-2">
+            <p>
+              <span className="font-semibold">Bệnh nhân:</span>{" "}
+              {medicalReport.patient_name}
+            </p>
+            <p>
+              <span className="font-semibold">Mã bệnh nhân:</span>{" "}
+              {medicalReport.patient_id}
+            </p>
+            <p>
+              <span className="font-semibold">Ngày sinh:</span>{" "}
+              {medicalReport.patient_dob || "—"}
+            </p>
+            <p>
+              <span className="font-semibold">Giới tính:</span>{" "}
+              {medicalReport.patient_gender === "MALE"
+                ? "Nam"
+                : medicalReport.patient_gender === "FEMALE"
+                  ? "Nữ"
+                  : "Khác"}
+            </p>
+            <p>
+              <span className="font-semibold">Điện thoại:</span>{" "}
+              {medicalReport.patient_phone || "—"}
+            </p>
+            <p>
+              <span className="font-semibold">Ngày khám:</span>{" "}
+              {medicalReport.appointment_date || "—"}
+            </p>
+            <p className="sm:col-span-2">
+              <span className="font-semibold">Bác sĩ:</span>{" "}
+              {medicalReport.doctor_name}
+              {medicalReport.doctor_title
+                ? ` - ${medicalReport.doctor_title}`
+                : ""}
+            </p>
+          </section>
+
+          <section>
+            <h2 className="mb-3 border-b border-slate-300 pb-2 text-lg font-bold">
+              Thông tin khám lâm sàng
+            </h2>
+            <div className="space-y-2 text-sm">
+              <p>
+                <span className="font-semibold">Triệu chứng:</span>{" "}
+                {medicalReport.symptoms || "—"}
+              </p>
+              <p>
+                <span className="font-semibold">Chẩn đoán:</span>{" "}
+                {medicalReport.diagnosis_icd10 || "—"}
+                {diagnosis ? ` - ${diagnosis.name}` : ""}
+              </p>
+              {medicalReport.patient_notes && (
+                <p className="whitespace-pre-wrap">
+                  <span className="font-semibold">Tiền sử / lưu ý:</span>{" "}
+                  {medicalReport.patient_notes}
+                </p>
+              )}
+              {medicalReport.notes && (
+                <p className="whitespace-pre-wrap">
+                  <span className="font-semibold">Nhận định và hướng dẫn:</span>
+                  {"\n"}
+                  {medicalReport.notes}
+                </p>
+              )}
+            </div>
+          </section>
+
+          <section>
+            <h2 className="mb-3 border-b border-slate-300 pb-2 text-lg font-bold">
+              Chỉ số sinh tồn
+            </h2>
+            {vitalEntries.length === 0 && !bmi ? (
+              <p className="text-sm text-slate-500">
+                Chưa ghi nhận chỉ số sinh tồn.
+              </p>
+            ) : (
+              <dl className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
+                {vitalEntries.map(([key, value]) => (
+                  <div key={key} className="border-b border-slate-200 pb-2">
+                    <dt className="font-semibold text-slate-600">
+                      {VITAL_LABELS[key] || key}
+                    </dt>
+                    <dd className="mt-1 text-slate-900">{value}</dd>
+                  </div>
+                ))}
+                {bmi && (
+                  <div className="border-b border-slate-200 pb-2">
+                    <dt className="font-semibold text-slate-600">BMI</dt>
+                    <dd className="mt-1 text-slate-900">{bmi}</dd>
+                  </div>
+                )}
+              </dl>
+            )}
+          </section>
+
+          <section>
+            <h2 className="mb-3 border-b border-slate-300 pb-2 text-lg font-bold">
+              Chỉ định và kết quả xét nghiệm
+            </h2>
+            {medicalReport.lab_requests.length === 0 ? (
+              <p className="text-sm text-slate-500">
+                Không có chỉ định xét nghiệm.
+              </p>
+            ) : (
+              <div className="space-y-4">
+                {medicalReport.lab_requests.map((lab) => (
+                  <div
+                    key={lab.lab_request_id}
+                    className="break-inside-avoid rounded-lg border border-slate-300 p-4"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <h3 className="font-semibold">{lab.test_type}</h3>
+                      {lab.result_id ? (
+                        <span className="text-sm font-semibold text-emerald-700">
+                          Đã có kết quả
+                        </span>
+                      ) : (
+                        <span className="text-sm font-semibold text-amber-700">
+                          Đã chỉ định — chưa có kết quả
+                        </span>
+                      )}
+                    </div>
+                    {lab.result_id && (
+                      <div className="mt-3">
+                        {lab.completed_at && (
+                          <p className="mb-2 text-xs text-slate-500">
+                            Thời gian trả kết quả: {lab.completed_at}
+                          </p>
+                        )}
+                        <LabResultView data={lab.result_data} />
+                        {lab.attachment_url && (
+                          <p className="mt-2 break-all text-xs">
+                            Tệp kết quả: {lab.attachment_url}
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <section>
+            <h2 className="mb-3 border-b border-slate-300 pb-2 text-lg font-bold">
+              Đơn thuốc
+            </h2>
+            {medicalReport.prescriptions.length === 0 ? (
+              <p className="text-sm text-slate-500">Chưa kê đơn thuốc.</p>
+            ) : (
+              medicalReport.prescriptions.map((prescription) => (
+                <div
+                  key={prescription.prescription_id}
+                  className="mb-4 break-inside-avoid"
+                >
+                  <p className="mb-2 text-sm font-semibold">
+                    Đơn thuốc #{prescription.prescription_id}
+                  </p>
+                  {prescription.details.length === 0 ? (
+                    <p className="text-sm text-slate-500">
+                      Đơn thuốc chưa có chi tiết.
+                    </p>
+                  ) : (
+                    <table className="w-full border-collapse text-left text-sm">
+                      <thead>
+                        <tr className="border-y border-slate-400">
+                          <th className="py-2 pr-2">Tên thuốc</th>
+                          <th className="px-2 py-2">Số lượng</th>
+                          <th className="px-2 py-2">Liều dùng</th>
+                          <th className="py-2 pl-2">Ghi chú</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {prescription.details.map((detail) => (
+                          <tr
+                            key={detail.detail_id}
+                            className="border-b border-slate-200 align-top"
+                          >
+                            <td className="py-2 pr-2">{detail.medicine_name}</td>
+                            <td className="px-2 py-2">
+                              {detail.quantity} {detail.unit}
+                            </td>
+                            <td className="px-2 py-2">{detail.dosage}</td>
+                            <td className="py-2 pl-2">{detail.note || "—"}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
+                </div>
+              ))
+            )}
+          </section>
+        </article>
+      </div>,
+      document.body,
+    );
+  }
+
+  if (invoice) {
+    const paymentMethods = invoice.payment_methods
+      ? invoice.payment_methods
+          .split(",")
+          .map((method) => paymentMethodLabels[method.trim()] || method.trim())
+          .join(", ")
+      : "Chưa ghi nhận";
+    const invoiceDate = formatInvoiceDate(
+      invoice.created_at || invoice.appointment_date,
+    );
+
+    return createPortal(
+      <div className="invoice-preview min-h-screen bg-slate-100 p-4 sm:p-8">
+        <div className="no-print mx-auto mb-4 flex max-w-3xl justify-between gap-3">
+          <button
+            type="button"
+            onClick={() => setInvoice(null)}
+            className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700"
+          >
+            Quay lại phòng khám
+          </button>
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="inline-flex items-center gap-2 rounded-lg bg-[#004282] px-4 py-2 text-sm font-semibold text-white"
+          >
+            <Printer className="h-4 w-4" />
+            In hóa đơn
+          </button>
+        </div>
+        <article className="invoice-print mx-auto max-w-4xl bg-white p-8 shadow-lg sm:p-12">
+          <header className="border-t-2 border-slate-900 pt-4 text-center">
+            <h1 className="text-2xl font-bold uppercase text-slate-900">
+              Hóa đơn thanh toán
+            </h1>
+            <p className="mt-1 text-sm">{invoiceDate}</p>
+            <p className="mt-1 text-sm italic">
+              Bản in chi tiết chi phí khám và xét nghiệm
+            </p>
+            <p className="mt-1 text-xs text-slate-600">
+              Số hóa đơn: HD-{invoice.invoice_id}
+            </p>
+          </header>
+
+          <section className="my-5 grid gap-x-8 gap-y-1 text-sm sm:grid-cols-2">
+            <p>
+              <span className="font-semibold">Họ tên người mua hàng:</span>{" "}
+              {invoice.patient_name}
+            </p>
+            <p>
+              <span className="font-semibold">Mã số khách hàng:</span>{" "}
+              {invoice.patient_id}
+            </p>
+            <p>
+              <span className="font-semibold">Tên đơn vị:</span> —
+            </p>
+            <p>
+              <span className="font-semibold">Mã đơn vị:</span> —
+            </p>
+            <p className="sm:col-span-2">
+              <span className="font-semibold">Địa chỉ:</span>{" "}
+              {invoice.patient_address || "—"}
+            </p>
+            <p>
+              <span className="font-semibold">Mã số thuế:</span> —
+            </p>
+            <p>
+              <span className="font-semibold">Mã hồ sơ:</span>{" "}
+              {invoice.patient_id}
+            </p>
+            <p>
+              <span className="font-semibold">CCCD/Hộ chiếu:</span> —
+            </p>
+            <p>
+              <span className="font-semibold">Hình thức thanh toán:</span>{" "}
+              {paymentMethods}
+            </p>
+            <p>
+              <span className="font-semibold">Ngày khám:</span>{" "}
+              {formatInvoiceDate(invoice.appointment_date)}
+            </p>
+            <p className="sm:col-span-2">
+              <span className="font-semibold">Bác sĩ:</span>{" "}
+              {invoice.doctor_title ? `${invoice.doctor_title} ` : ""}
+              {invoice.doctor_name}
+            </p>
+          </section>
+
+          <table className="invoice-table w-full table-fixed border-collapse border border-slate-900 text-left text-[10px] sm:text-xs">
+            <colgroup>
+              <col style={{ width: "5%" }} />
+              <col style={{ width: "28%" }} />
+              <col style={{ width: "8%" }} />
+              <col style={{ width: "7%" }} />
+              <col style={{ width: "13%" }} />
+              <col style={{ width: "13%" }} />
+              <col style={{ width: "8%" }} />
+              <col style={{ width: "8%" }} />
+              <col style={{ width: "10%" }} />
+            </colgroup>
+            <thead>
+              <tr className="text-center font-bold">
+                {[
+                  "STT",
+                  "Tên hàng hóa, dịch vụ",
+                  "Đơn vị tính",
+                  "Số lượng",
+                  "Đơn giá",
+                  "Thành tiền",
+                  "Thuế suất",
+                  "Tiền thuế",
+                  "Tổng tiền",
+                ].map((heading) => (
+                  <th
+                    key={heading}
+                    className="border border-slate-900 px-1 py-2"
+                  >
+                    {heading}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td
+                  colSpan="9"
+                  className="border border-slate-900 px-2 py-1 font-semibold"
+                >
+                  I. Chi phí khám và xét nghiệm
+                </td>
+              </tr>
+              {invoice.items.map((item, index) => (
+                <tr key={item.item_id} className="align-top">
+                  <td className="border border-slate-900 px-1 py-2 text-center">
+                    {index + 1}
+                  </td>
+                  <td className="break-words border border-slate-900 px-2 py-2">
+                    {item.description}
+                  </td>
+                  <td className="border border-slate-900 px-1 py-2 text-center">
+                    Lần
+                  </td>
+                  <td className="border border-slate-900 px-1 py-2 text-center">
+                    {item.quantity}
+                  </td>
+                  <td className="border border-slate-900 px-1 py-2 text-right">
+                    {formatCurrency(item.unit_price)}
+                  </td>
+                  <td className="border border-slate-900 px-1 py-2 text-right">
+                    {formatCurrency(item.line_total)}
+                  </td>
+                  <td className="border border-slate-900 px-1 py-2 text-center">
+                    —
+                  </td>
+                  <td className="border border-slate-900 px-1 py-2 text-right">
+                    —
+                  </td>
+                  <td className="border border-slate-900 px-1 py-2 text-right">
+                    {formatCurrency(item.line_total)}
+                  </td>
+                </tr>
+              ))}
+              <tr>
+                <td
+                  colSpan="8"
+                  className="border border-slate-900 px-2 py-2 text-right font-semibold"
+                >
+                  CỘNG
+                </td>
+                <td className="border border-slate-900 px-1 py-2 text-right font-semibold">
+                  {formatCurrency(invoice.total_amount)}
+                </td>
+              </tr>
+              <tr>
+                <td
+                  colSpan="8"
+                  className="border border-slate-900 px-2 py-2 text-right font-bold"
+                >
+                  Tổng cộng (Total)
+                </td>
+                <td className="border border-slate-900 px-1 py-2 text-right font-bold">
+                  {formatCurrency(invoice.total_amount)}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+
+          <div className="mt-2 grid gap-1 text-xs sm:grid-cols-2">
+            <p>Thuế suất GTGT: Chưa cấu hình</p>
+            <p>Tiền thuế GTGT: Chưa xác định</p>
+            <p className="sm:col-span-2">
+              Số tiền viết bằng chữ:{" "}
+              {numberToVietnameseWords(invoice.total_amount)}
+            </p>
+          </div>
+          <p className="mt-2 text-xs italic text-slate-600">
+            Hóa đơn gồm phí khám và các chỉ định xét nghiệm, không bao gồm tiền
+            thuốc. Thông tin thuế chưa được cấu hình trong hệ thống; bản in này
+            không thay thế hóa đơn điện tử có mã.
+          </p>
+          <div className="mt-10 grid grid-cols-2 gap-8 text-center text-sm">
+            <div>
+              <p className="font-bold">Người mua hàng</p>
+              <p className="mt-1 italic">(Ký, ghi rõ họ tên)</p>
+            </div>
+            <div>
+              <p className="font-bold">Người bán hàng</p>
+              <p className="mt-1 italic">(Ký, ghi rõ họ tên)</p>
+            </div>
+          </div>
+        </article>
+      </div>,
+      document.body,
+    );
+  }
 
   if (loadingInProgress) {
     return (
@@ -1121,6 +1786,36 @@ const ExaminationRoom = () => {
           >
             <Printer className="w-4 h-4 text-slate-500" />
             In phiếu
+          </button>
+          <button
+            type="button"
+            onClick={handlePrintInvoice}
+            disabled={
+              isIssuingInvoice ||
+              isSaving ||
+              isSendingLabs ||
+              labListStatus !== "ready" ||
+              !recordId ||
+              labOrders.length > 0
+            }
+            className="flex items-center gap-1.5 rounded-xl border border-blue-200 px-3.5 py-2 text-xs font-semibold text-[#004282] shadow-sm transition hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <Printer className="h-4 w-4" />
+            {isIssuingInvoice ? "Đang lập hóa đơn..." : "In hóa đơn"}
+          </button>
+          <button
+            type="button"
+            onClick={handlePrintMedicalReport}
+            disabled={
+              isPreparingReport ||
+              isSaving ||
+              !recordId ||
+              recordLookupState !== "ready"
+            }
+            className="flex items-center gap-1.5 rounded-xl border border-emerald-200 px-3.5 py-2 text-xs font-semibold text-emerald-700 shadow-sm transition hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <Printer className="h-4 w-4" />
+            {isPreparingReport ? "Đang tải kết quả..." : "In kết quả khám"}
           </button>
 
           {/* Nút gửi bệnh nhân đi làm xét nghiệm (khi có chỉ định CLS và chưa phải ca kết luận) */}

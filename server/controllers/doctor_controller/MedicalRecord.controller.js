@@ -62,6 +62,36 @@ exports.GetMedicalRecordById = async (req, res) => {
     }
 };
 
+exports.GetMedicalRecordPrintReport = async (req, res) => {
+    const recordId = Number(req.query.record_id);
+    if (!Number.isSafeInteger(recordId) || recordId <= 0) {
+        return res.status(400).json({
+            success: false,
+            message: "record_id không hợp lệ",
+        });
+    }
+
+    try {
+        const report = await MedicalRecordModel.getPrintReportById(
+            recordId,
+            req.user.user_id,
+        );
+        if (!report) {
+            return res.status(404).json({
+                success: false,
+                message: "Không tìm thấy bệnh án thuộc bác sĩ hiện tại",
+            });
+        }
+        return res.status(200).json({ success: true, data: report });
+    } catch (error) {
+        console.error("GetMedicalRecordPrintReport:", error.message);
+        return res.status(500).json({
+            success: false,
+            message: "Lỗi server khi tải kết quả khám để in",
+        });
+    }
+};
+
 // GET /api/medical-records/patient/:patient_id
 exports.GetMedicalRecordsByPatient = async (req, res) => {
     try {

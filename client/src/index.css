@@ -16,6 +16,43 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+body.printing-medical-report .medical-report-preview {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  overflow-y: auto;
+}
+
+body.printing-invoice .invoice-preview {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  overflow-y: auto;
+}
+
+body.printing-appointment-ticket .appointment-ticket-preview {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  overflow-y: auto;
+}
+
+.appointment-ticket {
+  font-family: "Times New Roman", Times, serif;
+}
+
+.barcode-container {
+  display: flex;
+  justify-content: center;
+  margin-top: 0.5rem;
+}
+
+.barcode-container svg {
+  display: block;
+  height: auto;
+  max-width: 100%;
+}
+
 /* Custom scrollbar for clinical queue and medical records */
 ::-webkit-scrollbar {
   width: 6px;
@@ -34,6 +71,10 @@ body {
 
 /* Print Styles for Prescriptions & Medical Records */
 @media print {
+  @page {
+    margin: 15mm;
+  }
+
   body {
     background: white;
   }
@@ -42,5 +83,88 @@ body {
   }
   .print-only {
     display: block !important;
+  }
+
+  .invoice-preview {
+    position: static !important;
+    inset: auto !important;
+    z-index: auto !important;
+    overflow: visible !important;
+    min-height: 0 !important;
+    padding: 0 !important;
+    background: white !important;
+  }
+
+  .invoice-print {
+    position: static !important;
+    max-width: none !important;
+    margin: 0 !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+  }
+
+  body.printing-invoice #root {
+    display: none !important;
+  }
+
+  body.printing-medical-report #root {
+    display: none !important;
+  }
+
+  body.printing-appointment-ticket #root {
+    display: none !important;
+  }
+
+  .medical-report-preview {
+    position: static !important;
+    inset: auto !important;
+    z-index: auto !important;
+    overflow: visible !important;
+    min-height: 0 !important;
+    padding: 0 !important;
+    background: white !important;
+  }
+
+  .medical-report-print {
+    max-width: none !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+  }
+
+  .appointment-ticket-preview {
+    position: static !important;
+    inset: auto !important;
+    z-index: auto !important;
+    overflow: visible !important;
+    min-height: 0 !important;
+    padding: 0 !important;
+    background: white !important;
+  }
+
+  .appointment-ticket {
+    max-width: none !important;
+    border: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+  }
+
+  .invoice-table {
+    font-size: 9px !important;
+  }
+
+  .invoice-table thead {
+    display: table-header-group;
+  }
+
+  .invoice-table tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .barcode-container svg {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
   }
 }

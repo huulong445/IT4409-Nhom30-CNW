@@ -64,22 +64,37 @@ const getAppointmentsByUserId = async (userId, patientId) => {
   const scope = getPatientScope(userId, patientId);
   const [rows] = await db.query(
     `SELECT a.appointment_id, a.patient_id, p.full_name AS patient_name,
-            a.doctor_id, s.full_name AS doctor_name, d.department_name,
-            a.room_id, r.room_name,
+            p.address AS patient_address,
+            DATE_FORMAT(p.dob, '%Y-%m-%d') AS patient_dob,
+            p.gender AS patient_gender, u.phone AS patient_phone,
+            a.doctor_id, s.full_name AS doctor_name, s.title AS doctor_title,
+            COALESCE(f.fee_amount, default_fee.fee_amount) AS consultation_fee,
+            d.department_name, a.room_id, r.room_name, r.room_number,
+            mr.patient_notes AS patient_reason,
             DATE_FORMAT(a.appointment_date, '%Y-%m-%d') AS appointment_date,
-            a.appointment_time,
+            TIME_FORMAT(a.appointment_time, '%H:%i') AS appointment_time,
             a.status, a.created_at
      FROM appointments a
      JOIN patients p ON p.patient_id = a.patient_id
+     LEFT JOIN users u ON u.user_id = p.user_id
      JOIN staff s ON s.staff_id = a.doctor_id
      LEFT JOIN departments d ON d.department_id = s.department_id
      JOIN rooms r ON r.room_id = a.room_id
+     LEFT JOIN consultation_fees f ON f.title = s.title
+     LEFT JOIN consultation_fees default_fee ON default_fee.title = 'DEFAULT'
+     LEFT JOIN medical_records mr
+       ON mr.appointment_id = a.appointment_id
+      AND mr.patient_id = a.patient_id
      WHERE ${scope.where}
      ORDER BY a.appointment_date DESC, a.appointment_time DESC, a.appointment_id DESC`,
     scope.values,
   );
 
-  return rows;
+  return rows.map((row) => ({
+    ...row,
+    consultation_fee:
+      row.consultation_fee === null ? null : Number(row.consultation_fee),
+  }));
 };
 
 const getMedicalRecordsByUserId = async (userId, patientId) => {

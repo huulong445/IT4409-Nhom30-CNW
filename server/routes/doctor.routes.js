@@ -14,6 +14,7 @@ const shiftChangeController = require("../controllers/ShiftChangeRequest.control
 
 const labResultController = require("../controllers/doctor_controller/LabResult.controller");
 const doctorMedicineController = require("../controllers/doctor_controller/Medicine.controller");
+const invoiceController = require("../controllers/doctor_controller/Invoice.controller");
 // Middleware xác thực
 const { authenticate } = require("../middlewares/auth.middleware");
 const { authorization } = require("../middlewares/rbac.middleware");
@@ -62,6 +63,10 @@ router.delete("/lab-requests", labRequestController.DeleteLabRequest);
 // 2. ROUTES CHO MEDICAL RECORDS (Bệnh án điện tử)
 // ==========================================
 router.post("/medical-records", medicalRecordController.CreateMedicalRecord);
+router.get(
+  "/medical-records/report",
+  medicalRecordController.GetMedicalRecordPrintReport,
+);
 router.get("/medical-records", medicalRecordController.GetMedicalRecordById);
 router.get(
   "/medical-records/patient",
@@ -94,6 +99,10 @@ router.put("/appointment/status", UpdateAppointmentStatus);
 // GET /api/v1/doctor/lab-results?lab_request_id=12
 router.get("/lab-results", labResultController.GetLabResultById);
 router.get("/medicines", doctorMedicineController.GetMedicines);
+router.post(
+  "/appointments/:appointment_id/invoice",
+  invoiceController.IssueAppointmentInvoice,
+);
 
 //chỉnh ca
 router.get("/schedules", shiftChangeController.getMySchedules,);
