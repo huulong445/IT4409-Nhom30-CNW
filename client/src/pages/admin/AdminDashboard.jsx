@@ -1,149 +1,97 @@
-import React from 'react';
-import { MOCK_DEPARTMENTS } from '../../services/mockData';
-import { 
-  Users, 
-  Building2, 
-  Activity, 
-  TrendingUp, 
-  DollarSign, 
-  UserCheck, 
-  Clock, 
-  AlertCircle,
-  FileSpreadsheet,
-  ArrowUpRight
-} from 'lucide-react';
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { Activity, Users, Building2, UserCheck, AlertCircle, Calendar, Pill } from "lucide-react";
+import api from "../../services/api";
 
-const AdminDashboard = () => {
+const number = (value) => value == null ? "—" : Number(value).toLocaleString("vi-VN");
+
+export default function AdminDashboard() {
+  const [data, setData] = useState({});
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [refresh, setRefresh] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const signal = controller.signal;
+    setLoading(true);
+    setError("");
+    setData({});
+    const requests = [
+      ["overview", "/admin/statistics/overview", { threshold: 100 }, "thống kê tổng quan"],
+      ["users", "/admin/users", {}, "tài khoản"],
+      ["departments", "/admin/departments", { limit: 100, page: 1 }, "khoa/phòng"],
+      ["schedules", "/admin/schedules", { limit: 20, page: 1 }, "lịch làm việc"],
+    ];
+    Promise.allSettled(requests.map(async ([, endpoint, params]) => {
+      const { data: body } = await api.get(endpoint, { params, signal });
+      if (!body?.success || body.data == null) throw new Error(body?.message || "Dữ liệu không hợp lệ");
+      return body;
+    })).then(results => {
+      if (signal.aborted) return;
+      const next = {};
+      const errors = [];
+      results.forEach((result, i) => {
+        const [key, , , label] = requests[i];
+        if (result.status === "fulfilled") next[key] = result.value;
+        else errors.push(`${label}: ${result.reason?.response?.data?.message || result.reason?.message || "Không tải được"}`);
+      });
+      setData(next);
+      setError(errors.join("; "));
+      setLoading(false);
+    });
+    return () => controller.abort();
+  }, [refresh]);
+
+  const overview = data.overview?.data;
+  const visits = overview?.visits;
+  const medicines = overview?.medicines;
+  const users = Array.isArray(data.users?.data) ? data.users.data : undefined;
+  const cards = [
+    { label: "Tổng lịch hẹn", count: visits?.total_appointments, icon: Calendar, to: "/admin/reports" },
+    { label: "Đã khám", count: visits?.completed_visits, icon: UserCheck, to: "/admin/reports" },
+    { label: "Chờ khám", count: visits?.pending, icon: Calendar, to: "/admin/reports" },
+    { label: "Đang khám", count: visits?.in_progress, icon: Activity, to: "/admin/reports" },
+    { label: "Đã hủy", count: visits?.cancelled, icon: Calendar, to: "/admin/reports" },
+    { label: "Nhân viên", count: overview?.staff?.total, icon: Users, to: "/admin/staff" },
+    { label: "Danh mục thuốc", count: medicines?.total, icon: Pill, to: "/admin/medicines" },
+    { label: "Thuốc dưới ngưỡng 100", count: medicines?.low_stock, icon: Pill, to: "/admin/reports" },
+    { label: "Thuốc hết hàng", count: medicines?.out_of_stock, icon: AlertCircle, to: "/admin/medicines" },
+    { label: "Tài khoản", count: users?.length, icon: Users, to: "/admin/users" },
+    { label: "Tài khoản bệnh nhân", count: users?.filter(u => u.role === "PATIENT").length, icon: UserCheck, to: "/admin/patients" },
+    { label: "Tài khoản nhân viên", count: users?.filter(u => ["DOCTOR", "LAB_TECH", "RECEPTIONIST", "ADMIN"].includes(u.role)).length, icon: Activity, to: "/admin/staff" },
+    { label: "Khoa/phòng", count: data.departments?.pagination?.total ?? data.departments?.data?.length, icon: Building2, to: "/admin/departments" },
+    { label: "Ca trực phân công", count: data.schedules?.pagination?.total ?? data.schedules?.data?.length, icon: Calendar, to: "/admin/schedules" },
+  ];
+
   return (
-    <div className="space-y-6 max-w-7xl mx-auto">
-      {/* Page Title */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className="mx-auto max-w-7xl space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
-            <Activity className="w-7 h-7 text-[#004282]" />
-            Bảng Điều Hành Trung Tâm Bệnh Viện
-          </h2>
-          <p className="text-sm text-slate-500 mt-1">
-            Dữ liệu giám sát thời gian thực toàn hệ thống Bệnh viện Bách Khoa
-          </p>
+          <h1 className="flex items-center gap-2 text-2xl font-bold text-slate-900">
+            <Activity className="text-[#004282]" /> Tổng quan quản trị
+          </h1>
+          <p className="mt-1 text-sm text-slate-500">Thống kê toàn bộ lịch hẹn, nhân sự, tài khoản và kho thuốc.</p>
         </div>
-
-        <div className="flex items-center gap-2.5">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span>
-            Hệ thống HIS hoạt động bình thường
-          </span>
-        </div>
+        <button type="button" onClick={() => setRefresh(v => v + 1)} disabled={loading} className="rounded-lg border bg-white px-4 py-2 text-sm font-semibold text-[#004282] disabled:opacity-50">
+          {loading ? "Đang tải..." : "Làm mới"}
+        </button>
       </div>
-
-      {/* Primary KPI Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Lượt khám hôm nay</span>
-            <div className="w-10 h-10 rounded-xl bg-blue-50 text-[#004282] flex items-center justify-center">
-              <Users className="w-5 h-5" />
-            </div>
-          </div>
-          <div className="text-3xl font-black text-slate-900 mt-3">1,415</div>
-          <div className="text-xs text-emerald-600 font-medium mt-1 flex items-center gap-1">
-            <TrendingUp className="w-3.5 h-3.5" /> +12.4% so với tuần trước
-          </div>
-        </div>
-
-        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Bác sĩ & Nhân sự trực</span>
-            <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
-              <UserCheck className="w-5 h-5" />
-            </div>
-          </div>
-          <div className="text-3xl font-black text-slate-900 mt-3">84 / 92</div>
-          <div className="text-xs text-slate-500 font-medium mt-1">
-            Tại 38 phòng khám chuyên khoa
-          </div>
-        </div>
-
-        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Công suất phòng khám</span>
-            <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
-              <Clock className="w-5 h-5" />
-            </div>
-          </div>
-          <div className="text-3xl font-black text-slate-900 mt-3">89.2%</div>
-          <div className="text-xs text-amber-600 font-medium mt-1">
-            Cao điểm: 08:30 - 10:30
-          </div>
-        </div>
-
-        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Viện phí & Dịch vụ</span>
-            <div className="w-10 h-10 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center">
-              <DollarSign className="w-5 h-5" />
-            </div>
-          </div>
-          <div className="text-3xl font-black text-slate-900 mt-3">482.6 tr</div>
-          <div className="text-xs text-purple-600 font-medium mt-1">
-            BHYT thanh toán: 64.5%
-          </div>
-        </div>
+      {error && <div role="alert" className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800"><AlertCircle size={18} className="shrink-0" />{error}</div>}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {cards.map(card => (
+          <Link key={card.label} to={card.to} className="rounded-2xl border bg-white p-5 shadow-sm hover:border-blue-300">
+            <card.icon className="text-[#004282]" size={25} />
+            <p className="mt-4 text-xs font-semibold uppercase tracking-wider text-slate-500">{card.label}</p>
+            <p className="mt-2 text-3xl font-bold text-slate-900">{number(card.count)}</p>
+          </Link>
+        ))}
       </div>
-
-      {/* Department Patient Load Table */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5">
-        <div className="flex items-center justify-between mb-4">
-          <h3 className="font-bold text-slate-800 text-base flex items-center gap-2">
-            <Building2 className="w-5 h-5 text-[#004282]" />
-            Phân Bổ Lượng Bệnh Nhân Theo Các Khoa Phòng
-          </h3>
-          <span className="text-xs text-slate-500">Cập nhật tự động 5 phút/lần</span>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm text-slate-600">
-            <thead className="bg-[#f8fafc] text-slate-700 text-xs uppercase font-semibold border-b">
-              <tr>
-                <th className="py-3 px-4">Khoa Phòng Chuyên Môn</th>
-                <th className="py-3 px-4">Vị trí tòa nhà</th>
-                <th className="py-3 px-4 text-center">Bác sĩ đang trực</th>
-                <th className="py-3 px-4 text-center">Lượt khám hôm nay</th>
-                <th className="py-3 px-4">Tải công suất</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {MOCK_DEPARTMENTS.map(dept => {
-                const percentage = Math.min(100, Math.round((dept.totalPatientsToday / 400) * 100));
-                return (
-                  <tr key={dept.id} className="hover:bg-slate-50 transition">
-                    <td className="py-3.5 px-4 font-bold text-slate-900">
-                      {dept.name}
-                      <span className="ml-2 font-mono text-xs text-slate-400 font-normal">({dept.code})</span>
-                    </td>
-                    <td className="py-3.5 px-4 text-xs text-slate-600">{dept.location}</td>
-                    <td className="py-3.5 px-4 text-center font-semibold text-slate-800">{dept.activeDoctors} BS</td>
-                    <td className="py-3.5 px-4 text-center font-bold text-[#004282]">{dept.totalPatientsToday}</td>
-                    <td className="py-3.5 px-4 w-48">
-                      <div className="flex items-center gap-2">
-                        <div className="flex-1 bg-slate-100 h-2 rounded-full overflow-hidden">
-                          <div 
-                            className={`h-full rounded-full ${percentage > 85 ? 'bg-red-500' : percentage > 60 ? 'bg-blue-600' : 'bg-emerald-500'}`} 
-                            style={{ width: `${percentage}%` }}
-                          ></div>
-                        </div>
-                        <span className="text-xs font-semibold text-slate-700 w-8">{percentage}%</span>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <section className="rounded-2xl border bg-white p-5">
+        <h2 className="font-bold text-slate-800">Báo cáo chi tiết</h2>
+        <p className="mt-2 text-sm text-slate-600">Xem lượt khám theo bác sĩ, nhân viên theo khoa/phòng và thuốc dưới ngưỡng tồn kho. Tổng lượt khám hoàn thành được tính theo ngày hẹn khám.</p>
+        <Link to="/admin/reports" className="mt-4 inline-block rounded-lg bg-[#004282] px-4 py-2 text-sm font-semibold text-white">Xem thống kê</Link>
+      </section>
     </div>
   );
-};
-
-export default AdminDashboard;
+}

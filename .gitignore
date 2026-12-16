@@ -8,6 +8,9 @@ node_modules/
 .env.development.local
 .env.production.local
 
+# Postman local files
+/postman/
+
 # Logs
 logs
 *.log

@@ -1,0 +1,65 @@
+const express = require("express");
+const patientController = require("../controllers/patient.controller");
+const appointmentController = require("../controllers/appointment.controller");
+const { authenticate } = require("../middlewares/auth.middleware");
+const { authorization } = require("../middlewares/rbac.middleware");
+const { ROLES } = require("../config/roles");
+const paymentController = require("../controllers/payment.controller");
+const router = express.Router();
+
+router.get(
+  "/",
+  authenticate,
+  authorization(ROLES.PATIENT),
+  patientController.getOwnPatients,
+);
+router.get(
+  "/availability",
+  authenticate,
+  authorization(ROLES.PATIENT),
+  appointmentController.getAvailability,
+);
+router.get(
+  "/booking-options",
+  authenticate,
+  authorization(ROLES.PATIENT),
+  appointmentController.getBookingOptions,
+);
+router.get(
+  "/appointments",
+  authenticate,
+  authorization(ROLES.PATIENT),
+  patientController.getOwnAppointments,
+);
+router.get(
+  "/medical-records",
+  authenticate,
+  authorization(ROLES.PATIENT),
+  patientController.getOwnMedicalRecords,
+);
+router.get(
+  "/lab-results",
+  authenticate,
+  authorization(ROLES.PATIENT),
+  patientController.getOwnLabResults,
+);
+router.post(
+  "/",
+  authenticate,
+  authorization(ROLES.PATIENT),
+  patientController.createPatient,
+);
+router.post(
+  "/appointments",
+  authenticate,
+  authorization(ROLES.PATIENT),
+  appointmentController.createAppointment,
+);
+router.post(
+  "/invoices/:id/payments",
+  authenticate,
+  authorization(ROLES.PATIENT),
+  paymentController.createPaymentRequest,
+);
+
+module.exports = router;

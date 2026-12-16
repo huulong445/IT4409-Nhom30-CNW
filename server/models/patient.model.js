@@ -1,0 +1,141 @@
+const db = require("../config/db.config");
+
+const getPatientScope = (userId, patientId) => {
+  const conditions = ["p.user_id = ?"];
+  const values = [userId];
+
+  if (patientId !== undefined) {
+    conditions.push("p.patient_id = ?");
+    values.push(patientId);
+  }
+
+  return { where: conditions.join(" AND "), values };
+};
+
+const createPatient = async ({
+  user_id,
+  full_name,
+  dob,
+  gender,
+  address,
+  identity_card,
+  insurance_number,
+}) => {
+  const [result] = await db.query(
+    `INSERT INTO patients
+      (user_id, full_name, dob, gender, address, identity_card, insurance_number)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    [
+      user_id,
+      full_name,
+      dob,
+      gender,
+      address,
+      identity_card,
+      insurance_number,
+    ],
+  );
+
+  const [rows] = await db.query(
+    `SELECT patient_id, user_id, full_name, dob, gender, address,
+            identity_card, insurance_number, created_at
+     FROM patients
+     WHERE patient_id = ?`,
+    [result.insertId],
+  );
+
+  return rows[0] || null;
+};
+
+const getPatientsByUserId = async (user_id) => {
+  const [rows] = await db.query(
+    `SELECT patient_id, user_id, full_name, dob, gender, address,
+            identity_card, insurance_number, created_at
+     FROM patients
+     WHERE user_id = ?
+     ORDER BY created_at DESC, patient_id DESC`,
+    [user_id],
+  );
+
+  return rows;
+};
+
+const getAppointmentsByUserId = async (userId, patientId) => {
+  const scope = getPatientScope(userId, patientId);
+  const [rows] = await db.query(
+    `SELECT a.appointment_id, a.patient_id, p.full_name AS patient_name,
+            a.doctor_id, s.full_name AS doctor_name, d.department_name,
+            a.room_id, r.room_name,
+            DATE_FORMAT(a.appointment_date, '%Y-%m-%d') AS appointment_date,
+            a.appointment_time,
+            a.status, a.created_at
+     FROM appointments a
+     JOIN patients p ON p.patient_id = a.patient_id
+     JOIN staff s ON s.staff_id = a.doctor_id
+     LEFT JOIN departments d ON d.department_id = s.department_id
+     JOIN rooms r ON r.room_id = a.room_id
+     WHERE ${scope.where}
+     ORDER BY a.appointment_date DESC, a.appointment_time DESC, a.appointment_id DESC`,
+    scope.values,
+  );
+
+  return rows;
+};
+
+const getMedicalRecordsByUserId = async (userId, patientId) => {
+  const scope = getPatientScope(userId, patientId);
+  const [rows] = await db.query(
+    `SELECT mr.record_id, mr.appointment_id, mr.patient_id,
+            p.full_name AS patient_name, mr.doctor_id,
+            s.full_name AS doctor_name, mr.symptoms, mr.diagnosis_icd10,
+            mr.notes, mr.patient_notes, mr.created_at,
+            DATE_FORMAT(a.appointment_date, '%Y-%m-%d') AS appointment_date,
+            a.appointment_time
+     FROM medical_records mr
+     JOIN patients p ON p.patient_id = mr.patient_id
+     JOIN staff s ON s.staff_id = mr.doctor_id
+     JOIN appointments a
+       ON a.appointment_id = mr.appointment_id
+      AND a.patient_id = mr.patient_id
+     WHERE ${scope.where}
+     ORDER BY a.appointment_date DESC, mr.created_at DESC, mr.record_id DESC`,
+    scope.values,
+  );
+
+  return rows;
+};
+
+const getLabResultsByUserId = async (userId, patientId) => {
+  const scope = getPatientScope(userId, patientId);
+  const [rows] = await db.query(
+    `SELECT lr.lab_request_id, lr.record_id, lr.patient_id,
+            p.full_name AS patient_name, lr.doctor_id,
+            doctor.full_name AS doctor_name, lr.test_type,
+            lr.status AS request_status, lr.created_at AS requested_at,
+            a.appointment_date, result.result_id, result.result_data,
+            result.attachment_url, result.completed_at
+     FROM lab_requests lr
+     JOIN patients p ON p.patient_id = lr.patient_id
+     LEFT JOIN staff doctor ON doctor.staff_id = lr.doctor_id
+     JOIN medical_records mr
+       ON mr.record_id = lr.record_id
+      AND mr.patient_id = lr.patient_id
+     LEFT JOIN appointments a
+       ON a.appointment_id = mr.appointment_id
+      AND a.patient_id = mr.patient_id
+     LEFT JOIN lab_results result ON result.lab_request_id = lr.lab_request_id
+     WHERE ${scope.where}
+     ORDER BY lr.created_at DESC, lr.lab_request_id DESC`,
+    scope.values,
+  );
+
+  return rows;
+};
+
+module.exports = {
+  createPatient,
+  getPatientsByUserId,
+  getAppointmentsByUserId,
+  getMedicalRecordsByUserId,
+  getLabResultsByUserId,
+};

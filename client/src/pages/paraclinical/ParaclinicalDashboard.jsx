@@ -1,518 +1,593 @@
-import React, { useState } from 'react';
-import { MOCK_PARACLINICAL_REQUESTS } from '../../services/mockData';
-import { Search, Eye, CheckCircle2, ShieldCheck, Building2, AlertTriangle } from 'lucide-react';
-import { useAuth } from '../../contexts/AuthContext';
-import LabResultModal from '../../components/LabResultModal';
+import { useCallback, useEffect, useState } from "react";
+import {
+  FlaskConical,
+  Search,
+  Play,
+  PlusCircle,
+  Save,
+  AlertCircle,
+  CheckCircle2,
+  RefreshCw,
+} from "lucide-react";
+import { useAuth } from "../../contexts/AuthContext";
+import api from "../../services/api";
+import LabResultFields, { validateLabResult } from "./LabResultFields";
 
-const ParaclinicalDashboard = () => {
+const DEFAULT_RESULT_JSON = "{}";
+
+const validId = (value) =>
+  /^[1-9]\d*$/.test(String(value).trim()) &&
+  Number.isSafeInteger(Number(value));
+
+export default function ParaclinicalDashboard() {
   const { user } = useAuth();
-  const [requests, setRequests] = useState(MOCK_PARACLINICAL_REQUESTS);
-  const [searchTerm, setSearchTerm] = useState('');
-  const [categoryFilter, setCategoryFilter] = useState('ALL'); // 'ALL', 'BIOCHEMISTRY', 'HEMATOLOGY', 'IMAGING', 'FUNCTIONAL'
-  const [statusFilter, setStatusFilter] = useState('ALL'); // 'ALL', 'PENDING', 'IN_PROGRESS', 'COMPLETED'
-  
-  // Lọc chỉ định theo đúng phạm vi chuyên môn cấp phép của bác sĩ cận lâm sàng
-  const userScopeCategories = user?.allowedCategories || [];
-  const accessibleRequests = (userScopeCategories.length > 0)
-    ? requests.filter(r => userScopeCategories.includes(r.category))
-    : requests;
+  const [todayRequests, setTodayRequests] = useState([]);
+  const [loadingRequests, setLoadingRequests] = useState(true);
+  const [requestsError, setRequestsError] = useState("");
+  const [labRequestId, setLabRequestId] = useState("");
+  const labTechId = user?.staff_id ? String(user.staff_id) : "";
+  const [resultId, setResultId] = useState("");
+  const [resultJson, setResultJson] = useState(DEFAULT_RESULT_JSON);
+  const [attachmentUrl, setAttachmentUrl] = useState("");
 
-  // Modal nhập & trả kết quả
-  const [enteringResultItem, setEnteringResultItem] = useState(null);
-  const [resultForm, setResultForm] = useState({
-    findings: '',
-    conclusion: '',
-    techName: 'KTV. Nguyễn Phương Thảo',
-    approvedBy: user?.fullName || 'BS CKI. Lê Thị Hải Hà'
-  });
+  const [fetchedResult, setFetchedResult] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
 
-  // Modal xem chi tiết kết quả đã trả
-  const [viewingResultItem, setViewingResultItem] = useState(null);
-  const [successToast, setSuccessToast] = useState('');
-
-  // Thống kê theo phạm vi của bác sĩ
-  const stats = {
-    total: accessibleRequests.length + 5,
-    pending: accessibleRequests.filter(r => r.status === 'PENDING').length,
-    inProgress: accessibleRequests.filter(r => r.status === 'IN_PROGRESS').length,
-    completed: accessibleRequests.filter(r => r.status === 'COMPLETED').length + 5
+  const parseJsonObject = (raw) => {
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw new Error(
+        'result_data phải là một JSON object (ví dụ: {"conclusion": "..."}).',
+      );
+    }
+    return validateLabResult(parsed);
   };
 
-  // Chuyển trạng thái sang tiếp nhận / lấy mẫu
-  const handleStartProcess = (reqId) => {
-    setRequests(requests.map(r => 
-      r.reqId === reqId 
-        ? { ...r, status: 'IN_PROGRESS', sampleTakenTime: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) } 
-        : r
-    ));
-    setSuccessToast(`Đã tiếp nhận yêu cầu ${reqId} và bắt đầu thực hiện kỹ thuật.`);
-    setTimeout(() => setSuccessToast(''), 3000);
+  // Do not carry an old result into a different lab request.
+  const selectRequest = (next) => {
+    if (busy || next === labRequestId) return;
+    setLabRequestId(next);
+    setResultId("");
+    setResultJson(DEFAULT_RESULT_JSON);
+    setFetchedResult(null);
+    setAttachmentUrl("");
+    setError("");
+    setNotice("");
   };
 
-  // Mở modal nhập kết quả
-  const handleOpenResultEntry = (item) => {
-    setEnteringResultItem(item);
-    setResultForm({
-      findings: item.category === 'IMAGING' 
-        ? 'Hình ảnh trường phổi hai bên sáng đều, bóng tim trong giới hạn bình thường.' 
-        : 'Các chỉ số phân tích hoàn tất, men gan AST: 42 U/L, ALT: 48 U/L.',
-      conclusion: item.category === 'IMAGING' 
-        ? 'Hiện tại chưa thấy tổn thương tim phổi cấp tính.' 
-        : 'Tăng nhẹ men gan ALT/AST. Theo dõi tổn thương tế bào gan.',
-      techName: 'KTV. Nguyễn Phương Thảo',
-      approvedBy: 'BS CKI. Lê Thị Hải Hà'
-    });
+  const fetchTodayRequests = useCallback(async () => {
+    const res = await api.get("/labtechnician/lab/requests/today");
+    if (!res.data?.success || !Array.isArray(res.data.data)) {
+      throw new Error(
+        res.data?.message || "Phản hồi danh sách chỉ định không hợp lệ.",
+      );
+    }
+    return res.data.data;
+  }, []);
+
+  const loadTodayRequests = async () => {
+    setLoadingRequests(true);
+    setRequestsError("");
+    try {
+      setTodayRequests(await fetchTodayRequests());
+    } catch (err) {
+      setRequestsError(
+        err.response?.data?.message ||
+          err.message ||
+          "Không thể tải chỉ định hôm nay.",
+      );
+    } finally {
+      setLoadingRequests(false);
+    }
   };
 
-  // Ký duyệt & trả kết quả về phòng khám lâm sàng
-  const handleSubmitResult = (e) => {
-    e.preventDefault();
-    if (!enteringResultItem) return;
+  useEffect(() => {
+    let cancelled = false;
+    fetchTodayRequests()
+      .then((requests) => {
+        if (!cancelled) setTodayRequests(requests);
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setRequestsError(
+            err.response?.data?.message ||
+              err.message ||
+              "Không thể tải chỉ định hôm nay.",
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingRequests(false);
+      });
 
-    const updated = requests.map(r => {
-      if (r.reqId === enteringResultItem.reqId) {
-        return {
-          ...r,
-          status: 'COMPLETED',
-          completedAt: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
-          approvedBy: resultForm.approvedBy,
-          resultSummary: resultForm.conclusion
-        };
+    return () => {
+      cancelled = true;
+    };
+  }, [fetchTodayRequests]);
+
+  const refreshTodayRequests = async () => {
+    await loadTodayRequests();
+  };
+
+  // 1. PUT /api/v1/labtechnician/lab/status
+  const handleStartProcessing = async () => {
+    setError("");
+    setNotice("");
+    if (!validId(labRequestId)) {
+      setError(
+        "Vui lòng nhập mã chỉ định (lab_request_id) là số nguyên dương.",
+      );
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await api.put("/labtechnician/lab/status", {
+        lab_request_id: Number(labRequestId),
+      });
+      if (!res.data?.success) {
+        throw new Error(res.data?.message || "Không chuyển được trạng thái.");
       }
-      return r;
-    });
-
-    setRequests(updated);
-    setSuccessToast(`Đã ký duyệt & gửi kết quả phiếu ${enteringResultItem.reqId} về ${enteringResultItem.orderRoom}!`);
-    setEnteringResultItem(null);
-    setTimeout(() => setSuccessToast(''), 3500);
+      setNotice(
+        res.data.message ||
+          `Đã chuyển chỉ định #${labRequestId} sang trạng thái PROCESSING.`,
+      );
+      await refreshTodayRequests();
+    } catch (err) {
+      setError(
+        err.response?.data?.message ||
+          err.message ||
+          "Lỗi cập nhật trạng thái.",
+      );
+    } finally {
+      setBusy(false);
+    }
   };
 
-  // Lọc dữ liệu theo tìm kiếm, trạng thái và chuyên môn
-  const filteredRequests = accessibleRequests.filter(item => {
-    const term = searchTerm.toLowerCase();
-    const matchSearch = 
-      item.patientName.toLowerCase().includes(term) ||
-      item.patientId.toLowerCase().includes(term) ||
-      item.reqId.toLowerCase().includes(term) ||
-      item.testName.toLowerCase().includes(term);
+  // 2. GET /api/v1/labtechnician/lab/process?lab_request_id=...
+  const handleGetResult = async (event) => {
+    event.preventDefault();
+    setError("");
+    setNotice("");
+    setFetchedResult(null);
+    if (!validId(labRequestId)) {
+      setError(
+        "Vui lòng nhập mã chỉ định (lab_request_id) là số nguyên dương.",
+      );
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await api.get("/labtechnician/lab/process", {
+        params: { lab_request_id: Number(labRequestId) },
+      });
+      if (!res.data?.success || !res.data?.data) {
+        throw new Error(
+          res.data?.message || "Không tìm thấy kết quả xét nghiệm.",
+        );
+      }
+      const data = res.data.data;
+      const parsedData =
+        typeof data.result_data === "string"
+          ? JSON.parse(data.result_data)
+          : data.result_data;
+      if (
+        !parsedData ||
+        typeof parsedData !== "object" ||
+        Array.isArray(parsedData)
+      ) {
+        throw new Error("Không thể đọc dữ liệu kết quả hiện tại.");
+      }
+      setFetchedResult(data);
+      setResultId(String(data.result_id || ""));
+      setAttachmentUrl(data.attachment_url || "");
+      setResultJson(JSON.stringify(parsedData));
+      setNotice(
+        `Đã tải kết quả #${data.result_id} cho chỉ định #${labRequestId}.`,
+      );
+    } catch (err) {
+      setError(
+        err.response?.data?.message ||
+          err.message ||
+          "Không thể tra cứu kết quả.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
 
-    const matchCat = categoryFilter === 'ALL' || item.category === categoryFilter;
-    const matchStatus = statusFilter === 'ALL' || item.status === statusFilter;
+  // 3. POST /api/v1/labtechnician/lab/process
+  const handleCreateResult = async (event) => {
+    event.preventDefault();
+    if (busy || resultId) return;
+    setError("");
+    setNotice("");
+    if (!validId(labRequestId)) {
+      setError("Vui lòng nhập lab_request_id là số nguyên dương.");
+      return;
+    }
+    if (!validId(labTechId)) {
+      setError("Tài khoản technician chưa được liên kết với hồ sơ nhân viên.");
+      return;
+    }
+    let resultDataObj;
+    try {
+      resultDataObj = parseJsonObject(resultJson);
+    } catch (jsonErr) {
+      setError(jsonErr.message || "Dữ liệu kết quả không hợp lệ.");
+      return;
+    }
 
-    return matchSearch && matchCat && matchStatus;
-  });
+    setBusy(true);
+    try {
+      const res = await api.post("/labtechnician/lab/process", {
+        lab_request_id: Number(labRequestId),
+        result_data: resultDataObj,
+        attachment_url: attachmentUrl.trim() || null,
+      });
+      if (!res.data?.success) {
+        throw new Error(res.data?.message || "Không thể nhập kết quả.");
+      }
+      setResultId(String(res.data.result_id || ""));
+      setNotice(
+        `Đã nhập kết quả xét nghiệm thành công! Mã kết quả (result_id): ${res.data.result_id}.`,
+      );
+      await refreshTodayRequests();
+    } catch (err) {
+      setError(
+        err.response?.data?.message ||
+          err.message ||
+          "Lỗi nhập kết quả xét nghiệm.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
 
-  const getStatusBadge = (status) => {
-    switch (status) {
-      case 'PENDING':
-        return <span className="px-2 py-0.5 rounded text-xs font-medium bg-slate-100 text-slate-700 border border-slate-200">Chờ lấy mẫu / chụp</span>;
-      case 'IN_PROGRESS':
-        return <span className="px-2 py-0.5 rounded text-xs font-medium bg-purple-50 text-purple-700 border border-purple-200">Đang thực hiện</span>;
-      case 'COMPLETED':
-        return <span className="px-2 py-0.5 rounded text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">Đã trả kết quả</span>;
-      default:
-        return null;
+  // 4. PUT /api/v1/labtechnician/lab/process?result_id=...
+  const handleUpdateResult = async () => {
+    if (busy) return;
+    setError("");
+    setNotice("");
+    if (!validId(resultId)) {
+      setError("Vui lòng nhập result_id hợp lệ để cập nhật kết quả.");
+      return;
+    }
+    let resultDataObj;
+    try {
+      resultDataObj = parseJsonObject(resultJson);
+    } catch (jsonErr) {
+      setError(jsonErr.message || "Dữ liệu kết quả không hợp lệ.");
+      return;
+    }
+
+    setBusy(true);
+    try {
+      const res = await api.put(
+        "/labtechnician/lab/process",
+        {
+          result_data: resultDataObj,
+          attachment_url: attachmentUrl.trim() || null,
+        },
+        { params: { result_id: Number(resultId) } },
+      );
+      if (!res.data?.success) {
+        throw new Error(res.data?.message || "Không thể cập nhật kết quả.");
+      }
+      setNotice(`Đã cập nhật kết quả xét nghiệm #${resultId} thành công!`);
+    } catch (err) {
+      setError(
+        err.response?.data?.message || err.message || "Lỗi cập nhật kết quả.",
+      );
+    } finally {
+      setBusy(false);
     }
   };
 
   return (
-    <div className="space-y-4">
-      {/* Toast thông báo */}
-      {successToast && (
-        <div className="fixed top-20 right-8 bg-[#004282] text-white px-5 py-3 rounded-lg shadow-lg flex items-center gap-2.5 z-50 text-xs">
-          <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-          <span>{successToast}</span>
-        </div>
-      )}
-
-      {/* Tiêu đề trang & Thông tin chuyên môn bác sĩ */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-slate-200">
-        <div>
-          <h2 className="text-xl font-bold text-slate-800">
-            Tiếp Nhận & Trả Kết Quả Cận Lâm Sàng
-          </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            {user?.departmentName || "Trung tâm Cận lâm sàng & Chẩn đoán hình ảnh"} • {user?.room} • <strong className="text-slate-700">{user?.fullName}</strong>
-          </p>
-        </div>
-
-        {/* Badge phạm vi chuyên môn */}
-        {user?.paraclinicalScope && (
-          <div className="flex items-center gap-2 px-3 py-1.5 bg-blue-50 border border-blue-200 rounded-lg text-xs text-[#004282]">
-            <ShieldCheck className="w-4 h-4 text-[#004282] shrink-0" />
-            <div>
-              <span className="font-bold">Phạm vi cấp phép:</span> {user.paraclinicalScope}
-            </div>
-          </div>
-        )}
+    <div className="mx-auto max-w-6xl space-y-6">
+      <div>
+        <h1 className="flex items-center gap-2 text-2xl font-bold text-slate-900">
+          <FlaskConical className="text-purple-700" /> Tiếp nhận & trả kết quả
+          cận lâm sàng
+        </h1>
+        <p className="mt-1 text-sm text-slate-500">
+          Quản lý quy trình xét nghiệm: Tiếp nhận mẫu, Tra cứu, Nhập mới và Cập
+          nhật kết quả.
+        </p>
       </div>
 
-      {/* Thống kê đơn giản */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="bg-white p-3 rounded-lg border border-slate-200">
-          <div className="text-xs text-slate-500">Tổng chỉ định hôm nay</div>
-          <div className="text-xl font-bold text-slate-800 mt-1">{stats.total}</div>
-        </div>
-
-        <div className="bg-white p-3 rounded-lg border border-slate-200">
-          <div className="text-xs text-slate-500">Chờ tiếp nhận / Lấy mẫu</div>
-          <div className="text-xl font-bold text-slate-800 mt-1">{stats.pending}</div>
-        </div>
-
-        <div className="bg-white p-3 rounded-lg border border-purple-200 bg-purple-50/20">
-          <div className="text-xs text-purple-700 font-medium">Đang thực hiện / Chạy máy</div>
-          <div className="text-xl font-bold text-purple-800 mt-1">{stats.inProgress}</div>
-        </div>
-
-        <div className="bg-white p-3 rounded-lg border border-emerald-300 bg-emerald-50/20">
-          <div className="text-xs text-emerald-700 font-bold">Đã ký duyệt & Trả kết quả</div>
-          <div className="text-xl font-black text-emerald-800 mt-1">{stats.completed}</div>
-        </div>
-      </div>
-
-      {/* Thanh tìm kiếm & bộ lọc */}
-      <div className="bg-white p-3 rounded-lg border border-slate-200 flex flex-col md:flex-row items-center justify-between gap-3">
-        <div className="relative w-full md:w-80">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            placeholder="Tìm theo Mã phiếu, Tên BN, Kỹ thuật..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full pl-9 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded text-xs focus:outline-none focus:ring-1 focus:ring-[#004282]"
-          />
-        </div>
-
-        {/* Lọc chuyên khoa kỹ thuật theo đúng thẩm quyền bác sĩ */}
-        <div className="flex items-center gap-1 p-1 bg-slate-100 rounded text-xs w-full md:w-auto flex-wrap">
-          <button
-            onClick={() => setCategoryFilter('ALL')}
-            className={`px-2.5 py-1 rounded font-medium transition ${
-              categoryFilter === 'ALL' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            Tất cả trong phạm vi ({accessibleRequests.length})
-          </button>
-          
-          {(!userScopeCategories.length || userScopeCategories.includes('BIOCHEMISTRY')) && (
-            <button
-              onClick={() => setCategoryFilter('BIOCHEMISTRY')}
-              className={`px-2.5 py-1 rounded font-medium transition ${
-                categoryFilter === 'BIOCHEMISTRY' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Sinh hóa máu
-            </button>
-          )}
-
-          {(!userScopeCategories.length || userScopeCategories.includes('HEMATOLOGY')) && (
-            <button
-              onClick={() => setCategoryFilter('HEMATOLOGY')}
-              className={`px-2.5 py-1 rounded font-medium transition ${
-                categoryFilter === 'HEMATOLOGY' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Huyết học
-            </button>
-          )}
-
-          {(!userScopeCategories.length || userScopeCategories.includes('IMAGING')) && (
-            <button
-              onClick={() => setCategoryFilter('IMAGING')}
-              className={`px-2.5 py-1 rounded font-medium transition ${
-                categoryFilter === 'IMAGING' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Chẩn đoán hình ảnh (X-Quang, CT, MRI)
-            </button>
-          )}
-
-          {(!userScopeCategories.length || userScopeCategories.includes('FUNCTIONAL')) && (
-            <button
-              onClick={() => setCategoryFilter('FUNCTIONAL')}
-              className={`px-2.5 py-1 rounded font-medium transition ${
-                categoryFilter === 'FUNCTIONAL' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Thăm dò chức năng (Điện tim & Siêu âm)
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Bảng danh sách tiếp nhận chỉ định CLS */}
-      <div className="bg-white rounded-lg border border-slate-200 overflow-hidden flex flex-col">
-        <div className="p-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+      <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 p-4">
           <div>
-            <h3 className="font-semibold text-slate-800 text-sm">
-              Danh Sách Yêu Cầu Kỹ Thuật Cận Lâm Sàng Tiếp Nhận
-              <span className="ml-2 px-2 py-0.5 rounded text-xs font-medium bg-slate-200 text-slate-700">
-                {filteredRequests.length} yêu cầu
-              </span>
-            </h3>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Nhận chỉ định trực tiếp từ các phòng khám lâm sàng, thực hiện kỹ thuật và trả kết quả về hồ sơ bệnh nhân
+            <h2 className="font-bold text-slate-800">Chỉ định trong ngày</h2>
+            <p className="mt-1 text-xs text-slate-500">
+              {todayRequests.length} chỉ định được tạo hôm nay
             </p>
           </div>
+          <button
+            type="button"
+            disabled={loadingRequests}
+            onClick={refreshTodayRequests}
+            className="inline-flex items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+          >
+            <RefreshCw
+              size={15}
+              className={loadingRequests ? "animate-spin" : ""}
+            />
+            Tải lại
+          </button>
         </div>
-
+        {requestsError && (
+          <div
+            role="alert"
+            className="m-4 flex items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"
+          >
+            <span>{requestsError}</span>
+            <button
+              type="button"
+              onClick={refreshTodayRequests}
+              className="shrink-0 font-semibold underline"
+            >
+              Thử lại
+            </button>
+          </div>
+        )}
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs text-slate-600">
-            <thead className="bg-slate-50 text-slate-700 uppercase font-semibold border-b text-[11px]">
+          <table className="w-full min-w-[720px] text-left text-sm">
+            <thead className="bg-slate-50 text-xs uppercase text-slate-600">
               <tr>
-                <th className="py-2.5 px-3 w-28">Mã phiếu</th>
-                <th className="py-2.5 px-3">Bệnh nhân</th>
-                <th className="py-2.5 px-3">Dịch vụ kỹ thuật yêu cầu</th>
-                <th className="py-2.5 px-3">Nơi chỉ định</th>
-                <th className="py-2.5 px-3">Giờ chỉ định</th>
-                <th className="py-2.5 px-3">BHYT</th>
-                <th className="py-2.5 px-3 text-center">Trạng thái</th>
-                <th className="py-2.5 px-3 text-right">Thao tác</th>
+                <th className="px-4 py-3">Mã chỉ định</th>
+                <th className="px-4 py-3">Bệnh nhân</th>
+                <th className="px-4 py-3">Nội dung chỉ định</th>
+                <th className="px-4 py-3">Bác sĩ chỉ định</th>
+                <th className="px-4 py-3">Thời gian</th>
+                <th className="px-4 py-3">Trạng thái</th>
+                <th className="px-4 py-3">Thao tác</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {filteredRequests.length === 0 ? (
-                <tr>
-                  <td colSpan="8" className="py-8 text-center text-slate-400">
-                    Không tìm thấy yêu cầu kỹ thuật nào phù hợp.
+              {todayRequests.map((request) => (
+                <tr key={request.lab_request_id} className="hover:bg-slate-50">
+                  <td className="px-4 py-3 font-mono">
+                    #{request.lab_request_id}
+                  </td>
+                  <td className="px-4 py-3">
+                    <div className="font-medium text-slate-800">
+                      {request.patient_name}
+                    </div>
+                    <div className="text-xs text-slate-500">
+                      Mã BN: {request.patient_id}
+                    </div>
+                  </td>
+                  <td className="px-4 py-3">{request.test_type}</td>
+                  <td className="px-4 py-3">{request.doctor_name || "—"}</td>
+                  <td className="px-4 py-3 text-xs">
+                    {request.created_at
+                      ? new Date(request.created_at).toLocaleTimeString("vi-VN")
+                      : "—"}
+                  </td>
+                  <td className="px-4 py-3">
+                    <span
+                      className={`rounded-full px-2 py-1 text-xs font-medium ${
+                        request.status === "REQUESTED"
+                          ? "bg-amber-50 text-amber-800"
+                          : request.status === "PROCESSING"
+                            ? "bg-blue-50 text-blue-800"
+                            : request.status === "COMPLETED"
+                              ? "bg-emerald-50 text-emerald-800"
+                              : "bg-slate-100 text-slate-600"
+                      }`}
+                    >
+                      {{
+                        REQUESTED: "Chờ tiếp nhận",
+                        PROCESSING: "Đang xử lý",
+                        COMPLETED: "Đã hoàn thành",
+                        CANCELLED: "Đã hủy",
+                      }[request.status] || request.status}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setLabRequestId(String(request.lab_request_id))
+                      }
+                      className="font-semibold text-blue-700 hover:underline"
+                    >
+                      Chọn
+                    </button>
                   </td>
                 </tr>
-              ) : (
-                filteredRequests.map((item) => (
-                  <tr key={item.reqId} className="hover:bg-slate-50 transition-colors">
-                    {/* Mã phiếu */}
-                    <td className="py-3 px-3 font-mono font-semibold text-slate-800">
-                      {item.reqId}
-                    </td>
-
-                    {/* Bệnh nhân */}
-                    <td className="py-3 px-3">
-                      <div className="font-semibold text-slate-900 text-xs">
-                        {item.patientName}
-                        <span className="font-normal text-slate-500 ml-1">
-                          ({item.gender}, {item.age}t)
-                        </span>
-                      </div>
-                      <div className="text-[11px] text-slate-500 mt-0.5 font-mono">
-                        {item.patientId} • {item.phone}
-                      </div>
-                    </td>
-
-                    {/* Dịch vụ */}
-                    <td className="py-3 px-3 max-w-xs">
-                      <div className="font-semibold text-slate-800">
-                        {item.testName}
-                      </div>
-                      <div className="text-[11px] text-slate-500 font-mono mt-0.5">
-                        Mã: {item.testCode}
-                      </div>
-                      {item.resultSummary && (
-                        <div className="text-[11px] text-emerald-700 mt-0.5 font-medium line-clamp-1" title={item.resultSummary}>
-                          KQ: {item.resultSummary}
-                        </div>
-                      )}
-                    </td>
-
-                    {/* Nơi chỉ định */}
-                    <td className="py-3 px-3">
-                      <span className="text-slate-800 font-medium">
-                        {item.orderRoom}
-                      </span>
-                    </td>
-
-                    {/* Giờ chỉ định */}
-                    <td className="py-3 px-3 text-slate-600 font-mono">
-                      {item.orderedAt}
-                    </td>
-
-                    {/* BHYT */}
-                    <td className="py-3 px-3">
-                      {item.hasInsurance ? (
-                        <span className="text-slate-700">Có BHYT</span>
-                      ) : (
-                        <span className="text-slate-400">Tự túc</span>
-                      )}
-                    </td>
-
-                    {/* Trạng thái */}
-                    <td className="py-3 px-3 text-center whitespace-nowrap">
-                      {getStatusBadge(item.status)}
-                    </td>
-
-                    {/* Thao tác */}
-                    <td className="py-3 px-3 text-right">
-                      {item.status === 'PENDING' && (
-                        <button
-                          onClick={() => handleStartProcess(item.reqId)}
-                          className="px-2.5 py-1 bg-slate-800 hover:bg-slate-900 text-white rounded text-xs font-medium transition"
-                        >
-                          Tiếp nhận & Lấy mẫu
-                        </button>
-                      )}
-
-                      {item.status === 'IN_PROGRESS' && (
-                        <button
-                          onClick={() => handleOpenResultEntry(item)}
-                          className="px-3 py-1 bg-[#004282] hover:bg-[#002f5e] text-white rounded text-xs font-semibold shadow-sm transition"
-                        >
-                          Nhập & Trả kết quả
-                        </button>
-                      )}
-
-                      {item.status === 'COMPLETED' && (
-                        <button
-                          onClick={() => setViewingResultItem(item)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 text-slate-700 hover:text-slate-900 border border-slate-300 hover:bg-slate-100 rounded text-xs transition"
-                        >
-                          <Eye className="w-3.5 h-3.5" />
-                          Xem phiếu KQ
-                        </button>
-                      )}
+              ))}
+              {loadingRequests && (
+                <tr>
+                  <td
+                    colSpan={7}
+                    className="px-4 py-8 text-center text-slate-500"
+                  >
+                    Đang tải chỉ định hôm nay...
+                  </td>
+                </tr>
+              )}
+              {!loadingRequests &&
+                !requestsError &&
+                todayRequests.length === 0 && (
+                  <tr>
+                    <td
+                      colSpan={7}
+                      className="px-4 py-8 text-center text-slate-500"
+                    >
+                      Hôm nay chưa có chỉ định nào.
                     </td>
                   </tr>
-                ))
-              )}
+                )}
             </tbody>
           </table>
         </div>
-      </div>
+      </section>
 
-      {/* MODAL: Nhập & Duyệt trả kết quả về phòng khám lâm sàng */}
-      {enteringResultItem && (
-        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className="bg-white w-full max-w-xl rounded-lg shadow-xl border border-slate-200 overflow-hidden">
-            <div className="bg-[#004282] text-white p-3.5 flex items-center justify-between">
-              <div>
-                <h3 className="font-bold text-sm">
-                  Nhập & Ký Duyệt Kết Quả Cận Lâm Sàng
-                </h3>
-                <p className="text-xs text-blue-200 mt-0.5">
-                  Mã phiếu: {enteringResultItem.reqId} • Nơi gửi: {enteringResultItem.orderRoom}
-                </p>
-              </div>
-              <button 
-                onClick={() => setEnteringResultItem(null)}
-                className="text-white/80 hover:text-white font-bold text-sm px-2 py-1"
-              >
-                ✕
-              </button>
-            </div>
-
-            <form onSubmit={handleSubmitResult} className="p-4 space-y-3.5 text-xs">
-              {/* Thông tin bệnh nhân */}
-              <div className="p-2.5 rounded bg-slate-50 border border-slate-200 grid grid-cols-2 gap-2 text-slate-700">
-                <div>
-                  <span className="text-slate-400 block text-[11px]">Bệnh nhân:</span>
-                  <strong>{enteringResultItem.patientName}</strong> ({enteringResultItem.gender}, {enteringResultItem.age} tuổi)
-                </div>
-                <div>
-                  <span className="text-slate-400 block text-[11px]">Mã bệnh nhân:</span>
-                  <span className="font-mono">{enteringResultItem.patientId}</span>
-                </div>
-                <div className="col-span-2">
-                  <span className="text-slate-400 block text-[11px]">Kỹ thuật thực hiện:</span>
-                  <span className="font-semibold text-slate-900">{enteringResultItem.testName} ({enteringResultItem.testCode})</span>
-                </div>
-              </div>
-
-              {/* Mô tả thông số / hình ảnh */}
-              <div>
-                <label className="font-semibold text-slate-700 block mb-1">
-                  Mô tả chi tiết / Các chỉ số đo đạc:
-                </label>
-                <textarea
-                  rows={3}
-                  required
-                  value={resultForm.findings}
-                  onChange={(e) => setResultForm({ ...resultForm, findings: e.target.value })}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded text-xs focus:outline-none focus:ring-1 focus:ring-[#004282]"
-                />
-              </div>
-
-              {/* Kết luận chuyên môn */}
-              <div>
-                <label className="font-semibold text-slate-700 block mb-1">
-                  Kết luận chuyên môn của Bác sĩ Cận lâm sàng:
-                </label>
-                <textarea
-                  rows={2}
-                  required
-                  value={resultForm.conclusion}
-                  onChange={(e) => setResultForm({ ...resultForm, conclusion: e.target.value })}
-                  placeholder="Nhập kết luận chuyên môn..."
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded text-xs focus:outline-none focus:ring-1 focus:ring-[#004282]"
-                />
-              </div>
-
-              {/* Bác sĩ ký duyệt */}
-              <div className="grid grid-cols-2 gap-3 pt-1">
-                <div>
-                  <label className="font-semibold text-slate-600 block mb-1">Kỹ thuật viên thực hiện:</label>
-                  <input
-                    type="text"
-                    value={resultForm.techName}
-                    onChange={(e) => setResultForm({ ...resultForm, techName: e.target.value })}
-                    className="w-full p-2 bg-slate-50 border border-slate-200 rounded text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="font-semibold text-slate-600 block mb-1">Bác sĩ ký duyệt kết quả:</label>
-                  <input
-                    type="text"
-                    value={resultForm.approvedBy}
-                    onChange={(e) => setResultForm({ ...resultForm, approvedBy: e.target.value })}
-                    className="w-full p-2 bg-slate-50 border border-slate-200 rounded text-xs font-semibold text-[#004282]"
-                  />
-                </div>
-              </div>
-
-              {/* Ghi chú đồng bộ */}
-              <div className="p-2 rounded bg-blue-50 border border-blue-100 text-[11px] text-[#004282]">
-                Khi bạn bấm <strong>Ký duyệt & Trả kết quả</strong>, phiếu này sẽ lập tức được gửi thẳng về hệ thống của <strong>{enteringResultItem.orderRoom}</strong> để Bác sĩ lâm sàng tổng kết cho bệnh nhân.
-              </div>
-
-              {/* Nút hành động */}
-              <div className="flex justify-end gap-2 pt-2 border-t">
-                <button
-                  type="button"
-                  onClick={() => setEnteringResultItem(null)}
-                  className="px-3 py-1.5 text-slate-600 hover:bg-slate-100 rounded text-xs font-medium"
-                >
-                  Hủy
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-1.5 bg-[#004282] hover:bg-[#002f5e] text-white rounded text-xs font-semibold shadow-sm"
-                >
-                  Ký duyệt & Trả kết quả về phòng khám
-                </button>
-              </div>
-            </form>
-          </div>
+      {error && (
+        <div
+          role="alert"
+          className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700"
+        >
+          <AlertCircle size={18} className="mt-0.5 shrink-0" />
+          <span>{error}</span>
         </div>
       )}
 
-      {/* MODAL: Xem phiếu thông số chi tiết */}
-      {viewingResultItem && (
-        <LabResultModal
-          test={{
-            code: viewingResultItem.testCode,
-            name: viewingResultItem.testName,
-            statusText: `Đã có kết quả: ${viewingResultItem.resultSummary}`
-          }}
-          patient={{
-            fullName: viewingResultItem.patientName,
-            patientId: viewingResultItem.patientId,
-            gender: viewingResultItem.gender,
-            age: viewingResultItem.age,
-            insuranceNumber: viewingResultItem.insuranceNumber
-          }}
-          onClose={() => setViewingResultItem(null)}
-        />
+      {notice && (
+        <div
+          role="status"
+          className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800"
+        >
+          <CheckCircle2 size={18} className="mt-0.5 shrink-0" />
+          <span>{notice}</span>
+        </div>
       )}
+
+      {/* Bước 1 & 2: Tra cứu kết quả hoặc tiếp nhận xử lý chỉ định */}
+      <form
+        onSubmit={handleGetResult}
+        className="rounded-xl border border-slate-200 bg-white p-5 space-y-4 shadow-sm"
+      >
+        <h2 className="font-bold text-slate-800 text-base">
+          1. Tiếp nhận chỉ định & Tra cứu kết quả theo mã chỉ định
+        </h2>
+        <div className="flex flex-col sm:flex-row gap-3 sm:items-end">
+          <label className="flex-1 text-sm font-semibold text-slate-700">
+            Mã chỉ định xét nghiệm
+            <input
+              type="number"
+              min="1"
+              value={labRequestId}
+              disabled={busy}
+              onChange={(e) => selectRequest(e.target.value)}
+              placeholder="Nhập mã chỉ định"
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal text-sm"
+            />
+          </label>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={handleStartProcessing}
+            className="inline-flex items-center justify-center gap-2 rounded-lg bg-purple-700 hover:bg-purple-800 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+          >
+            <Play size={16} /> Tiếp nhận mẫu
+          </button>
+          <button
+            type="submit"
+            disabled={busy}
+            className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#004282] hover:bg-[#003366] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+          >
+            <Search size={16} /> Xem kết quả
+          </button>
+        </div>
+
+        {fetchedResult && (
+          <div className="rounded-lg border border-blue-200 bg-blue-50/40 p-4 text-xs space-y-2">
+            <div className="grid gap-2 sm:grid-cols-3 text-slate-700">
+              <div>
+                <strong>Mã kết quả:</strong> #{fetchedResult.result_id}
+              </div>
+              <div>
+                <strong>KTV:</strong>{" "}
+                {fetchedResult.lab_tech_name || `#${fetchedResult.lab_tech_id}`}
+              </div>
+              <div>
+                <strong>Hoàn thành:</strong>{" "}
+                {fetchedResult.completed_at
+                  ? new Date(fetchedResult.completed_at).toLocaleString("vi-VN")
+                  : "—"}
+              </div>
+            </div>
+            {fetchedResult.attachment_url && (
+              <div>
+                <strong>Tệp đính kèm:</strong>{" "}
+                <a
+                  href={fetchedResult.attachment_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-blue-700 underline"
+                >
+                  {fetchedResult.attachment_url}
+                </a>
+              </div>
+            )}
+          </div>
+        )}
+      </form>
+
+      {/* Bước 3 & 4: Nhập mới (POST) hoặc Cập nhật (PUT) kết quả xét nghiệm */}
+      <form
+        onSubmit={handleCreateResult}
+        className="rounded-xl border border-slate-200 bg-white p-5 space-y-4 shadow-sm"
+      >
+        <h2 className="font-bold text-slate-800 text-base">
+          2. Phiếu kết quả cận lâm sàng
+        </h2>
+
+        <div className="grid gap-4 sm:grid-cols-3">
+          <label className="text-sm font-semibold text-slate-700">
+            Mã kỹ thuật viên
+            <input
+              type="number"
+              value={labTechId}
+              disabled
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal text-sm"
+            />
+          </label>
+          <label className="text-sm font-semibold text-slate-700">
+            Mã kết quả (tự động)
+            <input
+              type="number"
+              min="1"
+              value={resultId}
+              disabled
+              placeholder="Tự điền khi có kết quả"
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal text-sm"
+            />
+          </label>
+          <label className="text-sm font-semibold text-slate-700">
+            Đường dẫn tệp đính kèm (nếu có)
+            <input
+              type="text"
+              value={attachmentUrl}
+              disabled={busy}
+              onChange={(e) => setAttachmentUrl(e.target.value)}
+              placeholder="https://..."
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal text-sm"
+            />
+          </label>
+        </div>
+
+        <LabResultFields
+          key={labRequestId}
+          value={resultJson}
+          onChange={setResultJson}
+          disabled={busy}
+        />
+
+        <div className="flex flex-wrap gap-3">
+          <button
+            type="submit"
+            disabled={busy || Boolean(resultId)}
+            className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+          >
+            <PlusCircle size={16} /> Lưu kết quả mới
+          </button>
+          <button
+            type="button"
+            disabled={busy || !resultId}
+            onClick={handleUpdateResult}
+            className="inline-flex items-center gap-2 rounded-lg bg-[#004282] hover:bg-[#003366] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+          >
+            <Save size={16} /> Lưu thay đổi
+          </button>
+        </div>
+      </form>
     </div>
   );
-};
-
-export default ParaclinicalDashboard;
+}

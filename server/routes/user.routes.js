@@ -1,8 +1,12 @@
 const express = require("express");
-const router = express.Router();
 const userController = require("../controllers/user.controller");
+const { authenticate } = require("../middlewares/auth.middleware");
 
-// GET /api/v1/users
-router.get("/", userController.getAllUsers);
+const router = express.Router();
+router.use(authenticate);
+
+router.get("/profile", userController.getOwnProfile);
+router.put("/profile", userController.updateOwnProfile);
+router.delete("/profile", userController.deactivateOwnAccount);
 
 module.exports = router;

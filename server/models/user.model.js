@@ -6,5 +6,63 @@ const getAllUsers = async () => {
   );
   return rows;
 };
+const getUserById = async (userId) => {
+  const [rows] = await db.query(
+    `SELECT u.user_id, u.username, u.email, u.phone, u.role, u.updated_at,
+            s.staff_id
+     FROM users u
+     LEFT JOIN staff s ON s.user_id = u.user_id
+     WHERE u.user_id = ?`,
+    [userId],
+  );
+  return rows[0] || null;
+};
 
-module.exports = { getAllUsers };
+const updateProfile = async (userId, data) => {
+  const allowedFields = ["username", "email", "phone"];
+  const fields = [];
+  const values = [];
+
+  for (const field of allowedFields) {
+    if (data[field] !== undefined) {
+      fields.push(`${field} = ?`);
+      values.push(data[field]);
+    }
+  }
+
+  if (fields.length === 0) {
+    return getUserById(userId);
+  }
+
+  values.push(userId);
+  await db.query(
+    `UPDATE users SET ${fields.join(", ")} WHERE user_id = ?`,
+    values,
+  );
+
+  return getUserById(userId);
+};
+
+const deactivateAccount = async (userId) => {
+  const [result] = await db.query(
+    "UPDATE users SET is_active = FALSE WHERE user_id = ? AND is_active = TRUE",
+    [userId],
+  );
+
+  return result.affectedRows > 0;
+};
+
+const getPasswordByUser = async (username) => {
+  const [rows] = await db.query(
+    "SELECT user_id, role, is_active, password_hash FROM users WHERE username = ?",
+    [username],
+  );
+  return rows[0] || null;
+};
+module.exports = {
+  getAllUsers,
+  getUserById,
+  updateProfile,
+  deactivateAccount,
+  getPasswordByUser,
+};
