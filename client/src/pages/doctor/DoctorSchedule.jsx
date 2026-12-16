@@ -1,326 +1,503 @@
-import React, { useState } from 'react';
-import { Calendar, Printer, ArrowRightLeft, CheckCircle2 } from 'lucide-react';
-import { useAuth } from '../../contexts/AuthContext';
-import { Navigate } from 'react-router-dom';
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  Calendar as CalendarIcon,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  DoorOpen,
+  RefreshCw,
+  StickyNote,
+  Trash2,
+  User,
+  X,
+} from "lucide-react";
+import { Navigate } from "react-router-dom";
+import { useAuth } from "../../contexts/AuthContext";
+import api from "../../services/api";
+import {
+  WEEKDAYS_MON_FIRST,
+  buildMonthGrid,
+  getShiftBadgeStyle,
+  getTodayYmd,
+  pad2,
+} from "../../utils/scheduleCalendar";
 
-const DoctorSchedule = () => {
+const DOCTOR_DAY_NOTES_STORAGE_KEY = "hospital_doctor_schedule_day_notes_v1";
+
+const readDayNotesFromStorage = () => {
+  try {
+    const raw = localStorage.getItem(DOCTOR_DAY_NOTES_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+};
+
+const formatDate = (value) => (value ? String(value).slice(0, 10) : "—");
+const formatTime = (value) => (value ? String(value).slice(0, 5) : "");
+const getError = (err, fallback) =>
+  err.response?.data?.message || err.message || fallback;
+
+export default function DoctorSchedule() {
   const { user } = useAuth();
-  const [filterType, setFilterType] = useState('ALL');
-  const [exchangeModalOpen, setExchangeModalOpen] = useState(false);
-  const [selectedShift, setSelectedShift] = useState(null);
-  const [exchangeSuccess, setExchangeSuccess] = useState(false);
 
-  if (user?.role === 'PARACLINICAL') {
+  const [schedules, setSchedules] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [selectedShift, setSelectedShift] = useState(null);
+  const [dayNotes, setDayNotes] = useState(readDayNotesFromStorage);
+  const [noteModal, setNoteModal] = useState(null); // { ymd, text }
+
+  const [currentMonth, setCurrentMonth] = useState(() => {
+    const now = new Date();
+    return { year: now.getFullYear(), monthIndex0: now.getMonth() };
+  });
+
+  const todayYmd = useMemo(() => getTodayYmd(), []);
+
+  const loadSchedules = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const res = await api.get("/doctor/schedules");
+      if (!res.data?.success || !Array.isArray(res.data?.data)) {
+        throw new Error(res.data?.message || "Dữ liệu lịch trực không hợp lệ.");
+      }
+      setSchedules(res.data.data);
+    } catch (err) {
+      setSchedules([]);
+      setError(getError(err, "Không thể tải lịch trực phòng khám."));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (user?.role === "PARACLINICAL" || user?.role === "LAB_TECH") return;
+    const timer = setTimeout(() => {
+      loadSchedules();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [loadSchedules, user?.role]);
+
+  const monthCells = useMemo(
+    () => buildMonthGrid(currentMonth.year, currentMonth.monthIndex0),
+    [currentMonth.year, currentMonth.monthIndex0]
+  );
+
+  const monthPrefix = `${currentMonth.year}-${pad2(currentMonth.monthIndex0 + 1)}`;
+
+  const schedulesByDate = useMemo(() => {
+    const map = new Map();
+    for (const item of schedules) {
+      const ymd = formatDate(item.work_date);
+      if (!map.has(ymd)) map.set(ymd, []);
+      map.get(ymd).push(item);
+    }
+    for (const list of map.values()) {
+      list.sort((a, b) => String(a.start_time).localeCompare(String(b.start_time)));
+    }
+    return map;
+  }, [schedules]);
+
+  const monthShiftCount = useMemo(
+    () => schedules.filter((item) => formatDate(item.work_date).startsWith(monthPrefix)).length,
+    [schedules, monthPrefix]
+  );
+
+  if (user?.role === "PARACLINICAL" || user?.role === "LAB_TECH") {
     return <Navigate to="/paraclinical/schedule" replace />;
   }
 
-  const schedule = [
-    {
-      id: 1,
-      dayOfWeek: "Thứ Hai",
-      dateStr: "19/10/2026",
-      shiftName: "Ca sáng",
-      time: "07:30 - 12:00",
-      room: "Phòng 204 - Tầng 2, Nhà A2",
-      task: "Khám chuyên khoa Nội Tim Mạch",
-      status: "COMPLETED",
-      statusText: "Đã hoàn thành",
-      isToday: false
-    },
-    {
-      id: 2,
-      dayOfWeek: "Thứ Ba",
-      dateStr: "20/10/2026",
-      shiftName: "Cả ngày",
-      time: "07:30 - 16:30",
-      room: "Phòng 204 - Tầng 2, Nhà A2",
-      task: "Khám Tổng hợp & Tăng huyết áp",
-      status: "IN_PROGRESS",
-      statusText: "Đang khám",
-      isToday: false
-    },
-    {
-      id: 3,
-      dayOfWeek: "Thứ Tư",
-      dateStr: "21/10/2026",
-      shiftName: "Ca chiều",
-      time: "13:30 - 17:00",
-      room: "Phòng Hội chẩn - Tầng 5, Nhà A1",
-      task: "Hội chẩn ca bệnh tim mạch nặng liên viện",
-      status: "UPCOMING",
-      statusText: "Sắp tới",
-      isToday: false
-    },
-    {
-      id: 4,
-      dayOfWeek: "Thứ Năm",
-      dateStr: "22/10/2026",
-      shiftName: "Ca sáng",
-      time: "07:30 - 12:00",
-      room: "Phòng 204 - Tầng 2, Nhà A2",
-      task: "Khám chuyên gia theo yêu cầu",
-      status: "UPCOMING",
-      statusText: "Sắp tới",
-      isToday: false
-    },
-    {
-      id: 5,
-      dayOfWeek: "Thứ Sáu",
-      dateStr: "23/10/2026",
-      shiftName: "Ca sáng",
-      time: "07:30 - 12:00",
-      room: "Giảng đường B3 - ĐHYHN",
-      task: "Giảng dạy lâm sàng sinh viên Y5 - Module Tim mạch",
-      status: "UPCOMING",
-      statusText: "Sắp tới",
-      isToday: false
-    },
-  ];
-
-  const filtered = schedule.filter(item => {
-    if (filterType === 'TODAY') return item.isToday;
-    return true;
-  });
-
-  const handleOpenExchange = (shift) => {
-    window.alert("Chỉ là lịch minh họa. Backend chưa có API gửi yêu cầu đổi ca.");
+  const goPrevMonth = () => {
+    setCurrentMonth(({ year, monthIndex0 }) =>
+      monthIndex0 === 0
+        ? { year: year - 1, monthIndex0: 11 }
+        : { year, monthIndex0: monthIndex0 - 1 }
+    );
   };
 
-  const handleSubmitExchange = (e) => {
+  const goNextMonth = () => {
+    setCurrentMonth(({ year, monthIndex0 }) =>
+      monthIndex0 === 11
+        ? { year: year + 1, monthIndex0: 0 }
+        : { year, monthIndex0: monthIndex0 + 1 }
+    );
+  };
+
+  const goTodayMonth = () => {
+    const now = new Date();
+    setCurrentMonth({ year: now.getFullYear(), monthIndex0: now.getMonth() });
+  };
+
+  const doctorNoteOwner = String(user?.user_id || user?.id || user?.username || "doctor");
+  const getDayNoteKey = (ymd) => `${doctorNoteOwner}:${ymd}`;
+
+  const openDayNoteModal = (ymd) => {
+    setNoteModal({
+      ymd,
+      text: dayNotes[getDayNoteKey(ymd)] || "",
+    });
+  };
+
+  const handleSaveDayNote = (e) => {
     e.preventDefault();
-    setExchangeModalOpen(false);
-    setExchangeSuccess(false);
-    setTimeout(() => setExchangeSuccess(false), 3000);
+    if (!noteModal) return;
+    const key = getDayNoteKey(noteModal.ymd);
+    const trimmed = noteModal.text.trim();
+    const nextNotes = { ...dayNotes };
+    if (trimmed) nextNotes[key] = trimmed;
+    else delete nextNotes[key];
+
+    setDayNotes(nextNotes);
+    try {
+      localStorage.setItem(DOCTOR_DAY_NOTES_STORAGE_KEY, JSON.stringify(nextNotes));
+    } catch {
+      // Ignore storage quota errors
+    }
+    setNoteModal(null);
+    setNotice(trimmed ? `Đã lưu ghi chú ngày ${noteModal.ymd}.` : `Đã xóa ghi chú ngày ${noteModal.ymd}.`);
   };
 
-  const getStatusBadge = (status) => {
-    switch (status) {
-      case 'IN_PROGRESS':
-        return (
-          <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-blue-50 text-blue-800 border border-blue-200">
-            Đang khám
-          </span>
-        );
-      case 'COMPLETED':
-        return (
-          <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-slate-100 text-slate-600 border border-slate-200">
-            Đã hoàn thành
-          </span>
-        );
-      case 'UPCOMING':
-      default:
-        return (
-          <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200">
-            Sắp tới
-          </span>
-        );
+  const handleClearDayNote = () => {
+    if (!noteModal) return;
+    const key = getDayNoteKey(noteModal.ymd);
+    const nextNotes = { ...dayNotes };
+    delete nextNotes[key];
+    setDayNotes(nextNotes);
+    try {
+      localStorage.setItem(DOCTOR_DAY_NOTES_STORAGE_KEY, JSON.stringify(nextNotes));
+    } catch {
+      // Ignore storage quota errors
     }
+    setNoteModal(null);
+    setNotice(`Đã xóa ghi chú ngày ${noteModal.ymd}.`);
   };
 
   return (
-    <div className="space-y-4 max-w-7xl mx-auto">
-      <div role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900">Lịch trực dưới đây là dữ liệu minh họa từ tháng 10/2026, không phải lịch trực hiện tại. Chưa có API lịch trực/đổi ca; thao tác đổi ca chưa được ghi lên hệ thống.</div>
-      {/* Toast thông báo */}
-      {exchangeSuccess && (
-        <div className="fixed top-4 right-4 z-50 bg-slate-900 text-white text-xs px-4 py-3 rounded border border-slate-700 shadow-md flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-          <span>Đây chỉ là lịch minh họa. Không gửi yêu cầu đổi ca.</span>
-        </div>
-      )}
-
-      {/* Header gọn gàng */}
-      <div className="bg-white p-4 rounded-lg border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+    <div className="mx-auto max-w-7xl space-y-5">
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-lg font-bold text-slate-900">
-              Lịch trực khám lâm sàng & Giảng dạy
-            </h1>
-            <span className="text-xs px-2 py-0.5 bg-slate-100 text-slate-700 border border-slate-200 rounded">
-              Tuần 43/2026
-            </span>
-          </div>
-          <p className="text-xs text-slate-500 mt-1">
-            Bác sĩ: <strong className="text-slate-700">{user?.fullName || "PGS.TS.BS Nguyễn Văn Trung"}</strong> • Khoa: <span className="text-slate-700">{user?.departmentName || "Khoa Khám bệnh - Nội Tổng Hợp"}</span>
+          <h1 className="flex items-center gap-2 text-2xl font-bold text-slate-800">
+            <CalendarIcon className="text-[#004282]" /> Lịch trực phòng khám
+          </h1>
+          <p className="mt-1 text-sm text-slate-500">
+            Theo dõi lịch trực cá nhân theo tháng: ca trực, khung giờ và phòng làm việc được phân công.
           </p>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2">
           <button
-            onClick={() => window.alert("Chưa thể in lịch trực thật: đây là dữ liệu minh họa, chưa kết nối API lịch trực.")}
-            className="px-3 py-1.5 bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 rounded text-xs font-medium flex items-center gap-1.5 transition"
+            type="button"
+            onClick={loadSchedules}
+            disabled={loading}
+            className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50"
           >
-            <Printer className="w-3.5 h-3.5" />
-            In lịch trực
+            <RefreshCw size={15} /> Làm mới
           </button>
         </div>
       </div>
 
-      {/* Bộ lọc tối giản */}
-      <div className="flex items-center justify-between flex-wrap gap-2 text-xs">
-        <div className="flex items-center gap-1.5">
-          <span className="text-slate-500 font-medium mr-1">Bộ lọc:</span>
-          <button
-            onClick={() => setFilterType('ALL')}
-            className={`px-3 py-1 rounded border transition ${
-              filterType === 'ALL'
-                ? 'bg-slate-800 text-white border-slate-800 font-medium'
-                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-            }`}
-          >
-            Tất cả ({schedule.length})
-          </button>
-          <button
-            onClick={() => setFilterType('TODAY')}
-            className={`px-3 py-1 rounded border transition ${
-              filterType === 'TODAY'
-                ? 'bg-slate-800 text-white border-slate-800 font-medium'
-                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-            }`}
-          >
-            Hôm nay ({schedule.filter(s => s.isToday).length})
-          </button>
+      {error && (
+        <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+          {error}
+        </div>
+      )}
+      {notice && (
+        <div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">
+          {notice}
+        </div>
+      )}
+
+      {/* Doctor context & Month Navigation */}
+      <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm flex flex-wrap items-center justify-between gap-4">
+        <div className="flex flex-col gap-1">
+          <div className="flex items-center gap-2 text-sm font-semibold text-slate-800">
+            <User size={16} className="text-[#004282]" />
+            <span>BS. {user?.name || user?.username}</span>
+            {user?.departmentName && (
+              <span className="text-xs font-normal text-slate-500">
+                • {user.departmentName}
+              </span>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
+            <span>
+              Tổng số ca trong tháng:{" "}
+              <strong className="text-[#004282]">{monthShiftCount}</strong>
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="w-2 h-2 rounded-full bg-sky-500" /> Sáng
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="w-2 h-2 rounded-full bg-amber-500" /> Chiều
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="w-2 h-2 rounded-full bg-indigo-500" /> Đêm
+            </span>
+          </div>
         </div>
 
-        <div className="text-slate-500">
-          Tổng số: <strong>{filtered.length}</strong> ca phân công trong tuần
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={goPrevMonth}
+            title="Tháng trước"
+            className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-50"
+          >
+            <ChevronLeft size={16} />
+          </button>
+          <input
+            type="month"
+            aria-label="Chọn tháng"
+            value={monthPrefix}
+            onChange={(e) => {
+              const val = e.target.value;
+              if (!/^\d{4}-\d{2}$/.test(val)) return;
+              const [y, m] = val.split("-").map(Number);
+              setCurrentMonth({ year: y, monthIndex0: m - 1 });
+            }}
+            className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-semibold text-[#004282]"
+          />
+          <button
+            type="button"
+            onClick={goNextMonth}
+            title="Tháng sau"
+            className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-50"
+          >
+            <ChevronRight size={16} />
+          </button>
+          <button
+            type="button"
+            onClick={goTodayMonth}
+            className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            Hôm nay
+          </button>
         </div>
       </div>
 
-      {/* Bảng phân ca trực lâm sàng */}
-      <div className="bg-white rounded-lg border border-slate-200 overflow-hidden shadow-sm">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs text-slate-700 border-collapse">
-            <thead className="bg-slate-50 text-slate-700 uppercase font-semibold border-b border-slate-200 text-[11px]">
-              <tr>
-                <th className="py-2.5 px-3 w-32">Thứ / Ngày</th>
-                <th className="py-2.5 px-3 w-36">Ca trực / Giờ</th>
-                <th className="py-2.5 px-3 w-56">Phòng khám / Địa điểm</th>
-                <th className="py-2.5 px-3">Nội dung nhiệm vụ</th>
-                <th className="py-2.5 px-3 w-28 text-center">Trạng thái</th>
-                <th className="py-2.5 px-3 w-24 text-right">Thao tác</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {filtered.map((item) => (
-                <tr
-                  key={item.id}
-                  className={`hover:bg-slate-50/80 transition ${
-                    item.isToday ? 'bg-blue-50/30' : ''
+      {/* Monthly Calendar Grid */}
+      <div className="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+        <div className="grid grid-cols-7 border-b border-slate-200 bg-slate-50">
+          {WEEKDAYS_MON_FIRST.map((w) => (
+            <div
+              key={w.dow}
+              className={`py-2.5 px-2 text-center text-xs font-bold uppercase tracking-wide ${
+                w.dow === 0 || w.dow === 6 ? "text-rose-600" : "text-slate-600"
+              }`}
+            >
+              {w.full}
+            </div>
+          ))}
+        </div>
+
+        {loading ? (
+          <div className="p-12 text-center text-sm text-slate-500">
+            Đang tải lịch trực tháng {pad2(currentMonth.monthIndex0 + 1)}/{currentMonth.year}...
+          </div>
+        ) : (
+          <div className="grid grid-cols-7 divide-x divide-y divide-slate-200">
+            {monthCells.map((cell) => {
+              const dayItems = schedulesByDate.get(cell.ymd) || [];
+              const isToday = cell.ymd === todayYmd;
+              const dayNoteText = dayNotes[getDayNoteKey(cell.ymd)] || "";
+
+              return (
+                <div
+                  key={cell.ymd}
+                  className={`min-h-[146px] p-2 flex flex-col transition ${
+                    !cell.inCurrentMonth
+                      ? "bg-slate-50/70"
+                      : isToday
+                        ? "bg-blue-50/35"
+                        : "bg-white"
                   }`}
                 >
-                  <td className="py-3 px-3 align-top font-medium">
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-slate-900 font-semibold">{item.dayOfWeek}</span>
-                      {item.isToday && (
-                        <span className="text-[10px] bg-blue-600 text-white px-1.5 py-0.2 rounded font-bold">
-                          HÔM NAY
-                        </span>
-                      )}
-                    </div>
-                    <div className="text-slate-500 text-[11px] mt-0.5">{item.dateStr}</div>
-                  </td>
-
-                  <td className="py-3 px-3 align-top">
-                    <div className="font-semibold text-slate-800">{item.shiftName}</div>
-                    <div className="text-slate-500 text-[11px] mt-0.5">{item.time}</div>
-                  </td>
-
-                  <td className="py-3 px-3 align-top">
-                    <div className="font-medium text-slate-900">{item.room}</div>
-                  </td>
-
-                  <td className="py-3 px-3 align-top text-slate-800 leading-relaxed font-medium">
-                    {item.task}
-                  </td>
-
-                  <td className="py-3 px-3 align-top text-center">
-                    {getStatusBadge(item.status)}
-                  </td>
-
-                  <td className="py-3 px-3 align-top text-right">
-                    {item.status === 'UPCOMING' ? (
-                      <button
-                        onClick={() => handleOpenExchange(item)}
-                        className="text-xs font-medium text-slate-700 hover:text-blue-700 hover:underline inline-flex items-center gap-1"
-                        title="Đề xuất đổi ca trực"
-                      >
-                        <ArrowRightLeft className="w-3 h-3" />
-                        Đổi ca
-                      </button>
-                    ) : (
-                      <span className="text-slate-400 text-[11px]">—</span>
+                  <div className="flex items-center gap-1 mb-1.5">
+                    <span
+                      className={`inline-flex items-center justify-center w-6 h-6 rounded-full text-xs font-bold ${
+                        isToday
+                          ? "bg-[#004282] text-white"
+                          : cell.inCurrentMonth
+                            ? "text-slate-800"
+                            : "text-slate-400"
+                      }`}
+                    >
+                      {cell.day}
+                    </span>
+                    {isToday && (
+                      <span className="text-[10px] font-semibold text-[#004282]">
+                        Hôm nay
+                      </span>
                     )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                  </div>
+
+                  <div className="space-y-1 flex-1">
+                    {dayItems.map((item) => {
+                      const badge = getShiftBadgeStyle(item.shift_name, item.start_time);
+                      const roomLabel = item.room_number
+                        ? `${item.room_number} • ${item.room_name}`
+                        : item.room_name;
+                      return (
+                        <button
+                          key={item.staff_shift_id}
+                          type="button"
+                          onClick={() => setSelectedShift(item)}
+                          className={`w-full text-left rounded-lg border px-2 py-1 text-[11px] leading-tight transition ${badge.wrapper}`}
+                          title="Nhấn để xem chi tiết ca trực"
+                        >
+                          <div className="flex items-center gap-1 font-semibold">
+                            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${badge.dot}`} />
+                            <span className="truncate">{item.shift_name}</span>
+                            <span className={`ml-auto font-mono text-[10px] shrink-0 ${badge.timeText}`}>
+                              {formatTime(item.start_time)}–{formatTime(item.end_time)}
+                            </span>
+                          </div>
+                          <div className="mt-0.5 truncate text-slate-700 font-medium">
+                            {roomLabel}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Daily note (available on ALL days) */}
+                  <button
+                    type="button"
+                    onClick={() => openDayNoteModal(cell.ymd)}
+                    title={dayNoteText ? `Ghi chú: ${dayNoteText}` : "Thêm ghi chú cho ngày này"}
+                    className={`mt-1.5 w-full flex items-center gap-1 rounded-md px-1.5 py-1 text-left text-[11px] transition ${
+                      dayNoteText
+                        ? "bg-amber-50 border border-amber-200 text-amber-900 hover:bg-amber-100"
+                        : "text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                    }`}
+                  >
+                    <StickyNote size={11} className="shrink-0" />
+                    <span className="truncate">{dayNoteText || "Ghi chú..."}</span>
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
 
-      {/* Modal đề xuất đổi ca trực lâm sàng */}
-      {exchangeModalOpen && selectedShift && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
-          <div className="bg-white rounded-lg border border-slate-300 shadow-lg w-full max-w-md overflow-hidden">
-            <div className="px-4 py-3 bg-slate-100 border-b border-slate-200 flex items-center justify-between">
-              <h3 className="font-semibold text-slate-800 text-sm flex items-center gap-2">
-                <ArrowRightLeft className="w-4 h-4 text-slate-600" />
-                Đề xuất đổi ca trực lâm sàng
-              </h3>
-              <button
-                onClick={() => setExchangeModalOpen(false)}
-                className="text-slate-500 hover:text-slate-800 text-sm font-bold p-1"
-              >
-                ✕
+      {/* Read-only Shift Detail Modal */}
+      {selectedShift && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4">
+          <div className="w-full max-w-md rounded-2xl bg-white shadow-xl">
+            <div className="flex items-center justify-between rounded-t-2xl bg-[#004282] p-4 text-white">
+              <h2 className="font-bold flex items-center gap-2">
+                <CalendarIcon size={18} />
+                Chi tiết ca trực #{selectedShift.staff_shift_id}
+              </h2>
+              <button type="button" onClick={() => setSelectedShift(null)}>
+                <X size={20} />
               </button>
             </div>
-
-            <form onSubmit={handleSubmitExchange} className="p-4 space-y-3 text-xs">
-              <div className="bg-slate-50 p-2.5 rounded border border-slate-200">
-                <div className="font-semibold text-slate-800">
-                  {selectedShift.dayOfWeek} ({selectedShift.dateStr}) — {selectedShift.shiftName} ({selectedShift.time})
-                </div>
-                <div className="text-slate-500 text-[11px] mt-0.5">{selectedShift.room} • {selectedShift.task}</div>
+            <div className="space-y-3 p-5 text-sm text-slate-700">
+              <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
+                <span className="text-slate-500">Ngày trực</span>
+                <span className="font-semibold text-[#004282]">
+                  {formatDate(selectedShift.work_date)}
+                </span>
               </div>
-
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  Bác sĩ nhận đổi ca cùng:
-                </label>
-                <select className="w-full border border-slate-300 rounded p-2 bg-white text-slate-800 focus:outline-none focus:border-slate-500">
-                  <option>BS CKII. Trần Tuấn Anh (Khoa Tim Mạch)</option>
-                  <option>ThS.BS. Phạm Thu Hương (Khoa Nội Tổng Hợp)</option>
-                  <option>BS CKI. Vũ Đình Long (Khoa Tiêu Hóa - Gan Mật)</option>
-                  <option>TS.BS. Hoàng Mai Anh (Khoa Khám Bệnh)</option>
-                </select>
+              <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
+                <span className="text-slate-500 flex items-center gap-1.5">
+                  <Clock size={14} /> Ca & Giờ làm
+                </span>
+                <span className="font-semibold">
+                  {selectedShift.shift_name} ({formatTime(selectedShift.start_time)}–
+                  {formatTime(selectedShift.end_time)})
+                </span>
               </div>
-
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  Lý do xin đổi ca trực:
-                </label>
-                <textarea
-                  rows={3}
-                  required
-                  placeholder="Nhập lý do đổi ca (công tác giảng dạy, hội chẩn liên viện, việc đột xuất...)"
-                  className="w-full border border-slate-300 rounded p-2 text-slate-800 focus:outline-none focus:border-slate-500"
-                />
+              <div className="flex items-center justify-between">
+                <span className="text-slate-500 flex items-center gap-1.5">
+                  <DoorOpen size={14} /> Phòng khám
+                </span>
+                <span className="font-semibold">
+                  {selectedShift.room_number
+                    ? `${selectedShift.room_number} — ${selectedShift.room_name}`
+                    : selectedShift.room_name}
+                </span>
               </div>
-
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+              <div className="pt-2 flex justify-end">
                 <button
                   type="button"
-                  onClick={() => setExchangeModalOpen(false)}
-                  className="px-3 py-1.5 border border-slate-300 text-slate-700 rounded hover:bg-slate-50"
+                  onClick={() => setSelectedShift(null)}
+                  className="rounded-lg bg-[#004282] px-4 py-2 text-sm font-semibold text-white hover:bg-[#003366]"
                 >
-                  Hủy
+                  Đóng
                 </button>
-                <button
-                  type="submit"
-                  className="px-3 py-1.5 bg-slate-800 hover:bg-slate-900 text-white rounded font-medium"
-                >
-                  Gửi yêu cầu
-                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Daily Note Modal */}
+      {noteModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4">
+          <div className="w-full max-w-md rounded-2xl bg-white shadow-xl">
+            <div className="flex items-center justify-between rounded-t-2xl bg-[#004282] p-4 text-white">
+              <h2 className="font-bold flex items-center gap-2">
+                <StickyNote size={18} />
+                Ghi chú ngày {noteModal.ymd}
+              </h2>
+              <button type="button" onClick={() => setNoteModal(null)}>
+                <X size={20} />
+              </button>
+            </div>
+            <form onSubmit={handleSaveDayNote} className="space-y-4 p-5 text-sm">
+              <div className="rounded-lg bg-slate-50 border border-slate-200 px-3 py-2 text-xs text-slate-600">
+                Bác sĩ: <strong className="text-slate-800">{user?.name || user?.username}</strong>
+              </div>
+              <label className="block font-medium text-slate-700">
+                Nội dung ghi chú
+                <textarea
+                  rows={4}
+                  value={noteModal.text}
+                  onChange={(e) =>
+                    setNoteModal((prev) => ({ ...prev, text: e.target.value }))
+                  }
+                  placeholder="Nhập ghi chú công việc, ca hội chẩn, lưu ý bệnh nhân..."
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#004282]"
+                />
+              </label>
+              <p className="text-[11px] text-slate-400">
+                Ghi chú ngày được lưu cục bộ trên trình duyệt hiện tại (áp dụng cho cả ngày quá khứ, hôm nay và tương lai).
+              </p>
+              <div className="flex items-center justify-between pt-1">
+                <div>
+                  {dayNotes[getDayNoteKey(noteModal.ymd)] && (
+                    <button
+                      type="button"
+                      onClick={handleClearDayNote}
+                      className="flex items-center gap-1 rounded-lg border border-red-200 px-3 py-1.5 text-xs text-red-700 hover:bg-red-50"
+                    >
+                      <Trash2 size={13} /> Xóa ghi chú
+                    </button>
+                  )}
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setNoteModal(null)}
+                    className="rounded-lg border px-4 py-2 text-sm hover:bg-slate-50"
+                  >
+                    Đóng
+                  </button>
+                  <button
+                    type="submit"
+                    className="rounded-lg bg-[#004282] px-4 py-2 text-sm font-semibold text-white hover:bg-[#003366]"
+                  >
+                    Lưu ghi chú
+                  </button>
+                </div>
               </div>
             </form>
           </div>
@@ -328,6 +505,4 @@ const DoctorSchedule = () => {
       )}
     </div>
   );
-};
-
-export default DoctorSchedule;
+}
