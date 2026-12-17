@@ -1,6 +1,7 @@
 import React from "react";
 import { Calendar, AlertCircle } from "lucide-react";
 import { useAuth } from "../../contexts/AuthContext";
+import StaffLeavePanel from "../../components/StaffLeavePanel";
 
 const ReceptionistSchedule = () => {
   const { user } = useAuth();
@@ -32,6 +33,8 @@ const ReceptionistSchedule = () => {
           Lịch phân công ca trực quầy tiếp đón sẽ tự động hiển thị khi Backend bổ sung endpoint lịch trực cho tiếp tân.
         </p>
       </div>
+
+      <StaffLeavePanel user={user} />
     </div>
   );
 };

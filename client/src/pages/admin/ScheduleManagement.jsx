@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  AlertCircle,
   Building2,
   Calendar as CalendarIcon,
+  CalendarOff,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -14,8 +17,16 @@ import {
   Trash2,
   User,
   X,
+  XCircle,
 } from "lucide-react";
 import api from "../../services/api";
+import {
+  LEAVE_STATUS_META,
+  getApprovedLeavesForDate,
+  getLeaveTypeLabel,
+  readLeaveRequests,
+  reviewLeaveRequest,
+} from "../../utils/leaveRequests";
 import {
   WEEKDAYS_MON_FIRST,
   addDaysYmd,
@@ -103,6 +114,25 @@ export default function ScheduleManagement() {
   // Per-day notes (stored in localStorage, available for ALL days including today & past)
   const [dayNotes, setDayNotes] = useState(readDayNotesFromStorage);
   const [noteModal, setNoteModal] = useState(null); // { ymd, text, scopeLabel }
+
+  // Leave request management (stored in localStorage until BE adds leave endpoints)
+  const [activeTab, setActiveTab] = useState("CALENDAR"); // 'CALENDAR' | 'LEAVES'
+  const [leaveRequests, setLeaveRequests] = useState(readLeaveRequests);
+  const [leaveStatusFilter, setLeaveStatusFilter] = useState("ALL");
+  const [reviewModal, setReviewModal] = useState(null); // { item, action: 'APPROVED' | 'REJECTED', replacement_staff_name, admin_note }
+
+  const pendingLeaveCount = useMemo(
+    () => leaveRequests.filter((item) => item.status === "PENDING").length,
+    [leaveRequests]
+  );
+
+  const filteredLeaveRequests = useMemo(
+    () =>
+      leaveStatusFilter === "ALL"
+        ? leaveRequests
+        : leaveRequests.filter((item) => item.status === leaveStatusFilter),
+    [leaveRequests, leaveStatusFilter]
+  );
 
   const todayYmd = useMemo(() => getTodayYmd(), []);
   const minAssignableDate = useMemo(() => addDaysYmd(todayYmd, 1), [todayYmd]);
@@ -526,6 +556,22 @@ export default function ScheduleManagement() {
       return;
     }
 
+    const chosenStaff = staffList.find((s) => String(s.staff_id) === String(form.staff_id));
+    const conflictingLeaveDate = previewDates.find(
+      (d) =>
+        getApprovedLeavesForDate(leaveRequests, {
+          staffId: chosenStaff?.staff_id ?? Number(form.staff_id),
+          userId: chosenStaff?.user_id,
+          ymd: d,
+        }).length > 0
+    );
+    if (conflictingLeaveDate) {
+      setFormError(
+        `Nhân viên ${chosenStaff?.full_name || ""} đã được duyệt nghỉ ngày ${conflictingLeaveDate}. Không thể phân ca trùng ngày nghỉ.`
+      );
+      return;
+    }
+
     setBusy(true);
     try {
       if (previewDates.length === 1) {
@@ -672,6 +718,34 @@ export default function ScheduleManagement() {
     setNotice(`Đã xóa ghi chú ngày ${noteModal.ymd}.`);
   };
 
+  const openReviewModal = (item, action) => {
+    setReviewModal({
+      item,
+      action,
+      replacement_staff_name: item.suggested_replacement || "",
+      admin_note: "",
+    });
+  };
+
+  const handleConfirmReview = (e) => {
+    e.preventDefault();
+    if (!reviewModal) return;
+    const { item, action, replacement_staff_name, admin_note } = reviewModal;
+    const nextList = reviewLeaveRequest(item.leave_id, {
+      status: action,
+      replacement_staff_name: action === "APPROVED" ? replacement_staff_name : "",
+      admin_note,
+      reviewed_by: "Admin",
+    });
+    setLeaveRequests(nextList);
+    setReviewModal(null);
+    setNotice(
+      action === "APPROVED"
+        ? `Đã duyệt đơn xin nghỉ #${item.leave_id} của ${item.requester_name}.`
+        : `Đã từ chối đơn xin nghỉ #${item.leave_id} của ${item.requester_name}.`
+    );
+  };
+
   return (
     <div className="mx-auto max-w-7xl space-y-5">
       {/* Top Header */}
@@ -686,9 +760,45 @@ export default function ScheduleManagement() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 shadow-sm">
+            <button
+              type="button"
+              onClick={() => setActiveTab("CALENDAR")}
+              className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+                activeTab === "CALENDAR"
+                  ? "bg-[#004282] text-white"
+                  : "text-slate-600 hover:bg-slate-50"
+              }`}
+            >
+              <CalendarIcon size={14} /> Lịch phân ca
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setLeaveRequests(readLeaveRequests());
+                setActiveTab("LEAVES");
+              }}
+              className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+                activeTab === "LEAVES"
+                  ? "bg-[#004282] text-white"
+                  : "text-slate-600 hover:bg-slate-50"
+              }`}
+            >
+              <CalendarOff size={14} /> Đơn xin nghỉ
+              {pendingLeaveCount > 0 && (
+                <span className="ml-0.5 rounded-full bg-rose-500 px-1.5 py-0.2 text-[10px] font-bold text-white">
+                  {pendingLeaveCount}
+                </span>
+              )}
+            </button>
+          </div>
+
           <button
             type="button"
-            onClick={reload}
+            onClick={() => {
+              setLeaveRequests(readLeaveRequests());
+              reload();
+            }}
             disabled={calendarLoading}
             className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50"
           >
@@ -709,6 +819,7 @@ export default function ScheduleManagement() {
       )}
 
       {/* ================= CALENDAR VIEW ================= */}
+      {activeTab === "CALENDAR" && (
       <div className="space-y-4">
           {/* Scope selector: Khoa -> Phòng OR Nhân viên + Month controls */}
           <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm space-y-4">
@@ -904,6 +1015,15 @@ export default function ScheduleManagement() {
                   const isToday = cell.ymd === todayYmd;
                   const isPastOrToday = cell.ymd <= todayYmd;
                   const dayNoteText = dayNotes[getDayNoteKey(cell.ymd)] || "";
+                  const approvedLeaves =
+                    calendarScope === "STAFF" && selectedStaffObj
+                      ? getApprovedLeavesForDate(leaveRequests, {
+                          staffId: selectedStaffObj.staff_id,
+                          userId: selectedStaffObj.user_id,
+                          ymd: cell.ymd,
+                        })
+                      : [];
+                  const staffOnLeave = approvedLeaves.length > 0;
 
                   return (
                     <div
@@ -964,6 +1084,12 @@ export default function ScheduleManagement() {
 
                       {/* Shifts in this day */}
                       <div className="space-y-1 flex-1">
+                        {staffOnLeave && (
+                          <div className="rounded-lg border border-rose-200 bg-rose-50 px-2 py-1 text-[11px] font-semibold text-rose-800 flex items-center gap-1">
+                            <CalendarOff size={11} className="shrink-0" />
+                            <span className="truncate">Đã duyệt nghỉ</span>
+                          </div>
+                        )}
                         {dayItems.map((item) => {
                           const badge = getShiftBadgeStyle(item.shift_name, item.start_time);
                           return (
@@ -1018,6 +1144,264 @@ export default function ScheduleManagement() {
             )}
           </div>
       </div>
+      )}
+
+      {/* ================= LEAVE REQUESTS APPROVAL TAB ================= */}
+      {activeTab === "LEAVES" && (
+        <div className="space-y-4">
+          <div className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-900 flex items-start gap-2">
+            <AlertCircle size={15} className="shrink-0 text-amber-600 mt-0.5" />
+            <span>
+              Backend hiện chưa có API duyệt đơn xin nghỉ (<code className="font-mono bg-amber-100 px-1 rounded">/admin/leave-requests</code>). Danh sách dưới đây đọc từ dữ liệu cục bộ trên trình duyệt do Bác sĩ / KTV / Tiếp tân gửi lên.
+            </span>
+          </div>
+
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap gap-2">
+              {[
+                { key: "ALL", label: `Tất cả (${leaveRequests.length})` },
+                {
+                  key: "PENDING",
+                  label: `Chờ duyệt (${leaveRequests.filter((r) => r.status === "PENDING").length})`,
+                },
+                {
+                  key: "APPROVED",
+                  label: `Đã duyệt (${leaveRequests.filter((r) => r.status === "APPROVED").length})`,
+                },
+                {
+                  key: "REJECTED",
+                  label: `Từ chối (${leaveRequests.filter((r) => r.status === "REJECTED").length})`,
+                },
+                {
+                  key: "CANCELLED",
+                  label: `Đã hủy (${leaveRequests.filter((r) => r.status === "CANCELLED").length})`,
+                },
+              ].map((opt) => (
+                <button
+                  key={opt.key}
+                  type="button"
+                  onClick={() => setLeaveStatusFilter(opt.key)}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                    leaveStatusFilter === opt.key
+                      ? "bg-[#004282] text-white"
+                      : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-slate-50 text-xs uppercase text-slate-600">
+                <tr>
+                  <th className="px-4 py-3">Mã</th>
+                  <th className="px-4 py-3">Nhân viên</th>
+                  <th className="px-4 py-3">Loại & Thời gian nghỉ</th>
+                  <th className="px-4 py-3">Lý do & Người thay thế</th>
+                  <th className="px-4 py-3">Trạng thái</th>
+                  <th className="px-4 py-3 text-right">Xét duyệt</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {filteredLeaveRequests.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="px-4 py-10 text-center text-slate-500">
+                      Không có đơn xin nghỉ nào trong mục này.
+                    </td>
+                  </tr>
+                ) : (
+                  filteredLeaveRequests.map((item) => {
+                    const statusMeta =
+                      LEAVE_STATUS_META[item.status] || LEAVE_STATUS_META.PENDING;
+                    return (
+                      <tr key={item.leave_id} className="hover:bg-slate-50/70">
+                        <td className="px-4 py-3 font-mono text-xs text-slate-500">
+                          #{item.leave_id}
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="font-semibold text-slate-800">
+                            {item.requester_name}
+                          </div>
+                          <div className="text-xs text-slate-500">
+                            {item.requester_role}
+                            {item.department_name ? ` • ${item.department_name}` : ""}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 text-xs">
+                          <div className="font-semibold text-slate-800">
+                            {getLeaveTypeLabel(item.leave_type)}
+                          </div>
+                          {item.mode === "SHIFT" ? (
+                            <div className="text-[#004282] mt-0.5">
+                              Ngày {item.shift_work_date} • {item.shift_label}
+                              {item.room_label ? ` (${item.room_label})` : ""}
+                            </div>
+                          ) : (
+                            <div className="text-[#004282] mt-0.5">
+                              {item.from_date === item.to_date
+                                ? `Ngày ${item.from_date}`
+                                : `${item.from_date} → ${item.to_date}`}
+                            </div>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 text-xs text-slate-600 max-w-xs">
+                          <p className="text-slate-800">{item.reason}</p>
+                          {item.suggested_replacement && (
+                            <p className="text-slate-500 mt-0.5">
+                              Đề xuất thay: <strong>{item.suggested_replacement}</strong>
+                            </p>
+                          )}
+                          {item.replacement_staff_name && (
+                            <p className="text-emerald-700 mt-0.5">
+                              Người thay: <strong>{item.replacement_staff_name}</strong>
+                            </p>
+                          )}
+                          {item.admin_note && (
+                            <p className="text-slate-500 mt-0.5 italic">
+                              Ghi chú: {item.admin_note}
+                            </p>
+                          )}
+                        </td>
+                        <td className="px-4 py-3">
+                          <span
+                            className={`inline-flex items-center px-2.5 py-0.5 rounded-full border text-xs font-semibold ${statusMeta.badgeClass}`}
+                          >
+                            {statusMeta.label}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          {item.status === "PENDING" ? (
+                            <div className="inline-flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => openReviewModal(item, "APPROVED")}
+                                className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100"
+                              >
+                                <CheckCircle2 size={13} /> Duyệt
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => openReviewModal(item, "REJECTED")}
+                                className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                              >
+                                <XCircle size={13} /> Từ chối
+                              </button>
+                            </div>
+                          ) : (
+                            <span className="text-xs text-slate-400">Đã xử lý</span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* ================= REVIEW LEAVE REQUEST MODAL ================= */}
+      {reviewModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4">
+          <div className="w-full max-w-md rounded-2xl bg-white shadow-xl">
+            <div
+              className={`flex items-center justify-between rounded-t-2xl p-4 text-white ${
+                reviewModal.action === "APPROVED" ? "bg-emerald-700" : "bg-rose-700"
+              }`}
+            >
+              <h2 className="font-bold flex items-center gap-2">
+                {reviewModal.action === "APPROVED" ? (
+                  <CheckCircle2 size={18} />
+                ) : (
+                  <XCircle size={18} />
+                )}
+                {reviewModal.action === "APPROVED"
+                  ? `Duyệt đơn xin nghỉ #${reviewModal.item.leave_id}`
+                  : `Từ chối đơn xin nghỉ #${reviewModal.item.leave_id}`}
+              </h2>
+              <button type="button" onClick={() => setReviewModal(null)}>
+                <X size={20} />
+              </button>
+            </div>
+            <form onSubmit={handleConfirmReview} className="space-y-4 p-5 text-sm">
+              <div className="rounded-lg bg-slate-50 border border-slate-200 p-3 text-xs space-y-1">
+                <div>
+                  Nhân viên: <strong>{reviewModal.item.requester_name}</strong>
+                </div>
+                <div>Lý do: {reviewModal.item.reason}</div>
+              </div>
+
+              {reviewModal.action === "APPROVED" && (
+                <label className="block font-medium text-slate-700">
+                  Phân công người trực thay (tùy chọn)
+                  <input
+                    type="text"
+                    list="staff-replacement-options"
+                    value={reviewModal.replacement_staff_name}
+                    onChange={(e) =>
+                      setReviewModal((prev) => ({
+                        ...prev,
+                        replacement_staff_name: e.target.value,
+                      }))
+                    }
+                    placeholder="Chọn hoặc nhập tên nhân viên trực thay..."
+                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                  />
+                  <datalist id="staff-replacement-options">
+                    {staffList.map((s) => (
+                      <option
+                        key={s.staff_id}
+                        value={`${s.full_name} (${s.department_name})`}
+                      />
+                    ))}
+                  </datalist>
+                </label>
+              )}
+
+              <label className="block font-medium text-slate-700">
+                Ghi chú của Admin
+                <textarea
+                  rows={3}
+                  value={reviewModal.admin_note}
+                  onChange={(e) =>
+                    setReviewModal((prev) => ({ ...prev, admin_note: e.target.value }))
+                  }
+                  placeholder={
+                    reviewModal.action === "APPROVED"
+                      ? "Ghi chú bàn giao công việc / lịch hẹn..."
+                      : "Nhập lý do từ chối..."
+                  }
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                />
+              </label>
+
+              <div className="flex justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setReviewModal(null)}
+                  className="rounded-xl border px-4 py-2 text-sm hover:bg-slate-50"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  className={`rounded-xl px-4 py-2 text-sm font-semibold text-white ${
+                    reviewModal.action === "APPROVED"
+                      ? "bg-emerald-700 hover:bg-emerald-800"
+                      : "bg-rose-700 hover:bg-rose-800"
+                  }`}
+                >
+                  {reviewModal.action === "APPROVED" ? "Xác nhận duyệt" : "Xác nhận từ chối"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* ================= CREATE / EDIT SCHEDULE MODAL (Google Calendar style) ================= */}
       {modalOpen && (

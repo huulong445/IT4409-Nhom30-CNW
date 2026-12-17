@@ -66,7 +66,7 @@ export const AuthProvider = ({ children }) => {
     return () => { cancelled = true; };
   }, []);
 
-  const login = async (identifier, password) => {
+  const login = async (identifier, password, expectedPortal) => {
     if (!identifier?.trim() || !password) {
       return { success: false, message: "Vui lòng nhập tên đăng nhập và mật khẩu." };
     }
@@ -84,11 +84,26 @@ export const AuthProvider = ({ children }) => {
         return { success: false, message: "Backend không trả JWT hoặc thông tin tài khoản hợp lệ." };
       }
       const beUser = data.user;
+      const normalizedRole = String(beUser.role).toUpperCase();
+
+      if (expectedPortal === "PATIENT" && normalizedRole !== "PATIENT") {
+        return {
+          success: false,
+          message: "Tài khoản cán bộ y tế không thể đăng nhập tại Cổng Người Bệnh. Vui lòng chuyển sang tab Cán Bộ Y Tế.",
+        };
+      }
+      if (expectedPortal === "STAFF" && normalizedRole === "PATIENT") {
+        return {
+          success: false,
+          message: "Tài khoản người bệnh không thể đăng nhập tại Cổng Cán Bộ Y Tế. Vui lòng chuyển sang tab Người Bệnh.",
+        };
+      }
+
       const fullUser = {
         ...beUser,
         id: beUser.user_id,
         fullName: beUser.full_name || beUser.username,
-        role: beUser.role.toUpperCase(),
+        role: normalizedRole,
       };
       clearSessionStorage();
       localStorage.setItem("token", data.token);

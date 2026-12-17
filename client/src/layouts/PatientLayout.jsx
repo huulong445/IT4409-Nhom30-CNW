@@ -1,4 +1,4 @@
-import { Outlet, Link, useNavigate } from "react-router-dom";
+import { Outlet, Link, NavLink, useNavigate } from "react-router-dom";
 import {
   HeartPulse,
   Phone,
@@ -6,6 +6,7 @@ import {
   LogIn,
   UserPlus,
   LogOut,
+  CalendarPlus,
 } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
 
@@ -55,14 +56,35 @@ export default function PatientLayout() {
               Trang chủ
             </Link>
 
-            {/* Nút Hồ sơ cá nhân dành cho bệnh nhân */}
+            {/* Nút Đặt lịch khám & Hồ sơ cá nhân dành cho bệnh nhân */}
             {!authChecking && user?.role === "PATIENT" && (
-              <Link
-                to="/patient/profile"
-                className="rounded-lg px-3 py-2 text-sm text-white hover:bg-white/10"
-              >
-                Hồ sơ cá nhân
-              </Link>
+              <>
+                <NavLink
+                  to="/patient/booking"
+                  className={({ isActive }) =>
+                    `inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition ${
+                      isActive
+                        ? "bg-white text-[#004282] font-semibold shadow-sm"
+                        : "text-white hover:bg-white/10"
+                    }`
+                  }
+                >
+                  <CalendarPlus size={15} />
+                  Đặt lịch khám
+                </NavLink>
+                <NavLink
+                  to="/patient/profile"
+                  className={({ isActive }) =>
+                    `rounded-lg px-3 py-2 text-sm font-medium transition ${
+                      isActive
+                        ? "bg-white text-[#004282] font-semibold shadow-sm"
+                        : "text-white hover:bg-white/10"
+                    }`
+                  }
+                >
+                  Hồ sơ cá nhân
+                </NavLink>
+              </>
             )}
 
             {authChecking ? (

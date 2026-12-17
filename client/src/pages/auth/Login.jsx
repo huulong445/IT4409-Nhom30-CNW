@@ -97,7 +97,7 @@ const Login = () => {
       return;
     }
 
-    const res = await login(identifier, password);
+    const res = await login(identifier, password, loginMode);
     if (res.success) {
       redirectAfterLogin(res.user);
     } else {
