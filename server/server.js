@@ -11,7 +11,12 @@ if (!process.env.JWT_SECRET) {
 }
 const app = express();
 // Middlewares
-app.use(cors());
+app.use(
+  cors({
+    origin: process.env.CLIENT_URL || "*",
+  }),
+);
+
 app.use(express.json());
 
 // Import Routes
