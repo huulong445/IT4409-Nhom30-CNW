@@ -20,6 +20,12 @@ router.get(
   appointmentController.getAvailability,
 );
 router.get(
+  "/booking-options",
+  authenticate,
+  authorization(ROLES.PATIENT),
+  appointmentController.getBookingOptions,
+);
+router.get(
   "/appointments",
   authenticate,
   authorization(ROLES.PATIENT),

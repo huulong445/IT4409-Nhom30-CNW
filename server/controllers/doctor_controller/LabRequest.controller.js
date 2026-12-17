@@ -3,8 +3,35 @@ const LabRequestModel = require('../../models/doctor_model/LabRequest.model.js')
 // POST /api/lab-requests
 exports.CreateLabRequest = async (req, res) => {
     try {
-        const { record_id, patient_id, doctor_id, test_type } = req.body;
-        const result = await LabRequestModel.create({ record_id, patient_id, doctor_id, test_type });
+        const { record_id, patient_id, doctor_id, test_type, lab_service_id } = req.body;
+        const parsedServiceId = lab_service_id === undefined || lab_service_id === null
+            ? null
+            : Number(lab_service_id);
+        if (
+            parsedServiceId !== null &&
+            (!Number.isSafeInteger(parsedServiceId) || parsedServiceId <= 0)
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "lab_service_id phải là số nguyên dương hợp lệ",
+            });
+        }
+        if (
+            parsedServiceId === null &&
+            (typeof test_type !== "string" || !test_type.trim())
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Cần cung cấp lab_service_id hoặc test_type hợp lệ",
+            });
+        }
+        const result = await LabRequestModel.create({
+            record_id,
+            patient_id,
+            doctor_id,
+            test_type: typeof test_type === "string" ? test_type.trim() : null,
+            lab_service_id: parsedServiceId,
+        });
 
         return res.status(201).json({
             success: true,
@@ -12,6 +39,12 @@ exports.CreateLabRequest = async (req, res) => {
             lab_request_id: result.insertId
         });
     } catch (error) {
+        if (error.code === "LAB_SERVICE_NOT_FOUND") {
+            return res.status(404).json({
+                success: false,
+                message: "Dịch vụ xét nghiệm không tồn tại hoặc đã ngừng hoạt động",
+            });
+        }
         return res.status(500).json({ success: false, message: error.message });
     }
 };

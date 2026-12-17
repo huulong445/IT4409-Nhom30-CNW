@@ -11,7 +11,12 @@ if (!process.env.JWT_SECRET) {
 }
 const app = express();
 // Middlewares
-app.use(cors());
+app.use(
+  cors({
+    origin: process.env.CLIENT_URL || "*",
+  }),
+);
+
 app.use(express.json());
 
 // Import Routes
@@ -21,10 +26,12 @@ const patientRoutes = require("./routes/patient.routes");
 const doctorRoutes = require("./routes/doctor.routes");
 const labtechnicianRoutes = require("./routes/labtechnician.routes");
 const adminRoutes = require("./routes/admin_routes/admin.routes");
+const labServiceRoutes = require("./routes/labService.routes");
 // Mount Routes
 app.use("/api/v1/auth", authRoutes);
 app.use("/api/v1/users", userRoutes);
 app.use("/api/v1/patients", patientRoutes);
+app.use("/api/v1/lab-services", labServiceRoutes);
 app.use("/api/v1/admin", adminRoutes);
 app.use("/api/v1/doctor", doctorRoutes);
 app.use("/api/v1/labtechnician", labtechnicianRoutes);
@@ -36,6 +43,6 @@ app.get("/api/v1/test", (req, res) => {
 
 const PORT = process.env.PORT || 5000;
 
-app.listen(PORT, () => {
-  console.log(`Server đang chạy tại http://localhost:${PORT}`);
+app.listen(PORT, "0.0.0.0", () => {
+  console.log(`Server đang chạy tại port ${PORT}`);
 });

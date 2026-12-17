@@ -3,19 +3,43 @@ const db = require('../../config/db.config.js');
 
 const LabRequestModel = {
     // Bác sĩ tạo chỉ định xét nghiệm
-    create: async ({ record_id, patient_id, doctor_id, test_type }) => {
-        const query = `
-            INSERT INTO lab_requests
-            (record_id, patient_id, doctor_id, test_type, status)
-            VALUES (?, ?, ?, ?, 'REQUESTED')
-        `;
+    create: async ({ record_id, patient_id, doctor_id, test_type, lab_service_id }) => {
+        let serviceName = test_type;
+        let serviceId = lab_service_id || null;
+        if (lab_service_id !== undefined && lab_service_id !== null) {
+            const [services] = await db.query(
+                `SELECT name
+                 FROM lab_services
+                 WHERE lab_service_id = ? AND is_active = TRUE
+                 LIMIT 1`,
+                [lab_service_id],
+            );
+            if (services.length === 0) {
+                const error = new Error("LAB_SERVICE_NOT_FOUND");
+                error.code = "LAB_SERVICE_NOT_FOUND";
+                throw error;
+            }
+            serviceName = services[0].name;
+        } else if (typeof test_type === "string") {
+            const [services] = await db.query(
+                `SELECT lab_service_id, name
+                 FROM lab_services
+                 WHERE is_active = TRUE AND (code = ? OR name = ?)
+                 LIMIT 1`,
+                [test_type, test_type],
+            );
+            if (services.length > 0) {
+                serviceId = services[0].lab_service_id;
+                serviceName = services[0].name;
+            }
+        }
 
-        const [result] = await db.query(query, [
-            record_id,
-            patient_id,
-            doctor_id,
-            test_type
-        ]);
+        const [result] = await db.query(
+            `INSERT INTO lab_requests
+                (record_id, patient_id, doctor_id, lab_service_id, test_type, status)
+             VALUES (?, ?, ?, ?, ?, 'REQUESTED')`,
+            [record_id, patient_id, doctor_id, serviceId, serviceName],
+        );
 
         return result;
     },
@@ -25,6 +49,8 @@ const LabRequestModel = {
     let query = `
         SELECT 
             lr.*,
+            ls.name AS lab_service_name,
+            ls.unit_price AS lab_service_unit_price,
             mr.appointment_id,
             p.full_name,
             p.dob,
@@ -35,6 +61,8 @@ const LabRequestModel = {
             a.appointment_time,
             a.room_id
         FROM lab_requests lr
+        LEFT JOIN lab_services ls
+            ON ls.lab_service_id = lr.lab_service_id
         JOIN medical_records mr 
             ON lr.record_id = mr.record_id
         JOIN appointments a 

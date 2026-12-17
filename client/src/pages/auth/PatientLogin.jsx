@@ -81,7 +81,7 @@ export default function PatientLogin() {
             htmlFor="patient-identifier"
             className="block text-sm font-semibold mb-2"
           >
-            Số điện thoại hoặc Email
+            Username, số điện thoại hoặc email
           </label>
 
           <div className="relative">
@@ -96,7 +96,7 @@ export default function PatientLogin() {
               autoComplete="username"
               value={form.username}
               onChange={handleChange}
-              placeholder="Nhập số điện thoại hoặc email"
+              placeholder="Nhập username, số điện thoại hoặc email"
               className="w-full pl-10 pr-4 py-3 border border-slate-300 rounded-xl outline-none focus:ring-2 focus:ring-blue-200 focus:border-[#004282] text-sm"
               required
             />

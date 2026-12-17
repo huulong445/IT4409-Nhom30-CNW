@@ -6,7 +6,7 @@ const getWaitingPatientsByDoctorAndDate = async (doctor_id, date) => {
     const query = `
         SELECT 
             a.appointment_id, 
-            a.appointment_date, 
+            DATE_FORMAT(a.appointment_date, '%Y-%m-%d') AS appointment_date,
             a.appointment_time, 
             a.status,
             a.room_id,
