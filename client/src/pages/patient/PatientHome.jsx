@@ -1,5 +1,7 @@
 import LabResultView from "../../components/LabResultView";
-import { useCallback, useEffect, useState } from 'react';
+import Barcode from "../../components/Barcode";
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import {
   Activity,
@@ -10,6 +12,7 @@ import {
   FlaskConical,
   HeartPulse,
   LayoutDashboard,
+  Printer,
   RefreshCw,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
@@ -70,6 +73,9 @@ const formatDate = (value) => {
 
 const formatTime = (value) => (value ? String(value).slice(0, 5) : '—');
 
+const formatCurrency = (value) =>
+  value == null ? 'Chưa có thông tin giá' : `${Number(value).toLocaleString('vi-VN')} ₫`;
+
 const statusClass = (status) => {
   if (status === 'COMPLETED') return 'bg-emerald-50 text-emerald-700';
   if (status === 'CANCELLED') return 'bg-red-50 text-red-700';
@@ -101,9 +107,29 @@ export default function PatientHome() {
   const [dataLoading, setDataLoading] = useState(false);
   const [dataError, setDataError] = useState('');
   const [dataRefresh, setDataRefresh] = useState(0);
+  const [printAppointment, setPrintAppointment] = useState(null);
+  const ticketPrintTriggered = useRef(false);
 
   const isPatient = String(user?.role || '').toUpperCase() === 'PATIENT';
   const isPatientDataTab = Object.hasOwn(PATIENT_DATA_ENDPOINTS, activeTab);
+
+  useEffect(() => {
+    if (!printAppointment) {
+      document.body.classList.remove('printing-appointment-ticket');
+      ticketPrintTriggered.current = false;
+      return;
+    }
+
+    document.body.classList.add('printing-appointment-ticket');
+    return () => document.body.classList.remove('printing-appointment-ticket');
+  }, [printAppointment]);
+
+  useEffect(() => {
+    if (!printAppointment || ticketPrintTriggered.current) return;
+
+    ticketPrintTriggered.current = true;
+    window.print();
+  }, [printAppointment]);
 
   const loadProfile = useCallback(async () => {
     setProfile(null);
@@ -340,9 +366,23 @@ export default function PatientHome() {
                       <h3 className="font-bold text-slate-900">{appointment.patient_name}</h3>
                       <p className="mt-1 text-xs text-slate-500">Mã lịch hẹn #{appointment.appointment_id}</p>
                     </div>
-                    <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${statusClass(appointment.status)}`}>
-                      {appointmentStatusLabels[appointment.status] || appointment.status}
-                    </span>
+                    <div className="flex flex-col items-end gap-2">
+                      <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${statusClass(appointment.status)}`}>
+                        {appointmentStatusLabels[appointment.status] || appointment.status}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPrintAppointment({
+                            ...appointment,
+                            printed_on: new Date().toLocaleDateString('vi-VN'),
+                          })
+                        }
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 px-2.5 py-1.5 text-xs font-semibold text-[#004282] hover:bg-blue-50"
+                      >
+                        <Printer size={14} /> In phiếu khám
+                      </button>
+                    </div>
                   </div>
                   <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
                     <div>
@@ -461,6 +501,155 @@ export default function PatientHome() {
           )}
         </section>
       )}
+
+      {printAppointment &&
+        createPortal(
+          <div className="appointment-ticket-preview min-h-screen bg-slate-100 p-4 sm:p-8">
+            <div className="no-print mx-auto mb-4 flex max-w-3xl justify-between gap-3">
+              <button
+                type="button"
+                onClick={() => setPrintAppointment(null)}
+                className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700"
+              >
+                Quay lại lịch khám
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="inline-flex items-center gap-2 rounded-lg bg-[#004282] px-4 py-2 text-sm font-semibold text-white"
+              >
+                <Printer size={16} /> In phiếu khám
+              </button>
+            </div>
+            <article className="appointment-ticket mx-auto max-w-4xl border border-slate-400 bg-white p-6 shadow-lg sm:p-8">
+              <header className="grid grid-cols-[1fr_2fr_1fr] items-start gap-3 border-b border-slate-500 pb-4">
+                <div className="text-center">
+                  <Barcode
+                    value={`APT-${printAppointment.appointment_id}`}
+                    label={`Mã vạch lịch hẹn ${printAppointment.appointment_id}`}
+                  />
+                  <p className="mt-1 text-xs font-semibold">
+                    Mã lịch hẹn #{printAppointment.appointment_id}
+                  </p>
+                </div>
+                <div className="text-center">
+                  <p className="text-xs font-bold uppercase tracking-wide">
+                    Bệnh viện Bách Khoa
+                  </p>
+                  <p className="mt-1 text-xs font-semibold uppercase">
+                    {printAppointment.department_name || 'Khoa khám bệnh'}
+                  </p>
+                  <h1 className="mt-2 text-2xl font-bold uppercase text-slate-900">
+                    Phiếu khám bệnh
+                  </h1>
+                  <p className="mt-1 text-xs font-semibold uppercase">
+                    Thông tin lịch khám dịch vụ
+                  </p>
+                </div>
+                <div className="text-center">
+                  <p className="text-xs font-semibold">Mã y tế</p>
+                  <p className="text-sm font-bold">
+                    #{printAppointment.patient_id}
+                  </p>
+                  <Barcode
+                    value={`PAT-${printAppointment.patient_id}`}
+                    label={`Mã vạch hồ sơ bệnh nhân ${printAppointment.patient_id}`}
+                  />
+                </div>
+              </header>
+
+              <section className="mt-4 space-y-3 text-sm">
+                <div className="grid gap-x-8 gap-y-2 sm:grid-cols-2">
+                  <p className="sm:col-span-2">
+                    <strong>Họ và tên:</strong>{" "}
+                    <span className="text-base font-bold uppercase">
+                      {printAppointment.patient_name}
+                    </span>
+                  </p>
+                  <p>
+                    <strong>Giới tính:</strong>{" "}
+                    {printAppointment.patient_gender === 'MALE'
+                      ? 'Nam'
+                      : printAppointment.patient_gender === 'FEMALE'
+                        ? 'Nữ'
+                        : 'Khác'}
+                  </p>
+                  <p>
+                    <strong>Ngày sinh:</strong>{" "}
+                    {formatDate(printAppointment.patient_dob)}
+                  </p>
+                  {printAppointment.patient_address && (
+                    <p className="sm:col-span-2">
+                      <strong>Địa chỉ:</strong> {printAppointment.patient_address}
+                    </p>
+                  )}
+                  {printAppointment.patient_phone && (
+                    <p>
+                      <strong>Điện thoại:</strong> {printAppointment.patient_phone}
+                    </p>
+                  )}
+                  <p>
+                    <strong>Thời gian khám:</strong>{" "}
+                    {formatTime(printAppointment.appointment_time)} ·{" "}
+                    {formatDate(printAppointment.appointment_date)}
+                  </p>
+                </div>
+
+                <p className="border-t border-slate-300 pt-2">
+                  <strong>Yêu cầu khám:</strong>{" "}
+                  <span className="font-semibold">
+                    {printAppointment.patient_reason ||
+                      'Không có yêu cầu khám được ghi nhận.'}
+                  </span>
+                </p>
+                <p>
+                  <strong>Khám tại:</strong>{" "}
+                  <span className="text-base font-bold">
+                    {printAppointment.department_name
+                      ? `${printAppointment.department_name} · `
+                      : ''}
+                    {printAppointment.room_name || '—'}
+                    {printAppointment.room_number
+                      ? ` - ${printAppointment.room_number}`
+                      : ''}
+                  </span>
+                </p>
+                <p>
+                  <strong>Bác sĩ khám:</strong>{" "}
+                  {printAppointment.doctor_title
+                    ? `${printAppointment.doctor_title} `
+                    : ''}
+                  {printAppointment.doctor_name}
+                </p>
+                <p className="text-base">
+                  <strong>Tiền công khám:</strong>{" "}
+                  <span className="font-bold">
+                    {formatCurrency(printAppointment.consultation_fee)}
+                  </span>
+                </p>
+              </section>
+
+              <footer className="mt-6 grid grid-cols-2 gap-6 border-t border-slate-300 pt-3 text-xs">
+                <div>
+                  <p className="font-bold underline">Ghi chú:</p>
+                  <p className="mt-1">
+                    - Vui lòng kiểm tra lại thông tin trước khi vào khám bệnh.
+                  </p>
+                  <p className="mt-1">
+                    - Đến trước giờ hẹn và mang theo giấy tờ cần thiết.
+                  </p>
+                </div>
+                <div className="text-center">
+                  <p>Hà Nội, ngày {printAppointment.printed_on}</p>
+                  <p className="mt-1 font-bold uppercase">Người tiếp đón</p>
+                  <p className="mt-1 italic">(Ký, ghi rõ họ tên)</p>
+                  <div className="h-10" />
+                </div>
+              </footer>
+            </article>
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }

@@ -1,5 +1,5 @@
 USE hospital_db;
-
+SET SQL_SAFE_UPDATES = 0;
 CREATE TABLE IF NOT EXISTS lab_services (
     lab_service_id INT AUTO_INCREMENT PRIMARY KEY,
     code VARCHAR(50) NOT NULL UNIQUE,
@@ -74,3 +74,4 @@ WHERE title IS NOT NULL
       title LIKE '%Tiến sĩ%' OR title LIKE '%TS.%' OR
       title LIKE '%Thạc sĩ%' OR title LIKE '%Bác sĩ%' OR title LIKE '%BS.%'
   );
+SET SQL_SAFE_UPDATES = 1;

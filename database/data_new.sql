@@ -139,29 +139,38 @@ INSERT INTO shifts (shift_id, shift_name, start_time, end_time) VALUES
 -- -----------------------------------------------------------------------------
 -- Mẫu trực cố định theo tuần (nhân viên, ca, phòng), áp dụng cho các ngày thứ Hai - thứ Sáu
 INSERT INTO staff_shifts (staff_id, shift_id, room_id, work_date)
-SELECT p.staff_id, p.shift_id, p.room_id, d.work_date
+SELECT
+    p.staff_id,
+    p.shift_id,
+    p.room_id,
+    d.work_date
 FROM (
-    SELECT DATE_ADD('2026-12-30', INTERVAL (a.n + 10 * b.n) DAY) AS work_date
-    FROM (SELECT 0 n UNION ALL SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4
-          UNION ALL SELECT 5 UNION ALL SELECT 6 UNION ALL SELECT 7 UNION ALL SELECT 8 UNION ALL SELECT 9) a
-    CROSS JOIN (SELECT 0 n UNION ALL SELECT 1 UNION ALL SELECT 2) b
-)
+    SELECT DATE_ADD('2026-12-01', INTERVAL (a.n + 10 * b.n) DAY) AS work_date
+    FROM (
+        SELECT 0 n UNION ALL SELECT 1 UNION ALL SELECT 2 UNION ALL
+        SELECT 3 UNION ALL SELECT 4 UNION ALL SELECT 5 UNION ALL
+        SELECT 6 UNION ALL SELECT 7 UNION ALL SELECT 8 UNION ALL SELECT 9
+    ) a
+    CROSS JOIN (
+        SELECT 0 n UNION ALL SELECT 1 UNION ALL SELECT 2
+    ) b
+) d
 JOIN (
-    SELECT 1 AS staff_id, 1 AS shift_id, 10 AS room_id   -- Quản trị viên: ca sáng
-    UNION ALL SELECT 2, 1, 1                             -- BS Tùng: Nội 1, ca sáng
-    UNION ALL SELECT 3, 1, 2                             -- BS Hoa: Nội 2, ca sáng
-    UNION ALL SELECT 4, 1, 3                             -- BS Bình: Ngoại, ca sáng
-    UNION ALL SELECT 5, 1, 4                             -- BS Lan: Nhi, ca sáng
-    UNION ALL SELECT 6, 1, 5                             -- BS Châu: Sản, ca sáng
-    UNION ALL SELECT 7, 1, 6                             -- BS Hải: Tim mạch, ca sáng
-    UNION ALL SELECT 7, 2, 6                             -- BS Hải: Tim mạch, ca chiều
-    UNION ALL SELECT 8, 1, 9                             -- Tiếp tân Thu: quầy tiếp đón, ca sáng
-    UNION ALL SELECT 9, 2, 9                             -- Tiếp tân Sơn: quầy tiếp đón, ca chiều
-    UNION ALL SELECT 10, 1, 7                            -- KTV Tuấn: xét nghiệm, ca sáng
-    UNION ALL SELECT 10, 2, 7                            -- KTV Tuấn: xét nghiệm, ca chiều
-    UNION ALL SELECT 11, 1, 8                            -- KTV Yến: CĐHA, ca sáng
-    UNION ALL SELECT 11, 2, 8                            -- KTV Yến: CĐHA, ca chiều
-) 
+    SELECT 1 AS staff_id, 1 AS shift_id, 10 AS room_id
+    UNION ALL SELECT 2, 1, 1
+    UNION ALL SELECT 3, 1, 2
+    UNION ALL SELECT 4, 1, 3
+    UNION ALL SELECT 5, 1, 4
+    UNION ALL SELECT 6, 1, 5
+    UNION ALL SELECT 7, 1, 6
+    UNION ALL SELECT 7, 2, 6
+    UNION ALL SELECT 8, 1, 9
+    UNION ALL SELECT 9, 2, 9
+    UNION ALL SELECT 10, 1, 7
+    UNION ALL SELECT 10, 2, 7
+    UNION ALL SELECT 11, 1, 8
+    UNION ALL SELECT 11, 2, 8
+) p
 WHERE DAYOFWEEK(d.work_date) BETWEEN 2 AND 6
   AND d.work_date <= '2026-12-30';
 
