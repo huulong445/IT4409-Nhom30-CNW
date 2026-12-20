@@ -12,6 +12,12 @@ USE hospital_db;
 -- Tắt kiểm tra khóa ngoại tạm thời để tránh lỗi phụ thuộc khi Drop/Create
 SET FOREIGN_KEY_CHECKS = 0;
 
+DROP TABLE IF EXISTS consent_forms;
+DROP TABLE IF EXISTS audit_logs;
+DROP TABLE IF EXISTS icd10_codes;
+DROP TABLE IF EXISTS shift_change_requests;
+DROP TABLE IF EXISTS consultation_fees;
+DROP TABLE IF EXISTS lab_services;
 DROP TABLE IF EXISTS staff_shifts;
 DROP TABLE IF EXISTS shifts;
 DROP TABLE IF EXISTS lab_results;
@@ -68,13 +74,24 @@ CREATE TABLE patients (
     full_name VARCHAR(100) NOT NULL,
     dob DATE NOT NULL,
     gender ENUM('MALE', 'FEMALE', 'OTHER') NOT NULL,
+    phone VARCHAR(20) NULL,
     address TEXT,
     identity_card VARCHAR(20) UNIQUE, -- Số CCCD/VNeID
     insurance_number VARCHAR(20) UNIQUE, -- Số BHYT
+    allergies TEXT NULL,
+    medical_history TEXT NULL,
+    guardian_name VARCHAR(100) NULL,
+    guardian_phone VARCHAR(20) NULL,
+    guardian_relation VARCHAR(50) NULL,
+    is_temporary BOOLEAN NOT NULL DEFAULT FALSE,
+    merged_into_patient_id INT NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     
     CONSTRAINT fk_patients_user
       FOREIGN KEY (user_id) REFERENCES users(user_id)
+      ON DELETE SET NULL ON UPDATE CASCADE,
+    CONSTRAINT fk_patients_merged_into
+      FOREIGN KEY (merged_into_patient_id) REFERENCES patients(patient_id)
       ON DELETE SET NULL ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -96,6 +113,8 @@ CREATE TABLE rooms (
     room_number VARCHAR(20) NOT NULL,
     room_name VARCHAR(100) NOT NULL,
     room_type ENUM('CLINIC', 'LAB', 'OTHER') NOT NULL DEFAULT 'CLINIC',
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    max_daily_patients INT NULL,
 
     CONSTRAINT fk_rooms_building FOREIGN KEY (building_id)
         REFERENCES building(building_id) ON DELETE RESTRICT ON UPDATE CASCADE,
@@ -131,9 +150,25 @@ CREATE TABLE appointments (
     patient_id INT NOT NULL,
     doctor_id INT NOT NULL, -- Trỏ tới staff_id của Bác sĩ
     room_id INT NOT NULL,   -- Phòng khám diễn ra cuộc hẹn
+    visit_type ENUM('BOOKED', 'WALK_IN', 'FOLLOW_UP') NOT NULL DEFAULT 'BOOKED',
+    priority_level TINYINT NOT NULL DEFAULT 0, -- 2: Ưu tiên, 1: Hẹn đúng giờ/CLS, 0: Vãng lai thường
+    queue_number INT NULL,
+    checked_in_at DATETIME NULL,
+    called_count TINYINT NOT NULL DEFAULT 0,
+    booking_code VARCHAR(30) NULL UNIQUE,
+    reason TEXT NULL,
+    parent_appointment_id INT NULL,
+    booked_by_user_id INT NULL,
+    cancel_reason VARCHAR(255) NULL,
+    cancelled_by INT NULL,
+    cancelled_at DATETIME NULL,
     appointment_date DATE NOT NULL,
-    appointment_time TIME NOT NULL, -- Vd: '08:00:00'
-    status ENUM('PENDING', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED') NOT NULL DEFAULT 'PENDING',
+    appointment_time TIME NULL, -- Vd: '08:00:00'
+    status ENUM(
+        'BOOKED', 'PENDING', 'CHECKED_IN', 'IN_PROGRESS',
+        'WAITING_LAB', 'LAB_READY', 'COMPLETED',
+        'CANCELLED', 'NO_SHOW', 'LEFT_EARLY'
+    ) NOT NULL DEFAULT 'BOOKED',
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT fk_appointments_patient FOREIGN KEY (patient_id) 
@@ -142,9 +177,10 @@ CREATE TABLE appointments (
         REFERENCES staff(staff_id) ON DELETE RESTRICT ON UPDATE CASCADE,
     CONSTRAINT fk_appointments_room FOREIGN KEY (room_id) 
         REFERENCES rooms(room_id) ON DELETE RESTRICT ON UPDATE CASCADE,
-    -- Cho phép nhiều bệnh nhân đặt cùng khung giờ; mỗi bệnh nhân chỉ đặt một lần với cùng bác sĩ
-    CONSTRAINT uq_appointments_patient_doctor_slot
-        UNIQUE (patient_id, doctor_id, appointment_date, appointment_time)
+    CONSTRAINT fk_appointments_parent FOREIGN KEY (parent_appointment_id)
+        REFERENCES appointments(appointment_id) ON DELETE SET NULL ON UPDATE CASCADE,
+    CONSTRAINT fk_appointments_booked_by FOREIGN KEY (booked_by_user_id)
+        REFERENCES users(user_id) ON DELETE SET NULL ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- -----------------------------------------------------------------------------
@@ -156,11 +192,21 @@ CREATE TABLE medical_records (
     patient_id INT NOT NULL,
     doctor_id INT NOT NULL,
     symptoms TEXT, -- Triệu chứng lâm sàng
+    preliminary_diagnosis VARCHAR(255) NULL,
     diagnosis_icd10 VARCHAR(20), -- Mã chẩn đoán quốc tế ICD-10
+    secondary_icd10 VARCHAR(100) NULL,
     notes TEXT,
     patient_notes TEXT,
     vital_signs JSON NULL,
+    disposition ENUM('OUTPATIENT', 'PROCEDURE', 'ADMIT', 'TRANSFER', 'FOLLOW_UP', 'NO_DISEASE') NULL,
+    follow_up_date DATE NULL,
+    follow_up_note VARCHAR(255) NULL,
+    transfer_destination VARCHAR(150) NULL,
+    transfer_reason TEXT NULL,
+    is_locked BOOLEAN NOT NULL DEFAULT FALSE,
+    locked_at DATETIME NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
 
     CONSTRAINT fk_records_appointment FOREIGN KEY (appointment_id) 
         REFERENCES appointments(appointment_id) ON DELETE RESTRICT ON UPDATE CASCADE,
@@ -177,61 +223,82 @@ CREATE TABLE prescriptions (
     prescription_id INT AUTO_INCREMENT PRIMARY KEY,
     record_id INT NOT NULL UNIQUE,
     doctor_id INT NOT NULL,
+    status ENUM('ACTIVE', 'CANCELLED') NOT NULL DEFAULT 'ACTIVE',
+    days_supply INT NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT fk_prescriptions_record FOREIGN KEY (record_id) 
-        REFERENCES medical_records(record_id) ON DELETE CASCADE ON UPDATE CASCADE,
+        REFERENCES medical_records(record_id) ON DELETE RESTRICT ON UPDATE CASCADE,
     CONSTRAINT fk_prescriptions_doctor FOREIGN KEY (doctor_id) 
         REFERENCES staff(staff_id) ON DELETE RESTRICT ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- -----------------------------------------------------------------------------
--- 10. BẢNG LAB_REQUESTS (Yêu cầu Xét nghiệm / Cận lâm sàng)
--- -----------------------------------------------------------------------------
+CREATE TABLE lab_services (
+    lab_service_id INT AUTO_INCREMENT PRIMARY KEY,
+    code VARCHAR(50) NOT NULL UNIQUE,
+    name VARCHAR(150) NOT NULL,
+    unit_price DECIMAL(12, 0) NOT NULL DEFAULT 0,
+    description TEXT NULL,
+    preparation_note VARCHAR(255) NULL,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT chk_lab_services_unit_price CHECK (unit_price >= 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE lab_requests (
     lab_request_id INT AUTO_INCREMENT PRIMARY KEY,
     record_id INT NOT NULL,
     patient_id INT NOT NULL,
     doctor_id INT NOT NULL, -- Bác sĩ chỉ định
-    test_type VARCHAR(100) NOT NULL, -- Vd: 'Xét nghiệm máu toàn phần', 'X-Quang ngực'
-    status ENUM('REQUESTED', 'PROCESSING', 'COMPLETED', 'CANCELLED') NOT NULL DEFAULT 'REQUESTED',
+    lab_service_id INT NULL,
+    test_type VARCHAR(100) NOT NULL,
+    priority ENUM('ROUTINE', 'URGENT') NOT NULL DEFAULT 'ROUTINE',
+    preparation_note VARCHAR(255) NULL,
+    status ENUM('REQUESTED', 'SAMPLE_COLLECTED', 'PROCESSING', 'COMPLETED', 'SAMPLE_REJECTED', 'CANCELLED') NOT NULL DEFAULT 'REQUESTED',
+    reject_reason VARCHAR(255) NULL,
+    doctor_viewed_at DATETIME NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT fk_lab_requests_record FOREIGN KEY (record_id) 
-        REFERENCES medical_records(record_id) ON DELETE CASCADE ON UPDATE CASCADE,
+        REFERENCES medical_records(record_id) ON DELETE RESTRICT ON UPDATE CASCADE,
     CONSTRAINT fk_lab_requests_patient FOREIGN KEY (patient_id) 
         REFERENCES patients(patient_id) ON DELETE RESTRICT ON UPDATE CASCADE,
     CONSTRAINT fk_lab_requests_doctor FOREIGN KEY (doctor_id) 
-        REFERENCES staff(staff_id) ON DELETE RESTRICT ON UPDATE CASCADE
+        REFERENCES staff(staff_id) ON DELETE RESTRICT ON UPDATE CASCADE,
+    CONSTRAINT fk_lab_requests_service FOREIGN KEY (lab_service_id)
+        REFERENCES lab_services(lab_service_id) ON DELETE SET NULL ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- -----------------------------------------------------------------------------
--- 11. BẢNG LAB_RESULTS (Kết quả Xét nghiệm / PACS)
--- -----------------------------------------------------------------------------
 CREATE TABLE lab_results (
     result_id INT AUTO_INCREMENT PRIMARY KEY,
     lab_request_id INT NOT NULL UNIQUE,
     lab_tech_id INT NOT NULL, -- Kỹ thuật viên xử lý
-    result_data JSON NULL, -- Các chỉ số định lượng/định tính dạng JSON
-    attachment_url VARCHAR(500) NULL, -- Link tới file ảnh DICOM/PDF kết quả
+    result_data JSON NULL,
+    attachment_url VARCHAR(500) NULL,
+    is_critical BOOLEAN NOT NULL DEFAULT FALSE,
+    critical_notified_at DATETIME NULL,
+    version INT NOT NULL DEFAULT 1,
     completed_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
 
     CONSTRAINT fk_lab_results_request FOREIGN KEY (lab_request_id) 
-        REFERENCES lab_requests(lab_request_id) ON DELETE CASCADE ON UPDATE CASCADE,
+        REFERENCES lab_requests(lab_request_id) ON DELETE RESTRICT ON UPDATE CASCADE,
     CONSTRAINT fk_lab_results_tech FOREIGN KEY (lab_tech_id) 
         REFERENCES staff(staff_id) ON DELETE RESTRICT ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- -----------------------------------------------------------------------------
--- 12. BẢNG MEDICINE (Kho/danh mục thuốc)
--- -----------------------------------------------------------------------------
 CREATE TABLE medicine (
     med_id INT AUTO_INCREMENT PRIMARY KEY,
     name VARCHAR(100) NOT NULL UNIQUE,
+    active_ingredient VARCHAR(150) NULL,
+    dosage_form VARCHAR(50) NULL,
     unit_price INT NOT NULL, -- VND
     quantity INT NOT NULL DEFAULT 0,
+    min_stock INT NOT NULL DEFAULT 10,
     is_insurance_covered BOOLEAN NOT NULL DEFAULT FALSE,
-    unit VARCHAR(50) NOT NULL, -- Vd: 'Viên', 'Gói', 'Chai'
+    is_controlled BOOLEAN NOT NULL DEFAULT FALSE,
+    unit VARCHAR(50) NOT NULL,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
 
     CONSTRAINT chk_medicine_price CHECK (unit_price >= 0),
     CONSTRAINT chk_medicine_quantity CHECK (quantity >= 0)
@@ -277,6 +344,7 @@ CREATE TABLE staff_shifts (
     shift_id INT NOT NULL,
     room_id INT NOT NULL, -- Trực ở phòng nào trong ca này
     work_date DATE NOT NULL, -- Ngày làm việc
+    max_patients INT NOT NULL DEFAULT 20,
     
     CONSTRAINT fk_staff_shifts_staff FOREIGN KEY (staff_id) 
         REFERENCES staff(staff_id) ON DELETE CASCADE ON UPDATE CASCADE,
@@ -361,7 +429,50 @@ CREATE TABLE payment_transactions (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 
+CREATE TABLE icd10_codes (
+    code VARCHAR(20) PRIMARY KEY,
+    name_vi VARCHAR(255) NOT NULL,
+    name_en VARCHAR(255) NULL,
+    group_name VARCHAR(150) NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE audit_logs (
+    log_id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NULL,
+    action VARCHAR(60) NOT NULL,
+    entity_type VARCHAR(60) NOT NULL,
+    entity_id VARCHAR(64) NOT NULL,
+    old_data JSON NULL,
+    new_data JSON NULL,
+    reason VARCHAR(255) NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_audit_entity (entity_type, entity_id),
+    INDEX idx_audit_user (user_id, created_at),
+    CONSTRAINT fk_audit_user FOREIGN KEY (user_id)
+        REFERENCES users(user_id) ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE consent_forms (
+    consent_id INT AUTO_INCREMENT PRIMARY KEY,
+    record_id INT NOT NULL,
+    patient_id INT NOT NULL,
+    procedure_name VARCHAR(200) NOT NULL,
+    signed_by_name VARCHAR(100) NOT NULL,
+    relationship VARCHAR(50) NOT NULL DEFAULT 'Bản thân',
+    notes TEXT NULL,
+    signed_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    created_by INT NULL,
+    CONSTRAINT fk_consent_record FOREIGN KEY (record_id)
+        REFERENCES medical_records(record_id) ON DELETE RESTRICT ON UPDATE CASCADE,
+    CONSTRAINT fk_consent_patient FOREIGN KEY (patient_id)
+        REFERENCES patients(patient_id) ON DELETE RESTRICT ON UPDATE CASCADE,
+    CONSTRAINT fk_consent_creator FOREIGN KEY (created_by)
+        REFERENCES users(user_id) ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE INDEX idx_users_role ON users(role);
+CREATE INDEX idx_patients_phone ON patients(phone);
+CREATE INDEX idx_appointments_queue ON appointments(doctor_id, appointment_date, status, priority_level);
 
 -- Lọc lịch hẹn theo ngày và trạng thái
 CREATE INDEX idx_appointments_date_status ON appointments(appointment_date, status);

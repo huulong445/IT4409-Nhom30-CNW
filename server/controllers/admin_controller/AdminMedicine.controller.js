@@ -62,22 +62,36 @@ const validateBody = (body, creating) => {
     data.unit = body.unit.trim();
   }
 
-  for (const field of ["unit_price", "quantity"]) {
-    if (creating || body[field] !== undefined) {
+  for (const field of ["unit_price", "quantity", "min_stock"]) {
+    if (body[field] !== undefined) {
       if (!validNonNegativeInteger(body[field])) {
         return { error: `${field} phải là số nguyên lớn hơn hoặc bằng 0` };
       }
 
       data[field] = body[field];
+    } else if (creating && field !== "min_stock") {
+      return { error: `${field} là bắt buộc` };
     }
   }
 
-  if (creating || body.is_insurance_covered !== undefined) {
-    if (typeof body.is_insurance_covered !== "boolean") {
-      return { error: "is_insurance_covered phải là true hoặc false" };
+  for (const textField of ["active_ingredient", "dosage_form"]) {
+    if (body[textField] !== undefined) {
+      data[textField] =
+        typeof body[textField] === "string" && body[textField].trim()
+          ? body[textField].trim().slice(0, textField === "active_ingredient" ? 150 : 50)
+          : null;
     }
+  }
 
-    data.is_insurance_covered = body.is_insurance_covered;
+  for (const boolField of ["is_insurance_covered", "is_controlled", "is_active"]) {
+    if (body[boolField] !== undefined) {
+      if (typeof body[boolField] !== "boolean") {
+        return { error: `${boolField} phải là true hoặc false` };
+      }
+      data[boolField] = body[boolField];
+    } else if (creating && boolField === "is_insurance_covered") {
+      data.is_insurance_covered = false;
+    }
   }
 
   if (!creating && Object.keys(data).length === 0) {

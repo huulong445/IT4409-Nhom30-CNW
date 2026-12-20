@@ -51,11 +51,21 @@ const EMPTY_VITALS = {
   bpSystolic: "",
   bpDiastolic: "",
   heartRate: "",
+  respiratoryRate: "",
   temperature: "",
   spo2: "",
   weight: "",
   height: "",
 };
+
+const DISPOSITION_OPTIONS = [
+  { value: "OUTPATIENT", label: "Điều trị ngoại trú (Kê đơn & về)" },
+  { value: "PROCEDURE", label: "Thủ thuật / Tiểu phẫu tại chỗ" },
+  { value: "ADMIT", label: "Chỉ định nhập viện nội trú" },
+  { value: "TRANSFER", label: "Chuyển tuyến" },
+  { value: "FOLLOW_UP", label: "Chưa kết luận — Theo dõi / Hẹn khám lại" },
+  { value: "NO_DISEASE", label: "Không phát hiện bệnh / Tư vấn" },
+];
 
 const formatCurrency = (amount) =>
   `${Number(amount).toLocaleString("vi-VN")} ₫`;
@@ -137,6 +147,7 @@ const VITAL_LABELS = {
   bpSystolic: "Huyết áp tâm thu",
   bpDiastolic: "Huyết áp tâm trương",
   heartRate: "Nhịp tim",
+  respiratoryRate: "Nhịp thở (lần/phút)",
   temperature: "Nhiệt độ",
   spo2: "SpO₂",
   weight: "Cân nặng",
@@ -264,10 +275,42 @@ const ExaminationRoom = () => {
         : "",
   );
   const [symptoms, setSymptoms] = useState("");
+  const [preliminaryDiagnosis, setPreliminaryDiagnosis] = useState("");
   const [examNotes, setExamNotes] = useState("");
   const [selectedIcd, setSelectedIcd] = useState("");
+  const [icdCatalog, setIcdCatalog] = useState(ICD10_CATALOG);
   const [diagnosisDetails, setDiagnosisDetails] = useState("");
   const [doctorAdvice, setDoctorAdvice] = useState("");
+  const [disposition, setDisposition] = useState("OUTPATIENT");
+  const [followUpDate, setFollowUpDate] = useState("");
+  const [followUpNote, setFollowUpNote] = useState("");
+  const [transferDestination, setTransferDestination] = useState("");
+  const [transferReason, setTransferReason] = useState("");
+  const [patientAllergies, setPatientAllergies] = useState(patient.allergies || "");
+  const [patientHistory, setPatientHistory] = useState(patient.medicalHistory || "");
+  const [isRecordLocked, setIsRecordLocked] = useState(false);
+  const [prescriptionWarnings, setPrescriptionWarnings] = useState([]);
+  const [isCreatingFollowUp, setIsCreatingFollowUp] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .get("/icd10", { params: { limit: 100 } })
+      .then((res) => {
+        if (!cancelled && res.data?.success && Array.isArray(res.data.data) && res.data.data.length) {
+          setIcdCatalog(
+            res.data.data.map((item) => ({
+              code: item.code,
+              name: item.name_vi || item.name_en || item.code,
+            })),
+          );
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Prescriptions draft list
   const [prescriptions, setPrescriptions] = useState([]);
@@ -582,8 +625,17 @@ const ExaminationRoom = () => {
           if (cancelled) return;
           setRecordId(id);
           setSymptoms((prev) => prev || detail.symptoms || "");
+          setPreliminaryDiagnosis((prev) => prev || detail.preliminary_diagnosis || "");
           setSelectedIcd((prev) => prev || detail.diagnosis_icd10 || "");
           setPatientNotes((prev) => prev || detail.patient_notes || "");
+          if (detail.disposition) setDisposition(detail.disposition);
+          if (detail.follow_up_date) setFollowUpDate(String(detail.follow_up_date).slice(0, 10));
+          if (detail.follow_up_note) setFollowUpNote(detail.follow_up_note);
+          if (detail.transfer_destination) setTransferDestination(detail.transfer_destination);
+          if (detail.transfer_reason) setTransferReason(detail.transfer_reason);
+          if (detail.allergies !== undefined) setPatientAllergies(detail.allergies || "");
+          if (detail.medical_history !== undefined) setPatientHistory(detail.medical_history || "");
+          setIsRecordLocked(Boolean(detail.is_locked));
           const savedVitals =
             typeof detail.vital_signs === "string"
               ? JSON.parse(detail.vital_signs)
@@ -859,8 +911,17 @@ const ExaminationRoom = () => {
       patient_id: patientId,
       doctor_id: doctorId,
       symptoms: symptoms.trim(),
+      preliminary_diagnosis: preliminaryDiagnosis.trim() || null,
       diagnosis_icd10: selectedIcd.trim(),
       vital_signs: vitals,
+      patient_notes: patientNotes.trim() || null,
+      disposition: disposition || null,
+      follow_up_date: followUpDate || null,
+      follow_up_note: followUpNote.trim() || null,
+      transfer_destination: transferDestination.trim() || null,
+      transfer_reason: transferReason.trim() || null,
+      allergies: patientAllergies.trim() || null,
+      medical_history: patientHistory.trim() || null,
       notes: [examNotes.trim(), diagnosisDetails.trim(), doctorAdvice.trim()]
         .filter(Boolean)
         .join("\n\n"),
@@ -879,8 +940,17 @@ const ExaminationRoom = () => {
             "/doctor/medical-records",
             {
               symptoms: medicalRecord.symptoms,
+              preliminary_diagnosis: medicalRecord.preliminary_diagnosis,
               diagnosis_icd10: medicalRecord.diagnosis_icd10,
               vital_signs: medicalRecord.vital_signs,
+              patient_notes: medicalRecord.patient_notes,
+              disposition: medicalRecord.disposition,
+              follow_up_date: medicalRecord.follow_up_date,
+              follow_up_note: medicalRecord.follow_up_note,
+              transfer_destination: medicalRecord.transfer_destination,
+              transfer_reason: medicalRecord.transfer_reason,
+              allergies: medicalRecord.allergies,
+              medical_history: medicalRecord.medical_history,
               notes: medicalRecord.notes,
             },
             { params: { record_id: recordId } },
@@ -1031,8 +1101,10 @@ const ExaminationRoom = () => {
         throw new Error(res.data?.message || "Không thể lưu đơn thuốc.");
       }
       setPrescriptions([]);
+      setPrescriptionWarnings(Array.isArray(res.data.warnings) ? res.data.warnings : []);
       setToastMessage(
-        `Đã kê đơn thuốc #${res.data.prescription_id} thành công!`,
+        `Đã kê đơn thuốc #${res.data.prescription_id} thành công!` +
+          (res.data.warnings?.length ? ` (Có ${res.data.warnings.length} cảnh báo an toàn thuốc)` : ""),
       );
       setSaveSuccess(true);
       const reloadRes = await api
@@ -1080,7 +1152,7 @@ const ExaminationRoom = () => {
     }
   };
 
-  const handleCompleteAppointment = async () => {
+  const handleCompleteAppointment = async (allowPendingLab = false) => {
     const appointmentId = Number(patient?.appointmentId);
     if (!Number.isInteger(appointmentId) || appointmentId <= 0) return;
     setSaveError("");
@@ -1088,17 +1160,55 @@ const ExaminationRoom = () => {
       const res = await api.put("/doctor/appointment/status", {
         appointment_id: appointmentId,
         status: "COMPLETED",
+        allow_pending_lab: allowPendingLab,
       });
       if (!res.data?.success)
         throw new Error(res.data?.message || "Không thể hoàn tất lịch hẹn.");
-      setToastMessage("Đã hoàn tất lịch hẹn (COMPLETED)!");
+      setIsRecordLocked(true);
+      setToastMessage("Đã hoàn tất lượt khám và khóa bệnh án theo quy định (BR11 & BR13)!");
       setSaveSuccess(true);
     } catch (err) {
+      if (err.response?.data?.code === "PENDING_LAB_REQUESTS" && !allowPendingLab) {
+        const ok = window.confirm(
+          `${err.response.data.message}\n\nBấm OK nếu muốn đóng lượt khám và hẹn bệnh nhân đọc kết quả CLS sau.`,
+        );
+        if (ok) {
+          await handleCompleteAppointment(true);
+        }
+        return;
+      }
       setSaveError(
         err.response?.data?.message ||
           err.message ||
           "Không thể cập nhật trạng thái lịch hẹn.",
       );
+    }
+  };
+
+  const handleCreateFollowUp = async () => {
+    const appointmentId = Number(patient?.appointmentId);
+    if (!appointmentId || !followUpDate) {
+      setSaveError("Vui lòng chọn ngày tái khám trước khi tạo lịch hẹn.");
+      return;
+    }
+    setSaveError("");
+    setIsCreatingFollowUp(true);
+    try {
+      const res = await api.post(`/doctor/appointments/${appointmentId}/follow-up`, {
+        appointment_date: followUpDate,
+        reason: followUpNote.trim() || "Tái khám theo hẹn bác sĩ",
+      });
+      if (!res.data?.success) {
+        throw new Error(res.data?.message || "Không thể tạo lịch tái khám.");
+      }
+      setToastMessage(
+        `Đã tạo lịch hẹn tái khám ${res.data.data?.booking_code || ""} vào ngày ${followUpDate}!`,
+      );
+      setSaveSuccess(true);
+    } catch (err) {
+      setSaveError(err.response?.data?.message || err.message || "Lỗi tạo lịch tái khám.");
+    } finally {
+      setIsCreatingFollowUp(false);
     }
   };
 
@@ -1856,7 +1966,7 @@ const ExaminationRoom = () => {
           </button>
           <button
             type="button"
-            onClick={handleCompleteAppointment}
+            onClick={() => handleCompleteAppointment(false)}
             disabled={isSaving || isDeleting || isSendingLabs}
             className="flex items-center gap-1.5 px-4 py-2 bg-[#004282] hover:bg-[#002f5e] text-white rounded-xl text-xs font-bold disabled:opacity-50"
           >
@@ -2178,7 +2288,7 @@ const ExaminationRoom = () => {
                     <option value="" disabled>
                       Chọn mã ICD-10
                     </option>
-                    {ICD10_CATALOG.map((icd) => (
+                    {icdCatalog.map((icd) => (
                       <option key={icd.code} value={icd.code}>
                         [{icd.code}] - {icd.name}
                       </option>
@@ -2189,24 +2299,155 @@ const ExaminationRoom = () => {
 
               <input
                 type="text"
+                value={preliminaryDiagnosis}
+                onChange={(e) => setPreliminaryDiagnosis(e.target.value)}
+                disabled={isRecordLocked}
+                placeholder="Chẩn đoán sơ bộ (trước khi có CLS)..."
+                className="w-full p-2 text-xs text-slate-700 bg-white border border-blue-200 rounded-xl"
+              />
+
+              <input
+                type="text"
                 value={diagnosisDetails}
                 onChange={(e) => setDiagnosisDetails(e.target.value)}
+                disabled={isRecordLocked}
                 placeholder="Chi tiết chẩn đoán xác định..."
                 className="w-full p-2.5 text-sm font-semibold text-slate-800 bg-white border border-blue-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#004282]/30"
               />
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                <div>
+                  <label className="text-[11px] font-bold text-red-700 block mb-1">
+                    Dị ứng thuốc / thức ăn (lưu hồ sơ BN):
+                  </label>
+                  <input
+                    type="text"
+                    value={patientAllergies}
+                    onChange={(e) => setPatientAllergies(e.target.value)}
+                    disabled={isRecordLocked}
+                    placeholder="VD: Penicillin, Paracetamol..."
+                    className="w-full p-2 text-xs bg-white border border-red-200 rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="text-[11px] font-bold text-slate-700 block mb-1">
+                    Tiền sử bệnh nền (lưu hồ sơ BN):
+                  </label>
+                  <input
+                    type="text"
+                    value={patientHistory}
+                    onChange={(e) => setPatientHistory(e.target.value)}
+                    disabled={isRecordLocked}
+                    placeholder="VD: Tăng huyết áp, ĐTĐ tuýp 2..."
+                    className="w-full p-2 text-xs bg-white border border-slate-200 rounded-lg"
+                  />
+                </div>
+              </div>
             </div>
           </div>
 
-          {/* Dặn dò & Hẹn tái khám */}
+          {prescriptionWarnings.length > 0 && (
+            <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 space-y-1.5">
+              <div className="text-xs font-bold text-amber-900 uppercase flex items-center gap-1.5">
+                <AlertTriangle className="w-4 h-4 text-amber-600" />
+                Cảnh báo an toàn đơn thuốc ({prescriptionWarnings.length})
+              </div>
+              {prescriptionWarnings.map((w, i) => (
+                <div
+                  key={i}
+                  className={`text-xs ${w.severity === "CRITICAL" ? "text-red-700 font-bold" : "text-amber-900"}`}
+                >
+                  • {w.message}
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Hướng xử trí, Dặn dò & Hẹn tái khám */}
           <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm space-y-3">
             <h4 className="text-sm font-bold text-slate-800 uppercase tracking-wide flex items-center gap-2 border-b pb-2">
               <Clock className="w-4 h-4 text-[#004282]" />
-              Hướng Dẫn Điều Trị & Lời Dặn Của Bác Sĩ
+              Hướng Xử Trí, Lời Dặn & Hẹn Tái Khám (BR13 & BR14)
             </h4>
+
+            <div>
+              <label className="text-xs font-bold text-slate-700 block mb-1">
+                Hướng xử trí bắt buộc trước khi hoàn tất lượt khám:
+              </label>
+              <select
+                value={disposition}
+                onChange={(e) => setDisposition(e.target.value)}
+                disabled={isRecordLocked}
+                className="w-full p-2.5 text-sm font-medium bg-slate-50 border border-slate-300 rounded-xl"
+              >
+                {DISPOSITION_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {(disposition === "TRANSFER" || disposition === "ADMIT") && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-xl bg-amber-50/70 border border-amber-200">
+                <input
+                  type="text"
+                  value={transferDestination}
+                  onChange={(e) => setTransferDestination(e.target.value)}
+                  disabled={isRecordLocked}
+                  placeholder={disposition === "ADMIT" ? "Khoa nội trú tiếp nhận..." : "Bệnh viện / Tuyến chuyển đến..."}
+                  className="p-2 text-xs bg-white border border-amber-300 rounded-lg"
+                />
+                <input
+                  type="text"
+                  value={transferReason}
+                  onChange={(e) => setTransferReason(e.target.value)}
+                  disabled={isRecordLocked}
+                  placeholder="Lý do nhập viện / chuyển tuyến..."
+                  className="p-2 text-xs bg-white border border-amber-300 rounded-lg"
+                />
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 items-end p-3 rounded-xl bg-blue-50/50 border border-blue-100">
+              <div>
+                <label className="text-[11px] font-semibold text-slate-700 block mb-1">
+                  Ngày hẹn tái khám:
+                </label>
+                <input
+                  type="date"
+                  value={followUpDate}
+                  onChange={(e) => setFollowUpDate(e.target.value)}
+                  className="w-full p-2 text-xs bg-white border border-slate-300 rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="text-[11px] font-semibold text-slate-700 block mb-1">
+                  Nội dung tái khám:
+                </label>
+                <input
+                  type="text"
+                  value={followUpNote}
+                  onChange={(e) => setFollowUpNote(e.target.value)}
+                  placeholder="VD: Đọc KQ xét nghiệm, kiểm tra HA..."
+                  className="w-full p-2 text-xs bg-white border border-slate-300 rounded-lg"
+                />
+              </div>
+              <button
+                type="button"
+                disabled={!followUpDate || isCreatingFollowUp}
+                onClick={handleCreateFollowUp}
+                className="px-3 py-2 rounded-lg bg-[#004282] text-white text-xs font-semibold hover:bg-blue-900 disabled:opacity-50"
+              >
+                {isCreatingFollowUp ? "Đang tạo..." : "Tạo lịch tái khám"}
+              </button>
+            </div>
+
             <textarea
               rows={2}
               value={doctorAdvice}
               onChange={(e) => setDoctorAdvice(e.target.value)}
+              disabled={isRecordLocked}
               placeholder="Chế độ ăn uống, sinh hoạt, tập luyện, dấu hiệu cần tái khám ngay..."
               className="w-full p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#004282]/20 focus:border-[#004282]"
             />

@@ -33,7 +33,7 @@ export const getLeaveTypeLabel = (type) =>
 
 export const readLeaveRequests = () => {
   try {
-    const raw = localStorage.getItem(LEAVE_REQUESTS_STORAGE_KEY);
+    const raw = sessionStorage.getItem(LEAVE_REQUESTS_STORAGE_KEY);
     const parsed = raw ? JSON.parse(raw) : [];
     return Array.isArray(parsed) ? parsed : [];
   } catch {
@@ -43,7 +43,7 @@ export const readLeaveRequests = () => {
 
 const writeLeaveRequests = (list) => {
   try {
-    localStorage.setItem(LEAVE_REQUESTS_STORAGE_KEY, JSON.stringify(list));
+    sessionStorage.setItem(LEAVE_REQUESTS_STORAGE_KEY, JSON.stringify(list));
   } catch {
     // Ignore storage quota errors
   }

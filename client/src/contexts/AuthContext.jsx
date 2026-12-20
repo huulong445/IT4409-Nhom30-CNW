@@ -6,12 +6,12 @@ const USER_KEY = "bkh_user";
 
 function storedSession() {
   try {
-    const token = localStorage.getItem("token");
+    const token = sessionStorage.getItem("token");
     if (!token) {
-      localStorage.removeItem(USER_KEY);
+      sessionStorage.removeItem(USER_KEY);
       return null;
     }
-    const user = JSON.parse(localStorage.getItem(USER_KEY) || "null");
+    const user = JSON.parse(sessionStorage.getItem(USER_KEY) || "null");
     if (!user || typeof user !== "object") return null;
     return user;
   } catch {
@@ -20,21 +20,21 @@ function storedSession() {
 }
 
 function clearSessionStorage() {
-  localStorage.removeItem("token");
-  localStorage.removeItem(USER_KEY);
+  sessionStorage.removeItem("token");
+  sessionStorage.removeItem(USER_KEY);
 }
 
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(storedSession);
   const revision = useRef(0);
   const [authChecking, setAuthChecking] = useState(() =>
-    Boolean(localStorage.getItem("token"))
+    Boolean(sessionStorage.getItem("token"))
   );
 
   useEffect(() => {
     let cancelled = false;
     const startedAt = revision.current;
-    if (!localStorage.getItem("token")) {
+    if (!sessionStorage.getItem("token")) {
       setAuthChecking(false);
       return undefined;
     }
@@ -55,7 +55,7 @@ export const AuthProvider = ({ children }) => {
           staff_id: p.staff_id ?? undefined,
         };
         setUser(fresh);
-        localStorage.setItem(USER_KEY, JSON.stringify(fresh));
+        sessionStorage.setItem(USER_KEY, JSON.stringify(fresh));
       })
       .catch(() => {
         if (cancelled || startedAt !== revision.current) return;
@@ -106,8 +106,8 @@ export const AuthProvider = ({ children }) => {
         role: normalizedRole,
       };
       clearSessionStorage();
-      localStorage.setItem("token", data.token);
-      localStorage.setItem(USER_KEY, JSON.stringify(fullUser));
+      sessionStorage.setItem("token", data.token);
+      sessionStorage.setItem(USER_KEY, JSON.stringify(fullUser));
       setUser(fullUser);
       setAuthChecking(false);
       return { success: true, user: fullUser };
@@ -127,14 +127,14 @@ export const AuthProvider = ({ children }) => {
       delete safe.id;
       delete safe.user_id;
       const next = { ...previous, ...safe };
-      localStorage.setItem(USER_KEY, JSON.stringify(next));
+      sessionStorage.setItem(USER_KEY, JSON.stringify(next));
       return next;
     });
   };
 
   const logout = async () => {
     revision.current += 1;
-    if (localStorage.getItem("token")) {
+    if (sessionStorage.getItem("token")) {
       try { await api.post("/auth/logout"); } catch { /* Token will be removed locally. */ }
     }
     clearSessionStorage();

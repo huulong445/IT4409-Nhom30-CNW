@@ -5,61 +5,23 @@ const { authenticate } = require("../middlewares/auth.middleware");
 const { authorization } = require("../middlewares/rbac.middleware");
 const { ROLES } = require("../config/roles");
 const paymentController = require("../controllers/payment.controller");
-const router = express.Router();
 
-router.get(
-  "/",
-  authenticate,
-  authorization(ROLES.PATIENT),
-  patientController.getOwnPatients,
-);
-router.get(
-  "/availability",
-  authenticate,
-  authorization(ROLES.PATIENT),
-  appointmentController.getAvailability,
-);
-router.get(
-  "/booking-options",
-  authenticate,
-  authorization(ROLES.PATIENT),
-  appointmentController.getBookingOptions,
-);
-router.get(
-  "/appointments",
-  authenticate,
-  authorization(ROLES.PATIENT),
-  patientController.getOwnAppointments,
-);
-router.get(
-  "/medical-records",
-  authenticate,
-  authorization(ROLES.PATIENT),
-  patientController.getOwnMedicalRecords,
-);
-router.get(
-  "/lab-results",
-  authenticate,
-  authorization(ROLES.PATIENT),
-  patientController.getOwnLabResults,
-);
-router.post(
-  "/",
-  authenticate,
-  authorization(ROLES.PATIENT),
-  patientController.createPatient,
-);
-router.post(
-  "/appointments",
-  authenticate,
-  authorization(ROLES.PATIENT),
-  appointmentController.createAppointment,
-);
-router.post(
-  "/invoices/:id/payments",
-  authenticate,
-  authorization(ROLES.PATIENT),
-  paymentController.createPaymentRequest,
-);
+const router = express.Router();
+router.use(authenticate, authorization(ROLES.PATIENT));
+
+router.get("/", patientController.getOwnPatients);
+router.post("/", patientController.createPatient);
+router.put("/:id", patientController.updateOwnPatient);
+
+router.get("/availability", appointmentController.getAvailability);
+router.get("/booking-options", appointmentController.getBookingOptions);
+router.get("/appointments", patientController.getOwnAppointments);
+router.post("/appointments", appointmentController.createAppointment);
+router.patch("/appointments/:id/cancel", appointmentController.cancelAppointment);
+router.patch("/appointments/:id/reschedule", appointmentController.rescheduleAppointment);
+
+router.get("/medical-records", patientController.getOwnMedicalRecords);
+router.get("/lab-results", patientController.getOwnLabResults);
+router.post("/invoices/:id/payments", paymentController.createPaymentRequest);
 
 module.exports = router;
