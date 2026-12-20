@@ -323,6 +323,7 @@ const ExaminationRoom = () => {
 
   // Modals
   const [showMedModal, setShowMedModal] = useState(false);
+  const [medModalError, setMedModalError] = useState("");
   const [showLabModal, setShowLabModal] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [recordId, setRecordId] = useState(null);
@@ -480,18 +481,19 @@ const ExaminationRoom = () => {
   }, []);
 
   const handleAddMedication = () => {
+    setMedModalError("");
     const qty = Number(newMed.quantity);
     const medId = Number(newMed.med_id);
     const medicine = medicines.find((item) => Number(item.med_id) === medId);
     const dosageText = (newMed.dosage || newMed.frequency || "").trim();
     if (!medicine || !Number.isInteger(qty) || qty <= 0 || !dosageText) {
-      setSaveError(
-        "Hãy chọn thuốc trong danh mục, nhập số lượng > 0 và liều dùng.",
+      setMedModalError(
+        "Vui lòng chọn thuốc trong danh mục, nhập số lượng > 0 và nhập Liều dùng (dosage).",
       );
       return;
     }
     if (prescriptions.some((item) => Number(item.med_id) === medId)) {
-      setSaveError("Thuốc này đã có trong đơn nháp.");
+      setMedModalError("Thuốc này đã có trong đơn nháp.");
       return;
     }
     setPrescriptions((current) => [
@@ -509,6 +511,7 @@ const ExaminationRoom = () => {
       },
     ]);
     setShowMedModal(false);
+    setMedModalError("");
     setSaveError("");
   };
 
@@ -736,14 +739,18 @@ const ExaminationRoom = () => {
         }
       })
       .catch((err) => {
-        if (!cancelled) {
-          setRxListStatus("error");
-          setSaveError(
-            "Không thể kiểm tra đơn thuốc đã có: " +
-              (err.response?.data?.message || err.message) +
-              ". Nhấn Tải lại đơn thuốc để thử lại.",
-          );
+        if (cancelled) return;
+        if (err.response?.status === 404) {
+          setExistingPrescriptions([]);
+          setRxListStatus("ready");
+          return;
         }
+        setRxListStatus("error");
+        setSaveError(
+          "Không thể kiểm tra đơn thuốc đã có: " +
+            (err.response?.data?.message || err.message) +
+            ". Nhấn Tải lại đơn thuốc để thử lại.",
+        );
       });
 
     return () => {
@@ -972,9 +979,11 @@ const ExaminationRoom = () => {
         setRecordId(newId);
       }
 
+      const hasDrafts = prescriptions.length > 0 || labRequests.length > 0;
       setToastMessage(
-        "Đã lưu bệnh án thành công. " +
-          "Đơn thuốc và chỉ định CLS chưa được gửi.",
+        hasDrafts
+          ? "Đã lưu bệnh án thành công. Lưu ý: vẫn còn bản nháp đơn thuốc / chỉ định CLS chưa gửi."
+          : "Đã lưu bệnh án thành công.",
       );
       setSaveSuccess(true);
     } catch (err) {
@@ -2654,7 +2663,10 @@ const ExaminationRoom = () => {
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => setShowMedModal(true)}
+                  onClick={() => {
+                    setMedModalError("");
+                    setShowMedModal(true);
+                  }}
                   className="text-xs text-emerald-700 hover:text-emerald-800 font-bold flex items-center gap-1 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200 transition"
                 >
                   <Plus className="w-3.5 h-3.5" /> Thêm thuốc
@@ -2765,6 +2777,11 @@ const ExaminationRoom = () => {
             </div>
 
             <div className="p-5 space-y-4">
+              {medModalError && (
+                <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
+                  {medModalError}
+                </div>
+              )}
               <div>
                 <label className="text-xs font-bold text-slate-700 block mb-1">
                   Chọn thuốc theo danh mục DB:
@@ -2848,7 +2865,7 @@ const ExaminationRoom = () => {
 
               <div>
                 <label className="text-xs font-bold text-slate-700 block mb-1">
-                  Liều dùng (dosage):
+                  Liều dùng (dosage) <span className="text-red-500">*</span>:
                 </label>
                 <input
                   type="text"

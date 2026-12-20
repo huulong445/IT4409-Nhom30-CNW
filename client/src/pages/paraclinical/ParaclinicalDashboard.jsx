@@ -486,7 +486,7 @@ export default function ParaclinicalDashboard() {
                     <button
                       type="button"
                       onClick={() =>
-                        setLabRequestId(String(request.lab_request_id))
+                        selectRequest(String(request.lab_request_id))
                       }
                       className="font-semibold text-blue-700 hover:underline"
                     >
