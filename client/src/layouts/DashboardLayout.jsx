@@ -38,9 +38,9 @@ const DashboardLayout = () => {
   return (
     <div className="min-h-screen flex flex-col bg-[#f4f6f9]">
       <Header />
-      <div className="flex-1 flex w-full">
+      <div className="flex w-full flex-1 flex-col lg:flex-row">
         <Sidebar />
-        <main className="flex-1 overflow-x-hidden p-4 md:p-6 lg:p-8">
+        <main className="min-w-0 flex-1 overflow-x-hidden p-3 sm:p-4 md:p-6 lg:p-8">
           <Outlet />
         </main>
       </div>
