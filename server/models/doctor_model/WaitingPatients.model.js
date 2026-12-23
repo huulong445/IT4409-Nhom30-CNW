@@ -15,7 +15,12 @@ const getWaitingPatientsByDoctorAndDate = async (doctor_id, date) => {
             p.full_name, 
             p.dob, 
             p.gender, 
-            p.insurance_number
+            p.insurance_number,
+            EXISTS (
+                SELECT 1
+                FROM medical_records mr
+                WHERE mr.appointment_id = a.appointment_id
+            ) AS has_medical_record
         FROM appointments a
         JOIN patients p ON a.patient_id = p.patient_id
         WHERE a.doctor_id = ? 
@@ -26,22 +31,79 @@ const getWaitingPatientsByDoctorAndDate = async (doctor_id, date) => {
     return rows;
 };
 
-//p nhật trạng thái lịch hẹn
 const updateAppointmentStatus = async (appointment_id, doctor_id, status) => {
-    const query = `
-        UPDATE appointments
-        SET status = ?
-        WHERE appointment_id = ?
-          AND doctor_id = ?
-    `;
+    const allowedPreviousStatusesByNextStatus = {
+        IN_PROGRESS: ["PENDING"],
+        COMPLETED: ["IN_PROGRESS"],
+        CANCELLED: ["PENDING", "IN_PROGRESS"],
+    };
+    const allowedPreviousStatuses = allowedPreviousStatusesByNextStatus[status];
+    if (!allowedPreviousStatuses) {
+        const error = new Error("Không được phép chuyển sang trạng thái này.");
+        error.code = "INVALID_STATUS_TRANSITION";
+        throw error;
+    }
 
-    const [result] = await db.query(query, [
-        status,
-        appointment_id,
-        doctor_id
-    ]);
+    const connection = await db.getConnection();
+    try {
+        await connection.beginTransaction();
+        const [appointments] = await connection.query(
+            `SELECT status
+             FROM appointments
+             WHERE appointment_id = ? AND doctor_id = ?
+             FOR UPDATE`,
+            [appointment_id, doctor_id],
+        );
+        if (appointments.length === 0) {
+            const error = new Error(
+                "Không tìm thấy lịch hẹn hoặc lịch hẹn không thuộc bác sĩ này.",
+            );
+            error.code = "APPOINTMENT_NOT_FOUND";
+            throw error;
+        }
 
-    return result;
+        const currentStatus = appointments[0].status;
+        if (!allowedPreviousStatuses.includes(currentStatus)) {
+            const error = new Error(
+                `Không thể chuyển lịch hẹn từ trạng thái ${currentStatus} sang ${status}.`,
+            );
+            error.code = "INVALID_STATUS_TRANSITION";
+            throw error;
+        }
+
+        if (status === "CANCELLED") {
+            const [records] = await connection.query(
+                `SELECT record_id
+                 FROM medical_records
+                 WHERE appointment_id = ?
+                 LIMIT 1`,
+                [appointment_id],
+            );
+            if (records.length > 0) {
+                const error = new Error(
+                    "Không thể hủy lịch hẹn vì bệnh án đã được lưu.",
+                );
+                error.code = "APPOINTMENT_HAS_MEDICAL_RECORD";
+                throw error;
+            }
+        }
+
+        const [result] = await connection.query(
+            `UPDATE appointments
+             SET status = ?
+             WHERE appointment_id = ?
+               AND doctor_id = ?
+               AND status = ?`,
+            [status, appointment_id, doctor_id, currentStatus],
+        );
+        await connection.commit();
+        return result;
+    } catch (error) {
+        await connection.rollback();
+        throw error;
+    } finally {
+        connection.release();
+    }
 };
 
 module.exports = {

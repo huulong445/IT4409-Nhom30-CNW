@@ -36,7 +36,6 @@ router.use(authenticate, authorization(ROLES.DOCTOR));
 // router.get("/medical-records/:record_id", verifyToken, medicalRecordController.GetMedicalRecordById);
 // router.get("/medical-records/patient/:patient_id", verifyToken, medicalRecordController.GetMedicalRecordsByPatient);
 // router.put("/medical-records/:record_id", verifyToken, medicalRecordController.UpdateMedicalRecord);
-// router.delete("/medical-records/:record_id", verifyToken, medicalRecordController.DeleteMedicalRecord);
 
 // // ==========================================
 // // 3. ROUTES CHO PRESCRIPTIONS (Đơn thuốc)
@@ -77,7 +76,7 @@ router.get(
   medicalRecordController.GetMedicalRecordsByName,
 );
 router.put("/medical-records", medicalRecordController.UpdateMedicalRecord);
-router.delete("/medical-records", medicalRecordController.DeleteMedicalRecord);
+// Chức năng xóa bệnh án được vô hiệu hóa.
 
 // ==========================================
 // 3. ROUTES CHO PRESCRIPTIONS (Đơn thuốc)

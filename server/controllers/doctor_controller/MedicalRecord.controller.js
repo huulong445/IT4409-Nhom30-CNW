@@ -42,6 +42,12 @@ exports.CreateMedicalRecord = async (req, res) => {
             record_id: result.insertId
         });
     } catch (error) {
+        if (error.code === "APPOINTMENT_CLOSED") {
+            return res.status(409).json({ success: false, message: error.message });
+        }
+        if (error.code === "APPOINTMENT_NOT_FOUND") {
+            return res.status(404).json({ success: false, message: error.message });
+        }
         return res.status(500).json({ success: false, message: error.message });
     }
 };
@@ -155,22 +161,15 @@ exports.UpdateMedicalRecord = async (req, res) => {
 
         return res.status(200).json({ success: true, message: "Cập nhật bệnh án thành công" });
     } catch (error) {
-        return res.status(500).json({ success: false, message: error.message });
-    }
-};
-
-// DELETE /api/medical-records/:record_id
-exports.DeleteMedicalRecord = async (req, res) => {
-    try {
-        const { record_id } = req.query;
-        const result = await MedicalRecordModel.remove(record_id);
-
-        if (result.affectedRows === 0) {
-            return res.status(404).json({ success: false, message: "Không tìm thấy bệnh án để xóa" });
+        if (error.code === "APPOINTMENT_CLOSED") {
+            return res.status(409).json({ success: false, message: error.message });
         }
-
-        return res.status(200).json({ success: true, message: "Xóa bệnh án thành công" });
-    } catch (error) {
+        if (
+            error.code === "APPOINTMENT_NOT_FOUND" ||
+            error.code === "MEDICAL_RECORD_NOT_FOUND"
+        ) {
+            return res.status(404).json({ success: false, message: error.message });
+        }
         return res.status(500).json({ success: false, message: error.message });
     }
 };

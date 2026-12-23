@@ -1,5 +1,43 @@
 const db = require('../../config/db.config.js');
 
+const createMedicalRecordError = (code, message) => {
+    const error = new Error(message);
+    error.code = code;
+    return error;
+};
+
+const assertAppointmentCanSave = async (connection, appointmentId) => {
+    const [appointments] = await connection.query(
+        `SELECT status FROM appointments WHERE appointment_id = ? FOR UPDATE`,
+        [appointmentId],
+    );
+    const appointment = appointments[0];
+    if (!appointment) {
+        throw createMedicalRecordError(
+            "APPOINTMENT_NOT_FOUND",
+            "Không tìm thấy lịch hẹn.",
+        );
+    }
+    if (["COMPLETED", "CANCELLED"].includes(appointment.status)) {
+        throw createMedicalRecordError(
+            "APPOINTMENT_CLOSED",
+            "Không thể lưu bệnh án khi lịch hẹn đã hoàn tất hoặc đã bị hủy.",
+        );
+    }
+    return appointment.status;
+};
+
+const markAppointmentInProgress = async (connection, appointmentId, status) => {
+    if (status === "PENDING") {
+        await connection.query(
+            `UPDATE appointments
+             SET status = 'IN_PROGRESS'
+             WHERE appointment_id = ? AND status = 'PENDING'`,
+            [appointmentId],
+        );
+    }
+};
+
 const MedicalRecordModel = {
     create: async ({
         appointment_id,
@@ -11,22 +49,42 @@ const MedicalRecordModel = {
         patient_notes,
         vital_signs
     }) => {
-        const query = `
-            INSERT INTO medical_records
-                (appointment_id, patient_id, doctor_id, symptoms, diagnosis_icd10, notes, patient_notes, vital_signs)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-        `;
-        const [result] = await db.query(query, [
-            appointment_id,
-            patient_id,
-            doctor_id,
-            symptoms,
-            diagnosis_icd10,
-            notes,
-            patient_notes ?? null,
-            vital_signs == null ? null : JSON.stringify(vital_signs)
-        ]);
-        return result;
+        const connection = await db.getConnection();
+        try {
+            await connection.beginTransaction();
+            const appointmentStatus = await assertAppointmentCanSave(
+                connection,
+                appointment_id,
+            );
+
+            const [result] = await connection.query(
+                `INSERT INTO medical_records
+                    (appointment_id, patient_id, doctor_id, symptoms, diagnosis_icd10, notes, patient_notes, vital_signs)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+                [
+                    appointment_id,
+                    patient_id,
+                    doctor_id,
+                    symptoms,
+                    diagnosis_icd10,
+                    notes,
+                    patient_notes ?? null,
+                    vital_signs == null ? null : JSON.stringify(vital_signs),
+                ],
+            );
+            await markAppointmentInProgress(
+                connection,
+                appointment_id,
+                appointmentStatus,
+            );
+            await connection.commit();
+            return result;
+        } catch (error) {
+            await connection.rollback();
+            throw error;
+        } finally {
+            connection.release();
+        }
     },
 
     getById: async (record_id) => {
@@ -144,25 +202,50 @@ const MedicalRecordModel = {
     },
 
     update: async (record_id, { symptoms, diagnosis_icd10, notes, patient_notes, vital_signs }) => {
-        const fields = ["symptoms = ?", "diagnosis_icd10 = ?", "notes = ?"];
-        const values = [symptoms, diagnosis_icd10, notes];
-        if (patient_notes !== undefined) {
-            fields.push("patient_notes = ?");
-            values.push(patient_notes);
-        }
-        if (vital_signs !== undefined) {
-            fields.push("vital_signs = ?");
-            values.push(vital_signs == null ? null : JSON.stringify(vital_signs));
-        }
-        values.push(record_id);
-        const query = `UPDATE medical_records SET ${fields.join(", ")} WHERE record_id = ?`;
-        const [result] = await db.query(query, values);
-        return result;
-    },
+        const connection = await db.getConnection();
+        try {
+            await connection.beginTransaction();
+            const [records] = await connection.query(
+                `SELECT appointment_id FROM medical_records WHERE record_id = ?`,
+                [record_id],
+            );
+            if (!records[0]) {
+                throw createMedicalRecordError(
+                    "MEDICAL_RECORD_NOT_FOUND",
+                    "Không tìm thấy bệnh án để cập nhật.",
+                );
+            }
+            const appointmentStatus = await assertAppointmentCanSave(
+                connection,
+                records[0].appointment_id,
+            );
 
-    remove: async (record_id) => {
-        const [result] = await db.query(`DELETE FROM medical_records WHERE record_id = ?`, [record_id]);
-        return result;
+            const fields = ["symptoms = ?", "diagnosis_icd10 = ?", "notes = ?"];
+            const values = [symptoms, diagnosis_icd10, notes];
+            if (patient_notes !== undefined) {
+                fields.push("patient_notes = ?");
+                values.push(patient_notes);
+            }
+            if (vital_signs !== undefined) {
+                fields.push("vital_signs = ?");
+                values.push(vital_signs == null ? null : JSON.stringify(vital_signs));
+            }
+            values.push(record_id);
+            const query = `UPDATE medical_records SET ${fields.join(", ")} WHERE record_id = ?`;
+            const [result] = await connection.query(query, values);
+            await markAppointmentInProgress(
+                connection,
+                records[0].appointment_id,
+                appointmentStatus,
+            );
+            await connection.commit();
+            return { ...result, affectedRows: result.affectedRows || 1 };
+        } catch (error) {
+            await connection.rollback();
+            throw error;
+        } finally {
+            connection.release();
+        }
     }
 };
 module.exports = MedicalRecordModel;

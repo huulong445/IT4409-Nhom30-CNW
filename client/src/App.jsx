@@ -15,7 +15,6 @@ import PatientHome from './pages/patient/PatientHome';
 import DoctorQueue from './pages/doctor/DoctorQueue';
 import ExaminationRoom from './pages/doctor/ExaminationRoom';
 import DoctorPrescriptions from './pages/doctor/DoctorPrescriptions';
-import DoctorLabs from './pages/doctor/DoctorLabs';
 import DoctorSchedule from './pages/doctor/DoctorSchedule';
 
 // Paraclinical pages
@@ -58,7 +57,6 @@ function App() {
             <Route index element={<DoctorQueue />} />
             <Route path="exam" element={<ExaminationRoom />} />
             <Route path="prescriptions" element={<DoctorPrescriptions />} />
-            <Route path="labs" element={<DoctorLabs />} />
             <Route path="schedule" element={<DoctorSchedule />} />
             <Route path="profile" element={<Profile />} />
           </Route>

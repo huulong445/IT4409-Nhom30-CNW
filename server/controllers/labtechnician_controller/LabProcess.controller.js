@@ -167,6 +167,12 @@ const LabProcessController = {
             });
 
         } catch (error) {
+            if (error.code === 'LAB_RESULT_COMPLETED') {
+                return res.status(409).json({
+                    success: false,
+                    message: error.message
+                });
+            }
             return res.status(500).json({
                 success: false,
                 message: error.message

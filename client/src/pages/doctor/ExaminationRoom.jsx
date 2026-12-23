@@ -153,6 +153,12 @@ const ExaminationRoom = () => {
   const [loadingInProgress, setLoadingInProgress] = useState(
     !location.state?.patient,
   );
+  const appointmentStatus = String(
+    patient?.rawStatus ?? patient?.status ?? "",
+  ).toUpperCase();
+  const isAppointmentClosed = ["COMPLETED", "CANCELLED"].includes(
+    appointmentStatus,
+  );
 
   // Tự động tải bệnh nhân đang ở trạng thái IN_PROGRESS khi mở trực tiếp Phòng khám từ menu
   useEffect(() => {
@@ -290,7 +296,6 @@ const ExaminationRoom = () => {
   const [labRefreshKey, setLabRefreshKey] = useState(0);
   const [isSendingLabs, setIsSendingLabs] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  const [isDeleting, setIsDeleting] = useState(false);
   const [isSavingPrescription, setIsSavingPrescription] = useState(false);
   const [existingPrescriptions, setExistingPrescriptions] = useState([]);
   const [prescriptionLookupError, setPrescriptionLookupError] = useState("");
@@ -814,6 +819,13 @@ const ExaminationRoom = () => {
     setSaveError("");
     setSaveSuccess(false);
 
+    if (isAppointmentClosed) {
+      setSaveError(
+        "Không thể lưu bệnh án khi lịch hẹn đã hoàn tất hoặc đã bị hủy.",
+      );
+      return;
+    }
+
     if (recordLookupState !== "ready") {
       setSaveError(
         "Chưa kiểm tra được bệnh án hiện có. Không thể lưu khi trạng thái chưa rõ.",
@@ -894,6 +906,13 @@ const ExaminationRoom = () => {
         setRecordId(newId);
       }
 
+      if (appointmentStatus === "PENDING") {
+        setPatient((current) => ({
+          ...current,
+          status: "IN_PROGRESS",
+          rawStatus: "IN_PROGRESS",
+        }));
+      }
       setToastMessage("Đã lưu bệnh án thành công.");
       setSaveSuccess(true);
     } catch (err) {
@@ -908,60 +927,6 @@ const ExaminationRoom = () => {
       );
     } finally {
       setIsSaving(false);
-    }
-  };
-
-  const handleDeleteRecord = async () => {
-    if (
-      !recordId ||
-      recordLookupState !== "ready" ||
-      isSaving ||
-      isDeleting ||
-      isSendingLabs ||
-      isSendingRx
-    )
-      return;
-    const id = String(recordId);
-    const typed = window.prompt(
-      `Xóa vĩnh viễn bệnh án #${id}? Các chỉ định và đơn thuốc liên quan có thể bị xóa theo database. Nhập ${id} để xác nhận:`,
-    );
-    if (typed !== id) return;
-    setSaveError("");
-    setSaveSuccess(false);
-    setIsDeleting(true);
-    try {
-      const res = await api.delete("/doctor/medical-records", {
-        params: { record_id: id },
-      });
-      if (!res.data?.success)
-        throw new Error(
-          res.data?.message || "Backend không xác nhận xóa bệnh án.",
-        );
-      setRecordId(null);
-      setExistingLabRequests([]);
-      setExistingPrescriptions([]);
-      setPrescriptionLookupError("");
-      setLabOrders([]);
-      setLabResults({});
-      setLabListStatus("idle");
-      setRxListStatus("idle");
-      setRecordLookupState("loading");
-      setToastMessage(
-        `Đã xóa bệnh án #${id}. Tải lại hồ sơ trước khi lưu mới.`,
-      );
-      setSaveSuccess(true);
-      setRecordRefreshKey((value) => value + 1);
-    } catch (err) {
-      // Even on a timeout the deletion may have completed. Require a fresh lookup.
-      setRecordLookupState("error");
-      setSaveError(
-        (err.response?.data?.message ||
-          err.message ||
-          "Không thể xác nhận xóa bệnh án.") +
-          " Hãy kiểm tra lại bệnh án trước khi thử xóa hay tạo mới.",
-      );
-    } finally {
-      setIsDeleting(false);
     }
   };
 
@@ -1047,6 +1012,12 @@ const ExaminationRoom = () => {
     const appointmentId = Number(patient?.appointmentId);
     if (!Number.isInteger(appointmentId) || appointmentId <= 0) return;
     setSaveError("");
+    if (appointmentStatus !== "IN_PROGRESS") {
+      setSaveError(
+        "Chỉ có thể hoàn tất lịch hẹn đang trong trạng thái khám.",
+      );
+      return;
+    }
     try {
       const res = await api.put("/doctor/appointment/status", {
         appointment_id: appointmentId,
@@ -1054,6 +1025,11 @@ const ExaminationRoom = () => {
       });
       if (!res.data?.success)
         throw new Error(res.data?.message || "Không thể hoàn tất lịch hẹn.");
+      setPatient((current) => ({
+        ...current,
+        status: "COMPLETED",
+        rawStatus: "COMPLETED",
+      }));
       setToastMessage("Đã hoàn tất lịch hẹn (COMPLETED)!");
       setSaveSuccess(true);
     } catch (err) {
@@ -1790,7 +1766,6 @@ const ExaminationRoom = () => {
                 disabled={
                   isSendingLabs ||
                   isSaving ||
-                  isDeleting ||
                   labListStatus !== "ready" ||
                   !recordId
                 }
@@ -1808,8 +1783,8 @@ const ExaminationRoom = () => {
             onClick={handleSaveRecord}
             disabled={
               isSaving ||
-              isDeleting ||
               isSendingLabs ||
+              isAppointmentClosed ||
               recordLookupState !== "ready"
             }
             className="flex items-center gap-2 px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold disabled:opacity-50"
@@ -1820,22 +1795,16 @@ const ExaminationRoom = () => {
           <button
             type="button"
             onClick={handleCompleteAppointment}
-            disabled={isSaving || isDeleting || isSendingLabs}
+            disabled={
+              isSaving ||
+              isSendingLabs ||
+              appointmentStatus !== "IN_PROGRESS"
+            }
             className="flex items-center gap-1.5 px-4 py-2 bg-[#004282] hover:bg-[#002f5e] text-white rounded-xl text-xs font-bold disabled:opacity-50"
           >
             <CheckCircle2 className="w-4 h-4" />
             Hoàn tất lịch hẹn
           </button>
-          {recordId && recordLookupState === "ready" && (
-            <button
-              type="button"
-              onClick={handleDeleteRecord}
-              disabled={isDeleting || isSaving || isSendingLabs}
-              className="inline-flex items-center gap-1 rounded-xl border border-red-200 px-3 py-2 text-xs font-bold text-red-700 disabled:opacity-50"
-            >
-              <Trash2 size={16} /> {isDeleting ? "Đang xóa..." : "Xóa bệnh án"}
-            </button>
-          )}
         </div>
       </div>
 
