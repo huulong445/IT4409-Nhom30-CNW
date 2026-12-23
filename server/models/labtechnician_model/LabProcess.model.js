@@ -151,34 +151,59 @@ const LabProcessModel = {
         result_id,
         { result_data, attachment_url }
     ) => {
-        // Kiểm tra kết quả có tồn tại không
-        const [existingResults] = await db.query(
-            `
-            SELECT result_id
-            FROM lab_results
-            WHERE result_id = ?
-            `,
-            [result_id]
-        );
+        const connection = await db.getConnection();
+        try {
+            await connection.beginTransaction();
+            const [existingResults] = await connection.query(
+                `SELECT lab_request_id
+                 FROM lab_results
+                 WHERE result_id = ?`,
+                [result_id],
+            );
+            if (existingResults.length === 0) {
+                await connection.commit();
+                return null;
+            }
 
-        if (existingResults.length === 0) {
-            return null;
+            const labRequestId = existingResults[0].lab_request_id;
+            const [requests] = await connection.query(
+                `SELECT status
+                 FROM lab_requests
+                 WHERE lab_request_id = ?
+                 FOR UPDATE`,
+                [labRequestId],
+            );
+            if (requests.length === 0) {
+                await connection.commit();
+                return null;
+            }
+            if (requests[0].status === "COMPLETED") {
+                const error = new Error(
+                    "Kết quả đã hoàn thành, không thể chỉnh sửa.",
+                );
+                error.code = "LAB_RESULT_COMPLETED";
+                throw error;
+            }
+
+            const [result] = await connection.query(
+                `UPDATE lab_results
+                 SET result_data = ?,
+                     attachment_url = ?
+                 WHERE result_id = ?`,
+                [
+                    JSON.stringify(result_data),
+                    attachment_url || null,
+                    result_id,
+                ],
+            );
+            await connection.commit();
+            return result;
+        } catch (error) {
+            await connection.rollback();
+            throw error;
+        } finally {
+            connection.release();
         }
-
-        const query = `
-            UPDATE lab_results
-            SET result_data = ?,
-                attachment_url = ?
-            WHERE result_id = ?
-        `;
-
-        const [result] = await db.query(query, [
-            JSON.stringify(result_data),
-            attachment_url || null,
-            result_id
-        ]);
-
-        return result;
     },
 
     // Chuyển trạng thái chỉ định từ REQUESTED sang PROCESSING

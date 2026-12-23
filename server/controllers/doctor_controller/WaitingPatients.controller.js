@@ -65,18 +65,17 @@ exports.UpdateAppointmentStatus = async (req, res) => {
             });
         }
 
-        // Kiểm tra status
-        const validStatuses = [
-            "PENDING",
+        // Chỉ cho phép các chuyển trạng thái theo đúng luồng khám.
+        const allowedStatuses = [
             "IN_PROGRESS",
             "COMPLETED",
             "CANCELLED"
         ];
 
-        if (!validStatuses.includes(status)) {
+        if (!allowedStatuses.includes(status)) {
             return res.status(400).json({
                 success: false,
-                message: "Trạng thái appointment không hợp lệ"
+                message: "Trạng thái đích không hợp lệ."
             });
         }
 
@@ -99,6 +98,24 @@ exports.UpdateAppointmentStatus = async (req, res) => {
         });
 
     } catch (error) {
+        if (error.code === "INVALID_STATUS_TRANSITION") {
+            return res.status(409).json({
+                success: false,
+                message: error.message,
+            });
+        }
+        if (error.code === "APPOINTMENT_HAS_MEDICAL_RECORD") {
+            return res.status(409).json({
+                success: false,
+                message: error.message,
+            });
+        }
+        if (error.code === "APPOINTMENT_NOT_FOUND") {
+            return res.status(404).json({
+                success: false,
+                message: error.message,
+            });
+        }
         return res.status(500).json({
             success: false,
             message: error.message

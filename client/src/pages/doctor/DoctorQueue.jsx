@@ -87,6 +87,7 @@ const DoctorQueue = () => {
             phone: "—",
             hasInsurance: Boolean(item.insurance_number),
             insuranceNumber: item.insurance_number || "",
+            hasMedicalRecord: Boolean(Number(item.has_medical_record)),
             rawStatus: item.status || "PENDING",
             status:
               item.status === "PENDING" ? "WAITING" : item.status,
@@ -133,35 +134,43 @@ const DoctorQueue = () => {
     cancelled: queue.filter(q => q.status === 'CANCELLED').length,
   };
 
-  const handleUpdateStatus = async (appointmentId, newStatus) => {
+  const handleCancelAppointment = async (patient) => {
+    if (
+      !["PENDING", "IN_PROGRESS"].includes(patient?.rawStatus) ||
+      patient?.hasMedicalRecord ||
+      !window.confirm("Bạn có chắc chắn muốn hủy lịch hẹn này không?")
+    ) {
+      return;
+    }
+
     setQueueError("");
     setStatusNotice("");
-    setUpdatingStatusId(appointmentId);
+    setUpdatingStatusId(patient.appointmentId);
     try {
       const res = await api.put("/doctor/appointment/status", {
-        appointment_id: appointmentId,
-        status: newStatus,
+        appointment_id: patient.appointmentId,
+        status: "CANCELLED",
       });
       if (!res.data?.success) {
-        throw new Error(res.data?.message || "Không thể cập nhật trạng thái lịch hẹn.");
+        throw new Error(res.data?.message || "Không thể hủy lịch hẹn.");
       }
       setQueue((prev) =>
         prev.map((item) =>
-          item.appointmentId === appointmentId
+          item.appointmentId === patient.appointmentId
             ? {
                 ...item,
-                rawStatus: newStatus,
-                status: newStatus === "PENDING" ? "WAITING" : newStatus,
+                rawStatus: "CANCELLED",
+                status: "CANCELLED",
               }
             : item
         )
       );
-      setStatusNotice(`Đã cập nhật lịch hẹn #${appointmentId} sang trạng thái ${newStatus}.`);
+      setStatusNotice(`Đã hủy lịch hẹn #${patient.appointmentId}.`);
     } catch (err) {
       setQueueError(
         err.response?.data?.message ||
           err.message ||
-          "Không thể cập nhật trạng thái lịch hẹn."
+          "Không thể hủy lịch hẹn."
       );
     } finally {
       setUpdatingStatusId(null);
@@ -226,12 +235,6 @@ const DoctorQueue = () => {
       } finally {
           setUpdatingStatusId(null);
       }
-  };
-
-  // Hủy / khôi phục lịch hẹn bằng PUT /doctor/appointment/status
-  const handleToggleNoShow = (patient) => {
-    const nextStatus = patient.rawStatus === "CANCELLED" ? "PENDING" : "CANCELLED";
-    handleUpdateStatus(patient.appointmentId, nextStatus);
   };
 
   // Bộ lọc dữ liệu tìm kiếm và trạng thái
@@ -624,62 +627,48 @@ const DoctorQueue = () => {
                       {/* Cột 7: Thao tác */}
                       <td className="py-3 px-3.5 text-right whitespace-nowrap">
                         <div className="flex items-center justify-end gap-1.5">
-                          {/* Đổi trạng thái lịch hẹn (PUT /doctor/appointment/status) */}
-                          <select
-                            aria-label={`Trạng thái lịch hẹn ${item.appointmentId}`}
-                            value={item.rawStatus}
-                            disabled={updatingStatusId === item.appointmentId}
-                            onChange={(e) => handleUpdateStatus(item.appointmentId, e.target.value)}
-                            className="px-2 py-1 rounded border border-slate-200 bg-white text-[11px] font-medium text-slate-700 disabled:opacity-50"
-                          >
-                            <option value="PENDING">PENDING</option>
-                            <option value="IN_PROGRESS">IN_PROGRESS</option>
-                            <option value="COMPLETED">COMPLETED</option>
-                            <option value="CANCELLED">CANCELLED</option>
-                          </select>
-
-                          {/* Nút hủy / khôi phục */}
-                          {item.status !== 'COMPLETED' && (
+                          {/* Chỉ hủy được lịch đang chờ/đang khám nếu chưa lưu bệnh án */}
+                          {["PENDING", "IN_PROGRESS"].includes(item.rawStatus) &&
+                            !item.hasMedicalRecord && (
                             <button
-                              onClick={() => handleToggleNoShow(item)}
+                              onClick={() => handleCancelAppointment(item)}
                               disabled={updatingStatusId === item.appointmentId}
-                              className={`px-2 py-1 rounded text-xs transition disabled:opacity-50 ${
-                                item.rawStatus === 'CANCELLED'
-                                  ? 'text-slate-700 bg-slate-100 border border-slate-300 hover:bg-slate-200'
-                                  : 'text-slate-500 border border-slate-200 hover:text-red-600 hover:border-red-200'
-                              }`}
-                              title={item.rawStatus === 'CANCELLED' ? 'Phục hồi lượt khám' : 'Hủy lượt khám'}
+                              className="px-2 py-1 rounded text-xs text-slate-500 border border-slate-200 transition hover:text-red-600 hover:border-red-200 disabled:opacity-50"
+                              title="Hủy lịch hẹn đang chờ"
                             >
-                              {item.rawStatus === 'CANCELLED' ? 'Phục hồi' : 'Hủy'}
+                              Hủy
                             </button>
                           )}
 
                           {/* Nút hành động chính */}
-                          {isLabReady ? (
-                            <button
-                              onClick={() => handleStartExam(item, true)}
-                              className="px-3 py-1 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-xs font-bold shadow-sm transition"
-                            >
-                              Khám kết luận
-                            </button>
-                          ) : (
-                            <button
-                              onClick={() => handleStartExam(item)}
-                              disabled={
-                                  updatingStatusId !== null ||
-                                  item.rawStatus === "CANCELLED"
-                              }
-                              className={`px-3 py-1 rounded-lg text-xs font-semibold shadow-sm transition ${
-                                isInProgress
-                                  ? 'bg-blue-600 hover:bg-blue-700 text-white'
-                                  : item.status === 'COMPLETED'
-                                  ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200'
-                                  : 'bg-[#004282] hover:bg-[#002f5e] text-white'
-                              }`}
-                            >
-                              {isInProgress ? 'Tiếp tục' : item.status === 'COMPLETED' ? 'Xem lại' : 'Khám'}
-                            </button>
-                          )}
+                          {item.rawStatus !== "CANCELLED" &&
+                            (isLabReady ? (
+                              <button
+                                onClick={() => handleStartExam(item, true)}
+                                disabled={updatingStatusId !== null}
+                                className="px-3 py-1 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-xs font-bold shadow-sm transition disabled:cursor-not-allowed disabled:opacity-50"
+                              >
+                                Khám kết luận
+                              </button>
+                            ) : (
+                              <button
+                                onClick={() => handleStartExam(item)}
+                                disabled={updatingStatusId !== null}
+                                className={`px-3 py-1 rounded-lg text-xs font-semibold shadow-sm transition ${
+                                  isInProgress
+                                    ? 'bg-blue-600 hover:bg-blue-700 text-white'
+                                    : item.status === 'COMPLETED'
+                                      ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200'
+                                      : 'bg-[#004282] hover:bg-[#002f5e] text-white'
+                                }`}
+                              >
+                                {isInProgress
+                                  ? "Tiếp tục"
+                                  : item.status === "COMPLETED"
+                                    ? "Xem lại"
+                                    : "Khám"}
+                              </button>
+                            ))}
                         </div>
                       </td>
                     </tr>

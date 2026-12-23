@@ -41,11 +41,6 @@ const Sidebar = () => {
       sub: "Bệnh nhân hiện tại"
     },
     {
-      to: "/doctor/labs",
-      icon: FlaskConical,
-      label: "Chỉ định xét nghiệm",
-    },
-    {
       to: "/doctor/prescriptions",
       icon: Pill,
       label: "Tra cứu đơn thuốc",

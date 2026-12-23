@@ -4,7 +4,6 @@ import {
   Search,
   Play,
   PlusCircle,
-  Save,
   AlertCircle,
   CheckCircle2,
   RefreshCw,
@@ -245,46 +244,6 @@ export default function ParaclinicalDashboard() {
     }
   };
 
-  // 4. PUT /api/v1/labtechnician/lab/process?result_id=...
-  const handleUpdateResult = async () => {
-    if (busy) return;
-    setError("");
-    setNotice("");
-    if (!validId(resultId)) {
-      setError("Vui lòng nhập result_id hợp lệ để cập nhật kết quả.");
-      return;
-    }
-    let resultDataObj;
-    try {
-      resultDataObj = parseJsonObject(resultJson);
-    } catch (jsonErr) {
-      setError(jsonErr.message || "Dữ liệu kết quả không hợp lệ.");
-      return;
-    }
-
-    setBusy(true);
-    try {
-      const res = await api.put(
-        "/labtechnician/lab/process",
-        {
-          result_data: resultDataObj,
-          attachment_url: attachmentUrl.trim() || null,
-        },
-        { params: { result_id: Number(resultId) } },
-      );
-      if (!res.data?.success) {
-        throw new Error(res.data?.message || "Không thể cập nhật kết quả.");
-      }
-      setNotice(`Đã cập nhật kết quả xét nghiệm #${resultId} thành công!`);
-    } catch (err) {
-      setError(
-        err.response?.data?.message || err.message || "Lỗi cập nhật kết quả.",
-      );
-    } finally {
-      setBusy(false);
-    }
-  };
-
   return (
     <div className="mx-auto max-w-6xl space-y-6">
       <div>
@@ -391,10 +350,11 @@ export default function ParaclinicalDashboard() {
                   <td className="px-4 py-3">
                     <button
                       type="button"
+                      disabled={busy}
                       onClick={() =>
-                        setLabRequestId(String(request.lab_request_id))
+                        selectRequest(String(request.lab_request_id))
                       }
-                      className="font-semibold text-blue-700 hover:underline"
+                      className="font-semibold text-blue-700 hover:underline disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       Chọn
                     </button>
@@ -555,7 +515,7 @@ export default function ParaclinicalDashboard() {
             <input
               type="text"
               value={attachmentUrl}
-              disabled={busy}
+              disabled={busy || Boolean(resultId)}
               onChange={(e) => setAttachmentUrl(e.target.value)}
               placeholder="https://..."
               className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal text-sm"
@@ -567,9 +527,14 @@ export default function ParaclinicalDashboard() {
           key={labRequestId}
           value={resultJson}
           onChange={setResultJson}
-          disabled={busy}
+          disabled={busy || Boolean(resultId)}
         />
 
+        {resultId && (
+          <p className="text-sm text-slate-600">
+            Kết quả đã hoàn thành và không thể chỉnh sửa.
+          </p>
+        )}
         <div className="flex flex-wrap gap-3">
           <button
             type="submit"
@@ -577,14 +542,6 @@ export default function ParaclinicalDashboard() {
             className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
           >
             <PlusCircle size={16} /> Lưu kết quả mới
-          </button>
-          <button
-            type="button"
-            disabled={busy || !resultId}
-            onClick={handleUpdateResult}
-            className="inline-flex items-center gap-2 rounded-lg bg-[#004282] hover:bg-[#003366] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
-          >
-            <Save size={16} /> Lưu thay đổi
           </button>
         </div>
       </form>
