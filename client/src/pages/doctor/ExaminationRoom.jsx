@@ -286,6 +286,7 @@ const ExaminationRoom = () => {
 
   // Modals
   const [showMedModal, setShowMedModal] = useState(false);
+  const [medModalErrors, setMedModalErrors] = useState({});
   const [showLabModal, setShowLabModal] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [recordId, setRecordId] = useState(null);
@@ -446,14 +447,18 @@ const ExaminationRoom = () => {
     const medId = Number(newMed.med_id);
     const medicine = medicines.find((item) => Number(item.med_id) === medId);
     const dosageText = (newMed.dosage || newMed.frequency || "").trim();
-    if (!medicine || !Number.isInteger(qty) || qty <= 0 || !dosageText) {
-      setSaveError(
-        "Hãy chọn thuốc trong danh mục, nhập số lượng > 0 và liều dùng.",
-      );
+    const noteText = String(newMed.note || "").trim();
+    const errors = {};
+    if (!medicine) errors.med_id = "Vui lòng chọn thuốc.";
+    if (!Number.isInteger(qty) || qty <= 0) errors.quantity = "Số lượng phải lớn hơn 0.";
+    if (!dosageText) errors.dosage = "Vui lòng nhập liều dùng.";
+    if (!noteText) errors.note = "Vui lòng nhập ghi chú.";
+    if (Object.keys(errors).length > 0) {
+      setMedModalErrors(errors);
       return;
     }
     if (prescriptions.some((item) => Number(item.med_id) === medId)) {
-      setSaveError("Thuốc này đã có trong đơn nháp.");
+      setMedModalErrors({ med_id: "Thuốc này đã có trong đơn nháp." });
       return;
     }
     setPrescriptions((current) => [
@@ -471,7 +476,7 @@ const ExaminationRoom = () => {
       },
     ]);
     setShowMedModal(false);
-    setSaveError("");
+    setMedModalErrors({});
   };
 
   const handleRemoveMedication = (id) => {
@@ -868,10 +873,30 @@ const ExaminationRoom = () => {
       notes: [examNotes.trim(), diagnosisDetails.trim(), doctorAdvice.trim()]
         .filter(Boolean)
         .join("\n\n"),
+      patient_notes: patientNotes.trim(),
     };
 
-    if (!medicalRecord.symptoms || !medicalRecord.diagnosis_icd10) {
-      setSaveError("Vui lòng nhập triệu chứng và mã chẩn đoán ICD-10.");
+    const missingFields = [];
+    if (!medicalRecord.symptoms) missingFields.push("Triệu chứng");
+    if (!examNotes.trim()) missingFields.push("Khám lâm sàng");
+    if (!diagnosisDetails.trim()) missingFields.push("Chi tiết chẩn đoán");
+    if (!medicalRecord.diagnosis_icd10) missingFields.push("Mã chẩn đoán ICD-10");
+    const requiredVitals = [
+      ["bpSystolic", "Huyết áp tâm thu"],
+      ["bpDiastolic", "Huyết áp tâm trương"],
+      ["heartRate", "Mạch"],
+      ["temperature", "Nhiệt độ"],
+      ["spo2", "SpO2"],
+      ["weight", "Cân nặng"],
+      ["height", "Chiều cao"],
+    ];
+    for (const [key, label] of requiredVitals) {
+      if (vitals[key] === "" || vitals[key] === null || vitals[key] === undefined) {
+        missingFields.push(label);
+      }
+    }
+    if (missingFields.length > 0) {
+      setSaveError(`Vui lòng nhập đầy đủ trường bắt buộc: ${missingFields.join(", ")}.`);
       return;
     }
 
@@ -886,6 +911,7 @@ const ExaminationRoom = () => {
               diagnosis_icd10: medicalRecord.diagnosis_icd10,
               vital_signs: medicalRecord.vital_signs,
               notes: medicalRecord.notes,
+              patient_notes: medicalRecord.patient_notes,
             },
             { params: { record_id: recordId } },
           )
@@ -946,6 +972,20 @@ const ExaminationRoom = () => {
       setSaveError("Chưa có thuốc nào trong đơn nháp.");
       return;
     }
+    const missingDosage = prescriptions.find(
+      (med) => !String(med.dosage || med.frequency || "").trim(),
+    );
+    if (missingDosage) {
+      setSaveError(`Thuốc ${missingDosage.name || `#${missingDosage.med_id}`} chưa nhập liều dùng.`);
+      return;
+    }
+    const missingNote = prescriptions.find(
+      (med) => !String(med.note || "").trim(),
+    );
+    if (missingNote) {
+      setSaveError(`Thuốc ${missingNote.name || `#${missingNote.med_id}`} chưa nhập ghi chú.`);
+      return;
+    }
     setIsSavingPrescription(true);
     try {
       const medication_details = prescriptions.map((med) => ({
@@ -953,7 +993,7 @@ const ExaminationRoom = () => {
         quantity: Number(med.quantity),
         unit_price: Number(med.unit_price),
         dosage: String(med.dosage || med.frequency || "").trim(),
-        note: String(med.note || "").trim() || null,
+        note: String(med.note || "").trim(),
       }));
       const res = await api.post("/doctor/prescriptions", {
         record_id: recordId,
@@ -1869,7 +1909,7 @@ const ExaminationRoom = () => {
           <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm">
             <h4 className="text-sm font-bold text-slate-800 uppercase tracking-wide flex items-center gap-2 mb-4 border-b pb-2">
               <Activity className="w-4 h-4 text-[#004282]" />
-              Dấu Hiệu Sinh Tồn (Sinh hiệu)
+              Dấu Hiệu Sinh Tồn (Sinh hiệu) <span className="text-red-600">*</span>
             </h4>
 
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
@@ -2069,7 +2109,7 @@ const ExaminationRoom = () => {
 
             <div>
               <label className="text-xs font-semibold text-slate-700 block mb-1">
-                Lý do vào viện & Diễn biến bệnh:
+                Lý do vào viện & Diễn biến bệnh: <span className="text-red-600">*</span>
               </label>
               <textarea
                 rows={2}
@@ -2083,12 +2123,13 @@ const ExaminationRoom = () => {
             <div>
               <label className="text-xs font-semibold text-slate-700 block mb-1">
                 Khám lâm sàng các cơ quan (Tuần hoàn, Hô hấp, Tiêu hóa, Thần
-                kinh...):
+                kinh...) <span className="text-red-600">*</span>:
               </label>
               <textarea
                 rows={3}
                 value={examNotes}
                 onChange={(e) => setExamNotes(e.target.value)}
+                required
                 placeholder="Ghi nhận tiếng tim, rì rào phế nang, sờ nắn bụng..."
                 className="w-full p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#004282]/20 focus:border-[#004282]"
               />
@@ -2098,13 +2139,14 @@ const ExaminationRoom = () => {
             <div className="p-4 rounded-xl bg-blue-50/60 border border-blue-100 space-y-3">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <label className="text-xs font-bold text-[#004282] uppercase tracking-wide">
-                  Chẩn Đoán Bệnh & Mã ICD-10 Chính:
+                    Chẩn Đoán Bệnh & Mã ICD-10 Chính: <span className="text-red-600">*</span>
                 </label>
                 <div className="flex items-center gap-2">
                   <span className="text-xs text-slate-500">Mã ICD-10:</span>
                   <select
                     value={selectedIcd}
                     onChange={(e) => setSelectedIcd(e.target.value)}
+                    required
                     className="p-1.5 text-xs font-bold bg-white border border-blue-300 rounded-lg text-[#004282] focus:outline-none"
                   >
                     <option value="" disabled>
@@ -2123,6 +2165,7 @@ const ExaminationRoom = () => {
                 type="text"
                 value={diagnosisDetails}
                 onChange={(e) => setDiagnosisDetails(e.target.value)}
+                required
                 placeholder="Chi tiết chẩn đoán xác định..."
                 className="w-full p-2.5 text-sm font-semibold text-slate-800 bg-white border border-blue-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#004282]/30"
               />
@@ -2345,7 +2388,10 @@ const ExaminationRoom = () => {
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => setShowMedModal(true)}
+                  onClick={() => {
+                    setMedModalErrors({});
+                    setShowMedModal(true);
+                  }}
                   className="text-xs text-emerald-700 hover:text-emerald-800 font-bold flex items-center gap-1 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200 transition"
                 >
                   <Plus className="w-3.5 h-3.5" /> Thêm thuốc
@@ -2468,7 +2514,10 @@ const ExaminationRoom = () => {
                 <Pill className="w-5 h-5" /> Kê Thuốc Mới Vào Đơn
               </h3>
               <button
-                onClick={() => setShowMedModal(false)}
+                onClick={() => {
+                  setMedModalErrors({});
+                  setShowMedModal(false);
+                }}
                 className="text-white/80 hover:text-white font-bold text-lg"
               >
                 ✕
@@ -2496,12 +2545,14 @@ const ExaminationRoom = () => {
                         dosage: "",
                         frequency: "",
                       });
+                      setMedModalErrors((current) => ({ ...current, med_id: "" }));
                     }
                   }}
                   disabled={
                     medicineListStatus !== "ready" || medicines.length === 0
                   }
-                  className="w-full p-2.5 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:outline-none focus:border-[#004282]"
+                  aria-invalid={Boolean(medModalErrors.med_id)}
+                  className={`w-full p-2.5 text-sm bg-slate-50 border rounded-xl focus:outline-none ${medModalErrors.med_id ? "border-red-500" : "border-slate-300 focus:border-[#004282]"}`}
                 >
                   {medicineListStatus === "loading" && (
                     <option value="">Đang tải danh mục thuốc...</option>
@@ -2524,6 +2575,9 @@ const ExaminationRoom = () => {
                     Không thể kê thuốc khi chưa tải được danh mục từ máy chủ.
                   </p>
                 )}
+                {medModalErrors.med_id && (
+                  <p className="mt-1 text-xs text-red-600">{medModalErrors.med_id}</p>
+                )}
               </div>
 
               <div className="grid grid-cols-2 gap-3">
@@ -2535,15 +2589,20 @@ const ExaminationRoom = () => {
                     type="number"
                     min={1}
                     value={newMed.quantity}
-                    onChange={(e) =>
+                    onChange={(e) => {
                       setNewMed({
                         ...newMed,
                         quantity:
                           e.target.value === "" ? "" : Number(e.target.value),
-                      })
-                    }
-                    className="w-full p-2.5 text-sm bg-slate-50 border border-slate-300 rounded-xl"
+                      });
+                      setMedModalErrors((current) => ({ ...current, quantity: "" }));
+                    }}
+                    aria-invalid={Boolean(medModalErrors.quantity)}
+                    className={`w-full p-2.5 text-sm bg-slate-50 border rounded-xl ${medModalErrors.quantity ? "border-red-500" : "border-slate-300"}`}
                   />
+                  {medModalErrors.quantity && (
+                    <p className="mt-1 text-xs text-red-600">{medModalErrors.quantity}</p>
+                  )}
                 </div>
                 <div>
                   <label className="text-xs font-bold text-slate-700 block mb-1">
@@ -2559,41 +2618,53 @@ const ExaminationRoom = () => {
 
               <div>
                 <label className="text-xs font-bold text-slate-700 block mb-1">
-                  Liều dùng (dosage):
+                  Liều dùng <span className="text-red-600">*</span>
                 </label>
                 <input
                   type="text"
                   value={newMed.dosage}
-                  onChange={(e) =>
+                  onChange={(e) => {
                     setNewMed({
                       ...newMed,
                       dosage: e.target.value,
                       frequency: e.target.value,
-                    })
-                  }
+                    });
+                    setMedModalErrors((current) => ({ ...current, dosage: "" }));
+                  }}
                   placeholder="Ví dụ: Sáng 1 viên, Tối 1 viên..."
-                  className="w-full p-2.5 text-sm bg-slate-50 border border-slate-300 rounded-xl"
+                  required
+                  aria-invalid={Boolean(medModalErrors.dosage)}
+                  className={`w-full p-2.5 text-sm bg-slate-50 border rounded-xl ${medModalErrors.dosage ? "border-red-500" : "border-slate-300"}`}
                 />
+                {medModalErrors.dosage && (
+                  <p className="mt-1 text-xs text-red-600">{medModalErrors.dosage}</p>
+                )}
               </div>
 
               <div>
                 <label className="text-xs font-bold text-slate-700 block mb-1">
-                  Ghi chú (note):
+                  Ghi chú <span className="text-red-600">*</span>
                 </label>
                 <input
                   type="text"
                   value={newMed.note}
-                  onChange={(e) =>
-                    setNewMed({ ...newMed, note: e.target.value })
-                  }
+                  onChange={(e) => {
+                    setNewMed({ ...newMed, note: e.target.value });
+                    setMedModalErrors((current) => ({ ...current, note: "" }));
+                  }}
                   placeholder="Ví dụ: Uống sau khi ăn..."
-                  className="w-full p-2.5 text-sm bg-slate-50 border border-slate-300 rounded-xl"
+                  required
+                  aria-invalid={Boolean(medModalErrors.note)}
+                  className={`w-full p-2.5 text-sm bg-slate-50 border rounded-xl ${medModalErrors.note ? "border-red-500" : "border-slate-300"}`}
                 />
+                {medModalErrors.note && (
+                  <p className="mt-1 text-xs text-red-600">{medModalErrors.note}</p>
+                )}
               </div>
 
               <div>
                 <label className="text-xs font-bold text-slate-700 block mb-1">
-                  Lưu ý / thời gian dùng (không bắt buộc):
+                  Lưu ý / thời gian dùng (không bắt buộc)
                 </label>
                 <input
                   type="text"
@@ -2608,7 +2679,10 @@ const ExaminationRoom = () => {
 
               <div className="flex justify-end gap-2 pt-2 border-t">
                 <button
-                  onClick={() => setShowMedModal(false)}
+                  onClick={() => {
+                    setMedModalErrors({});
+                    setShowMedModal(false);
+                  }}
                   className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl transition"
                 >
                   Hủy

@@ -1,5 +1,26 @@
 const MedicalRecordModel = require('../../models/doctor_model/MedicalRecord.model.js');
 
+const REQUIRED_VITAL_KEYS = [
+    "bpSystolic",
+    "bpDiastolic",
+    "heartRate",
+    "temperature",
+    "spo2",
+    "weight",
+    "height",
+];
+
+const getMissingVitalSigns = (vitalSigns) => {
+    if (!vitalSigns || typeof vitalSigns !== "object" || Array.isArray(vitalSigns)) {
+        return REQUIRED_VITAL_KEYS;
+    }
+    return REQUIRED_VITAL_KEYS.filter((key) => {
+        const value = vitalSigns[key];
+        return value === null || value === undefined || value === "" ||
+            (typeof value !== "number" || !Number.isFinite(value));
+    });
+};
+
 // POST /api/medical-records
 exports.CreateMedicalRecord = async (req, res) => {
     try {
@@ -13,6 +34,37 @@ exports.CreateMedicalRecord = async (req, res) => {
             patient_notes,
             vital_signs
         } = req.body;
+
+        const missingFields = [];
+        if (!Number.isInteger(Number(appointment_id)) || Number(appointment_id) <= 0) {
+            missingFields.push("appointment_id");
+        }
+        if (!Number.isInteger(Number(patient_id)) || Number(patient_id) <= 0) {
+            missingFields.push("patient_id");
+        }
+        if (!Number.isInteger(Number(doctor_id)) || Number(doctor_id) <= 0) {
+            missingFields.push("doctor_id");
+        }
+        if (typeof symptoms !== "string" || !symptoms.trim()) {
+            missingFields.push("symptoms");
+        }
+        if (typeof diagnosis_icd10 !== "string" || !diagnosis_icd10.trim()) {
+            missingFields.push("diagnosis_icd10");
+        }
+        if (typeof notes !== "string" || !notes.trim()) {
+            missingFields.push("notes");
+        }
+        const missingVitals = getMissingVitalSigns(vital_signs);
+        if (missingVitals.length > 0) {
+            missingFields.push(...missingVitals.map((key) => `vital_signs.${key}`));
+        }
+        if (missingFields.length > 0) {
+            return res.status(400).json({
+                success: false,
+                message: "Thiếu hoặc sai các trường bắt buộc.",
+                missing_fields: missingFields,
+            });
+        }
 
         if (
             (patient_notes !== undefined && patient_notes !== null && typeof patient_notes !== "string") ||
@@ -33,7 +85,8 @@ exports.CreateMedicalRecord = async (req, res) => {
             diagnosis_icd10,
             notes,
             patient_notes,
-            vital_signs
+            vital_signs,
+            currentUserId: req.user.user_id,
         });
 
         return res.status(201).json({
@@ -42,6 +95,27 @@ exports.CreateMedicalRecord = async (req, res) => {
             record_id: result.insertId
         });
     } catch (error) {
+        if (error.code === "VALIDATION_ERROR") {
+            return res.status(400).json({ success: false, message: error.message });
+        }
+        if (error.code === "PATIENT_NOT_FOUND") {
+            return res.status(404).json({ success: false, message: error.message });
+        }
+        if (error.code === "PATIENT_NOT_MATCH_APPOINTMENT") {
+            return res.status(404).json({ success: false, message: error.message });
+        }
+        if (error.code === "FORBIDDEN_MEDICAL_RECORD") {
+            return res.status(404).json({ success: false, message: error.message });
+        }
+        if (
+            error.code === "MEDICAL_RECORD_ALREADY_EXISTS" ||
+            error.code === "ER_DUP_ENTRY"
+        ) {
+            return res.status(409).json({
+                success: false,
+                message: "Lịch hẹn này đã có bệnh án. Một lịch hẹn chỉ được gắn với một bệnh án.",
+            });
+        }
         if (error.code === "APPOINTMENT_CLOSED") {
             return res.status(409).json({ success: false, message: error.message });
         }
@@ -136,6 +210,35 @@ exports.UpdateMedicalRecord = async (req, res) => {
         const { record_id } = req.query;
         const { symptoms, diagnosis_icd10, notes, patient_notes, vital_signs } = req.body;
 
+        if (!Number.isInteger(Number(record_id)) || Number(record_id) <= 0) {
+            return res.status(400).json({
+                success: false,
+                message: "record_id không hợp lệ",
+                missing_fields: ["record_id"],
+            });
+        }
+        const missingFields = [];
+        if (typeof symptoms !== "string" || !symptoms.trim()) {
+            missingFields.push("symptoms");
+        }
+        if (typeof diagnosis_icd10 !== "string" || !diagnosis_icd10.trim()) {
+            missingFields.push("diagnosis_icd10");
+        }
+        if (typeof notes !== "string" || !notes.trim()) {
+            missingFields.push("notes");
+        }
+        const missingVitals = getMissingVitalSigns(vital_signs);
+        if (missingVitals.length > 0) {
+            missingFields.push(...missingVitals.map((key) => `vital_signs.${key}`));
+        }
+        if (missingFields.length > 0) {
+            return res.status(400).json({
+                success: false,
+                message: "Thiếu hoặc sai các trường bắt buộc.",
+                missing_fields: missingFields,
+            });
+        }
+
         if (
             (patient_notes !== undefined && patient_notes !== null && typeof patient_notes !== "string") ||
             (vital_signs !== undefined && vital_signs !== null &&
@@ -152,7 +255,8 @@ exports.UpdateMedicalRecord = async (req, res) => {
             diagnosis_icd10,
             notes,
             patient_notes,
-            vital_signs
+            vital_signs,
+            currentUserId: req.user.user_id,
         });
 
         if (result.affectedRows === 0) {
@@ -161,6 +265,12 @@ exports.UpdateMedicalRecord = async (req, res) => {
 
         return res.status(200).json({ success: true, message: "Cập nhật bệnh án thành công" });
     } catch (error) {
+        if (error.code === "VALIDATION_ERROR") {
+            return res.status(400).json({ success: false, message: error.message });
+        }
+        if (error.code === "FORBIDDEN_MEDICAL_RECORD") {
+            return res.status(404).json({ success: false, message: error.message });
+        }
         if (error.code === "APPOINTMENT_CLOSED") {
             return res.status(409).json({ success: false, message: error.message });
         }

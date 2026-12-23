@@ -147,6 +147,18 @@ export default function DoctorPrescriptions() {
       if (!Array.isArray(details) || details.length === 0) {
         throw new Error("Danh sách thuốc cần là một mảng JSON có ít nhất một mục.");
       }
+      const invalidDosage = details.find(
+        (item) => typeof item.dosage !== "string" || !item.dosage.trim()
+      );
+      if (invalidDosage) {
+        throw new Error("Mỗi thuốc phải có liều dùng.");
+      }
+      const invalidNote = details.find(
+        (item) => typeof item.note !== "string" || !item.note.trim()
+      );
+      if (invalidNote) {
+        throw new Error("Mỗi thuốc phải có ghi chú.");
+      }
     } catch (err) {
       setError("Nội dung JSON không hợp lệ: " + err.message);
       return;
@@ -301,7 +313,7 @@ export default function DoctorPrescriptions() {
                   onClick={() => (isEditing ? setEditingId(null) : startEdit(prescription))}
                   className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 px-3 py-1.5 text-xs font-semibold text-blue-700 disabled:opacity-50"
                 >
-                  <Save size={14} /> {isEditing ? "Đóng chỉnh sửa" : "Cập nhật (PUT)"}
+                  <Save size={14} /> {isEditing ? "Đóng chỉnh sửa" : "Cập nhật"}
                 </button>
                 <button
                   type="button"
@@ -373,7 +385,7 @@ export default function DoctorPrescriptions() {
             {isEditing && (
               <div className="space-y-2 border-t border-slate-100 pt-4">
                 <label className="block text-sm font-semibold text-slate-700">
-                  Nội dung JSON cập nhật (PUT /doctor/prescriptions?prescription_id={prescription.prescription_id})
+                  Nội dung cập nhật đơn thuốc
                   <textarea
                     rows={6}
                     value={medicationJson}
@@ -384,7 +396,7 @@ export default function DoctorPrescriptions() {
                 </label>
                 <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-800">
                   <AlertCircle size={15} className="mt-0.5 shrink-0" />
-                  <span>Gửi payload <code>medication_details</code> lên API PUT của backend theo prescription_id.</span>
+                  <span>Mỗi thuốc phải nhập liều dùng và ghi chú. Lưu ý/thời gian dùng có thể để trống.</span>
                 </div>
                 <button
                   type="button"
