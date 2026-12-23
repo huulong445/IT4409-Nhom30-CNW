@@ -293,6 +293,7 @@ const ExaminationRoom = () => {
   const [isDeleting, setIsDeleting] = useState(false);
   const [isSavingPrescription, setIsSavingPrescription] = useState(false);
   const [existingPrescriptions, setExistingPrescriptions] = useState([]);
+  const [prescriptionLookupError, setPrescriptionLookupError] = useState("");
   const [medicines, setMedicines] = useState([]);
   const [medicineListStatus, setMedicineListStatus] = useState("loading");
   const [selectedLabResult, setSelectedLabResult] = useState(null);
@@ -317,7 +318,6 @@ const ExaminationRoom = () => {
 
   // Đơn thuốc đã lưu trên backend
   const [rxListStatus, setRxListStatus] = useState("idle");
-  const [rxRefreshKey, setRxRefreshKey] = useState(0);
   const [isSendingRx, setIsSendingRx] = useState(false);
 
   // Kết quả CLS: { [lab_request_id]: { state, data?, message? } }
@@ -520,6 +520,9 @@ const ExaminationRoom = () => {
     setRecordLookupState("loading");
     setRecordId(null);
     setExistingLabRequests([]);
+    setExistingPrescriptions([]);
+    setPrescriptionLookupError("");
+    setRxListStatus("idle");
     setLabListStatus("idle");
     setHistory([]);
     setHistoryDetail(null);
@@ -658,46 +661,35 @@ const ExaminationRoom = () => {
     };
   }, [recordLookupState, recordId, labRefreshKey]);
 
-  // Đọc danh sách đơn thuốc đã lưu của bệnh án.
-  useEffect(() => {
-    let cancelled = false;
-    if (recordLookupState !== "ready" || !recordId) {
-      setExistingPrescriptions([]);
-      setRxListStatus(recordLookupState === "ready" ? "ready" : "idle");
-      return () => {
-        cancelled = true;
-      };
-    }
-
+  const handleLoadExistingPrescriptions = async () => {
+    if (!recordId) return;
+    setPrescriptionLookupError("");
     setRxListStatus("loading");
-    api
-      .get("/doctor/prescriptions", { params: { record_id: recordId } })
-      .then((res) => {
-        if (!res.data?.success || !Array.isArray(res.data?.data)) {
-          throw new Error(
-            res.data?.message || "Phản hồi đơn thuốc không hợp lệ.",
-          );
-        }
-        if (!cancelled) {
-          setExistingPrescriptions(res.data.data);
-          setRxListStatus("ready");
-        }
-      })
-      .catch((err) => {
-        if (!cancelled) {
-          setRxListStatus("error");
-          setSaveError(
-            "Không thể kiểm tra đơn thuốc đã có: " +
-              (err.response?.data?.message || err.message) +
-              ". Nhấn Tải lại đơn thuốc để thử lại.",
-          );
-        }
+    try {
+      const res = await api.get("/doctor/prescriptions", {
+        params: { record_id: recordId },
       });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [recordLookupState, recordId, rxRefreshKey]);
+      if (!res.data?.success || !Array.isArray(res.data?.data)) {
+        throw new Error(
+          res.data?.message || "Phản hồi đơn thuốc không hợp lệ.",
+        );
+      }
+      setExistingPrescriptions(res.data.data);
+      setRxListStatus("ready");
+    } catch (err) {
+      if (err.response?.status === 404) {
+        setExistingPrescriptions([]);
+        setRxListStatus("ready");
+        return;
+      }
+      setRxListStatus("error");
+      setPrescriptionLookupError(
+        err.response?.data?.message ||
+          err.message ||
+          "Không thể tải đơn thuốc đã lưu.",
+      );
+    }
+  };
 
   // Xem chi tiết một lần khám cũ
   const handleViewHistory = async (id) => {
@@ -902,10 +894,7 @@ const ExaminationRoom = () => {
         setRecordId(newId);
       }
 
-      setToastMessage(
-        "Đã lưu bệnh án thành công. " +
-          "Đơn thuốc và chỉ định CLS chưa được gửi.",
-      );
+      setToastMessage("Đã lưu bệnh án thành công.");
       setSaveSuccess(true);
     } catch (err) {
       // Nếu POST thất bại hoặc phản hồi bị mất, không thể chắc bệnh án chưa được tạo.
@@ -951,6 +940,7 @@ const ExaminationRoom = () => {
       setRecordId(null);
       setExistingLabRequests([]);
       setExistingPrescriptions([]);
+      setPrescriptionLookupError("");
       setLabOrders([]);
       setLabResults({});
       setLabListStatus("idle");
@@ -974,28 +964,6 @@ const ExaminationRoom = () => {
       setIsDeleting(false);
     }
   };
-
-  // Tải đơn thuốc đã lưu theo record_id (GET /doctor/prescriptions?record_id=...)
-  useEffect(() => {
-    if (!recordId) {
-      setExistingPrescriptions([]);
-      return;
-    }
-    let cancelled = false;
-    api
-      .get("/doctor/prescriptions", { params: { record_id: recordId } })
-      .then((res) => {
-        if (!cancelled && res.data?.success && Array.isArray(res.data?.data)) {
-          setExistingPrescriptions(res.data.data);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) setExistingPrescriptions([]);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [recordId]);
 
   const handleSavePrescription = async () => {
     setSaveError("");
@@ -1035,12 +1003,7 @@ const ExaminationRoom = () => {
         `Đã kê đơn thuốc #${res.data.prescription_id} thành công!`,
       );
       setSaveSuccess(true);
-      const reloadRes = await api
-        .get("/doctor/prescriptions", { params: { record_id: recordId } })
-        .catch(() => null);
-      if (reloadRes?.data?.success && Array.isArray(reloadRes.data.data)) {
-        setExistingPrescriptions(reloadRes.data.data);
-      }
+      await handleLoadExistingPrescriptions();
     } catch (err) {
       setSaveError(
         err.response?.data?.message ||
@@ -2418,6 +2381,16 @@ const ExaminationRoom = () => {
                 >
                   <Plus className="w-3.5 h-3.5" /> Thêm thuốc
                 </button>
+                <button
+                  type="button"
+                  disabled={!recordId || rxListStatus === "loading"}
+                  onClick={handleLoadExistingPrescriptions}
+                  className="text-xs text-blue-700 hover:text-blue-800 font-bold px-2.5 py-1 rounded-lg border border-blue-200 transition disabled:opacity-50"
+                >
+                  {rxListStatus === "loading"
+                    ? "Đang tìm..."
+                    : "Tìm đơn đã lưu"}
+                </button>
                 {prescriptions.length > 0 && (
                   <button
                     type="button"
@@ -2436,6 +2409,11 @@ const ExaminationRoom = () => {
               <p className="text-xs text-amber-700">
                 Cần lưu bệnh án để có mã bệnh án trước khi gửi đơn thuốc (POST
                 /doctor/prescriptions).
+              </p>
+            )}
+            {prescriptionLookupError && (
+              <p role="alert" className="text-xs text-red-600">
+                Không thể tải đơn thuốc: {prescriptionLookupError}
               </p>
             )}
             {prescriptions.length === 0 ? (
@@ -2479,6 +2457,11 @@ const ExaminationRoom = () => {
               </div>
             )}
 
+            {rxListStatus === "ready" && existingPrescriptions.length === 0 && (
+              <p className="border-t pt-3 text-xs text-slate-500">
+                Không có đơn thuốc đã lưu cho bệnh án này.
+              </p>
+            )}
             {existingPrescriptions.length > 0 && (
               <div className="border-t pt-3 space-y-2">
                 <p className="text-xs font-bold text-slate-700">
