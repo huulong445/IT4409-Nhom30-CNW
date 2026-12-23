@@ -6,6 +6,7 @@ const { authorization } = require("../middlewares/rbac.middleware");
 const { ROLES } = require("../config/roles");
 const paymentController = require("../controllers/payment.controller");
 const router = express.Router();
+const notificationController = require("../controllers/notification.controller",);
 
 router.get(
   "/",
@@ -60,6 +61,12 @@ router.post(
   authenticate,
   authorization(ROLES.PATIENT),
   paymentController.createPaymentRequest,
+);
+router.get(
+  "/notifications",
+  authenticate,
+  authorization(ROLES.PATIENT),
+  notificationController.getOwnNotifications,
 );
 
 module.exports = router;
