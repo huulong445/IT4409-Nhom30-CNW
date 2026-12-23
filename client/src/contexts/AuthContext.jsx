@@ -52,6 +52,7 @@ export const AuthProvider = ({ children }) => {
           phone: p.phone,
           role: p.role,
           fullName: p.full_name || p.username,
+          staffName: p.staff_name || undefined,
           staff_id: p.staff_id ?? undefined,
         };
         setUser(fresh);
@@ -88,6 +89,7 @@ export const AuthProvider = ({ children }) => {
         ...beUser,
         id: beUser.user_id,
         fullName: beUser.full_name || beUser.username,
+        staffName: beUser.staff_name || undefined,
         role: beUser.role.toUpperCase(),
       };
       clearSessionStorage();

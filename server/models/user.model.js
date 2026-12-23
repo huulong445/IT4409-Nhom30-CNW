@@ -9,7 +9,7 @@ const getAllUsers = async () => {
 const getUserById = async (userId) => {
   const [rows] = await db.query(
     `SELECT u.user_id, u.username, u.email, u.phone, u.role, u.updated_at,
-            s.staff_id
+            s.staff_id, s.full_name AS staff_name
      FROM users u
      LEFT JOIN staff s ON s.user_id = u.user_id
      WHERE u.user_id = ?`,

@@ -10,6 +10,8 @@ import AuthLayout from './layouts/AuthLayout';
 // Patient pages
 import PatientLayout from './layouts/PatientLayout';
 import PatientHome from './pages/patient/PatientHome';
+import PatientFamily from './pages/patient/PatientFamily';
+import PatientResults from './pages/patient/PatientResults';
 
 // Doctor pages
 import DoctorQueue from './pages/doctor/DoctorQueue';
@@ -94,6 +96,9 @@ function App() {
           <Route path="/patient" element={<PatientLayout />}>
             <Route index element={<PatientHome />} />
             <Route path="booking" element={<PatientBooking />} />
+            <Route path="family" element={<PatientFamily />} />
+            <Route path="results" element={<PatientResults />} />
+            <Route path="results/:recordId" element={<PatientResults />} />
             <Route path="profile" element={<Profile />} />
           </Route>
 

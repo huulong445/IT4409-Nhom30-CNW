@@ -21,7 +21,9 @@
   },
   "homepage": "https://github.com/huulong445/IT4409-Nhom30-CNW#readme",
   "devDependencies": {
-    "nodemon": "^3.1.14"
+    "nodemon": "^3.1.14",
+    "supertest": "^7.3.2",
+    "vitest": "^5.1.2"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
