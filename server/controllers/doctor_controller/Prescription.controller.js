@@ -16,6 +16,10 @@ const validateMedicationDetails = (medicationDetails) => {
         if (typeof item.dosage !== "string" || !item.dosage.trim()) {
             return `Thuốc thứ ${index + 1}: liều dùng bắt buộc phải được nhập`;
         }
+        if (item.unit_price !== undefined &&
+            (typeof item.unit_price !== "number" || !Number.isFinite(item.unit_price) || item.unit_price < 0)) {
+            return `Thuốc thứ ${index + 1}: đơn giá không hợp lệ`;
+        }
         if (typeof item.note !== "string" || !item.note.trim()) {
             return `Thuốc thứ ${index + 1}: ghi chú bắt buộc phải được nhập`;
         }
@@ -57,6 +61,13 @@ exports.CreatePrescription = async (req, res) => {
             });
         }
 
+        if (Number(doctor_id) !== Number(req.user.staff_id)) {
+            return res.status(404).json({
+                success: false,
+                message: "Không tìm thấy bệnh án thuộc bác sĩ hiện tại.",
+            });
+        }
+
         const result = await PrescriptionModel.create({
             record_id,
             doctor_id,
@@ -71,13 +82,20 @@ exports.CreatePrescription = async (req, res) => {
         });
     } catch (error) {
         if (error.code === "APPOINTMENT_CANCELLED") {
-            return res.status(409).json({ success: false, message: error.message });
+            return res.status(400).json({ success: false, message: error.message });
         }
         if (error.code === "FORBIDDEN_PRESCRIPTION") {
             return res.status(404).json({ success: false, message: error.message });
         }
         if (error.code === "MEDICAL_RECORD_NOT_FOUND") {
             return res.status(404).json({ success: false, message: error.message });
+        }
+        if (error.code === "ER_NO_REFERENCED_ROW_2" ||
+            error.code === "ER_NO_REFERENCED_ROW") {
+            return res.status(404).json({
+                success: false,
+                message: "Không tìm thấy record_id hoặc thuốc đã cung cấp.",
+            });
         }
         if (error.code === "PRESCRIPTION_ALREADY_EXISTS" || error.code === "ER_DUP_ENTRY") {
             return res.status(409).json({

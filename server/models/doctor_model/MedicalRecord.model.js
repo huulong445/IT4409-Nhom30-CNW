@@ -119,7 +119,10 @@ const MedicalRecordModel = {
         assertRequiredText(symptoms, "symptoms");
         assertRequiredText(diagnosis_icd10, "diagnosis_icd10");
         assertRequiredText(notes, "notes");
-        assertRequiredVitalSigns(vital_signs);
+        if (vital_signs !== undefined && vital_signs !== null &&
+            (typeof vital_signs !== "object" || Array.isArray(vital_signs))) {
+            throw createMedicalRecordError("VALIDATION_ERROR", "vital_signs phải là object JSON");
+        }
 
         const connection = await db.getConnection();
         try {
@@ -305,10 +308,17 @@ const MedicalRecordModel = {
 
     update: async (record_id, { symptoms, diagnosis_icd10, notes, patient_notes, vital_signs, currentUserId }) => {
         assertPositiveInteger(record_id, "record_id");
-        assertRequiredText(symptoms, "symptoms");
-        assertRequiredText(diagnosis_icd10, "diagnosis_icd10");
-        assertRequiredText(notes, "notes");
-        assertRequiredVitalSigns(vital_signs);
+        if (symptoms !== undefined) assertRequiredText(symptoms, "symptoms");
+        if (diagnosis_icd10 !== undefined) assertRequiredText(diagnosis_icd10, "diagnosis_icd10");
+        if (notes !== undefined) assertRequiredText(notes, "notes");
+        if (patient_notes !== undefined && patient_notes !== null &&
+            typeof patient_notes !== "string") {
+            throw createMedicalRecordError("VALIDATION_ERROR", "patient_notes phải là chuỗi");
+        }
+        if (vital_signs !== undefined && vital_signs !== null &&
+            (typeof vital_signs !== "object" || Array.isArray(vital_signs))) {
+            throw createMedicalRecordError("VALIDATION_ERROR", "vital_signs phải là object JSON");
+        }
 
         const connection = await db.getConnection();
         try {
@@ -339,8 +349,20 @@ const MedicalRecordModel = {
                 currentUserId,
             );
 
-            const fields = ["symptoms = ?", "diagnosis_icd10 = ?", "notes = ?"];
-            const values = [symptoms, diagnosis_icd10, notes];
+            const fields = [];
+            const values = [];
+            if (symptoms !== undefined) {
+                fields.push("symptoms = ?");
+                values.push(symptoms);
+            }
+            if (diagnosis_icd10 !== undefined) {
+                fields.push("diagnosis_icd10 = ?");
+                values.push(diagnosis_icd10);
+            }
+            if (notes !== undefined) {
+                fields.push("notes = ?");
+                values.push(notes);
+            }
             if (patient_notes !== undefined) {
                 fields.push("patient_notes = ?");
                 values.push(patient_notes);

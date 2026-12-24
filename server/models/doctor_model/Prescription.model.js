@@ -37,6 +37,12 @@ const PrescriptionModel = {
                 "Không tìm thấy bệnh án thuộc bác sĩ hiện tại.",
             );
         }
+        if (Number(doctor_id) !== Number(records[0].doctor_id)) {
+            throw createPrescriptionError(
+                "FORBIDDEN_PRESCRIPTION",
+                "Không tìm thấy bệnh án thuộc bác sĩ hiện tại.",
+            );
+        }
         if (records[0].appointment_status === "CANCELLED") {
             throw createPrescriptionError(
                 "APPOINTMENT_CANCELLED",
