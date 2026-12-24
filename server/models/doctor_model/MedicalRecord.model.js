@@ -6,9 +6,60 @@ const createMedicalRecordError = (code, message) => {
     return error;
 };
 
-const assertAppointmentCanSave = async (connection, appointmentId) => {
+const assertRequiredText = (value, fieldName) => {
+    if (typeof value !== "string" || !value.trim()) {
+        throw createMedicalRecordError(
+            "VALIDATION_ERROR",
+            `Thiếu trường bắt buộc: ${fieldName}`,
+        );
+    }
+};
+
+const assertPositiveInteger = (value, fieldName) => {
+    if (!Number.isInteger(Number(value)) || Number(value) <= 0) {
+        throw createMedicalRecordError(
+            "VALIDATION_ERROR",
+            `Thiếu hoặc sai trường bắt buộc: ${fieldName}`,
+        );
+    }
+};
+
+const assertRequiredVitalSigns = (vitalSigns) => {
+    const requiredKeys = [
+        "bpSystolic",
+        "bpDiastolic",
+        "heartRate",
+        "temperature",
+        "spo2",
+        "weight",
+        "height",
+    ];
+    if (!vitalSigns || typeof vitalSigns !== "object" || Array.isArray(vitalSigns)) {
+        throw createMedicalRecordError(
+            "VALIDATION_ERROR",
+            "Thiếu dấu hiệu sinh tồn bắt buộc.",
+        );
+    }
+    const missingKey = requiredKeys.find((key) => {
+        const value = vitalSigns[key];
+        return value === null || value === undefined || value === "" ||
+            typeof value !== "number" || !Number.isFinite(value);
+    });
+    if (missingKey) {
+        throw createMedicalRecordError(
+            "VALIDATION_ERROR",
+            `Thiếu dấu hiệu sinh tồn bắt buộc: ${missingKey}`,
+        );
+    }
+};
+
+const assertAppointmentCanSave = async (connection, appointmentId, currentUserId, patientId = null) => {
     const [appointments] = await connection.query(
-        `SELECT status FROM appointments WHERE appointment_id = ? FOR UPDATE`,
+        `SELECT a.status, a.patient_id, s.staff_id, s.user_id
+         FROM appointments a
+         LEFT JOIN staff s ON s.staff_id = a.doctor_id
+         WHERE a.appointment_id = ?
+         FOR UPDATE`,
         [appointmentId],
     );
     const appointment = appointments[0];
@@ -18,13 +69,25 @@ const assertAppointmentCanSave = async (connection, appointmentId) => {
             "Không tìm thấy lịch hẹn.",
         );
     }
+    if (!appointment.user_id || Number(appointment.user_id) !== Number(currentUserId)) {
+        throw createMedicalRecordError(
+            "FORBIDDEN_MEDICAL_RECORD",
+            "Không tìm thấy lịch hẹn thuộc bác sĩ hiện tại.",
+        );
+    }
+    if (patientId !== null && Number(appointment.patient_id) !== Number(patientId)) {
+        throw createMedicalRecordError(
+            "PATIENT_NOT_MATCH_APPOINTMENT",
+            "Bệnh nhân không thuộc cuộc hẹn đã cung cấp.",
+        );
+    }
     if (["COMPLETED", "CANCELLED"].includes(appointment.status)) {
         throw createMedicalRecordError(
             "APPOINTMENT_CLOSED",
             "Không thể lưu bệnh án khi lịch hẹn đã hoàn tất hoặc đã bị hủy.",
         );
     }
-    return appointment.status;
+    return { status: appointment.status, staffId: appointment.staff_id };
 };
 
 const markAppointmentInProgress = async (connection, appointmentId, status) => {
@@ -47,15 +110,54 @@ const MedicalRecordModel = {
         diagnosis_icd10,
         notes,
         patient_notes,
-        vital_signs
+        vital_signs,
+        currentUserId,
     }) => {
+        assertPositiveInteger(appointment_id, "appointment_id");
+        assertPositiveInteger(patient_id, "patient_id");
+        assertPositiveInteger(doctor_id, "doctor_id");
+        assertRequiredText(symptoms, "symptoms");
+        assertRequiredText(diagnosis_icd10, "diagnosis_icd10");
+        assertRequiredText(notes, "notes");
+        assertRequiredVitalSigns(vital_signs);
+
         const connection = await db.getConnection();
         try {
             await connection.beginTransaction();
-            const appointmentStatus = await assertAppointmentCanSave(
+            const [patients] = await connection.query(
+                `SELECT patient_id
+                 FROM patients
+                 WHERE patient_id = ?
+                 FOR UPDATE`,
+                [patient_id],
+            );
+            if (patients.length === 0) {
+                throw createMedicalRecordError(
+                    "PATIENT_NOT_FOUND",
+                    "Không tìm thấy bệnh nhân với patient_id đã cung cấp.",
+                );
+            }
+
+            const appointmentInfo = await assertAppointmentCanSave(
                 connection,
                 appointment_id,
+                currentUserId,
+                patient_id,
             );
+
+            const [existingRecords] = await connection.query(
+                `SELECT record_id
+                 FROM medical_records
+                 WHERE appointment_id = ?
+                 FOR UPDATE`,
+                [appointment_id],
+            );
+            if (existingRecords.length > 0) {
+                throw createMedicalRecordError(
+                    "MEDICAL_RECORD_ALREADY_EXISTS",
+                    "Lịch hẹn này đã có bệnh án. Một lịch hẹn chỉ được gắn với một bệnh án.",
+                );
+            }
 
             const [result] = await connection.query(
                 `INSERT INTO medical_records
@@ -64,7 +166,7 @@ const MedicalRecordModel = {
                 [
                     appointment_id,
                     patient_id,
-                    doctor_id,
+                    appointmentInfo.staffId,
                     symptoms,
                     diagnosis_icd10,
                     notes,
@@ -75,7 +177,7 @@ const MedicalRecordModel = {
             await markAppointmentInProgress(
                 connection,
                 appointment_id,
-                appointmentStatus,
+                appointmentInfo.status,
             );
             await connection.commit();
             return result;
@@ -201,12 +303,22 @@ const MedicalRecordModel = {
     return rows;
     },
 
-    update: async (record_id, { symptoms, diagnosis_icd10, notes, patient_notes, vital_signs }) => {
+    update: async (record_id, { symptoms, diagnosis_icd10, notes, patient_notes, vital_signs, currentUserId }) => {
+        assertPositiveInteger(record_id, "record_id");
+        assertRequiredText(symptoms, "symptoms");
+        assertRequiredText(diagnosis_icd10, "diagnosis_icd10");
+        assertRequiredText(notes, "notes");
+        assertRequiredVitalSigns(vital_signs);
+
         const connection = await db.getConnection();
         try {
             await connection.beginTransaction();
             const [records] = await connection.query(
-                `SELECT appointment_id FROM medical_records WHERE record_id = ?`,
+                `SELECT mr.appointment_id, mr.doctor_id, s.user_id AS owner_user_id
+                 FROM medical_records mr
+                 JOIN staff s ON s.staff_id = mr.doctor_id
+                 WHERE mr.record_id = ?
+                 FOR UPDATE`,
                 [record_id],
             );
             if (!records[0]) {
@@ -215,9 +327,16 @@ const MedicalRecordModel = {
                     "Không tìm thấy bệnh án để cập nhật.",
                 );
             }
+            if (Number(records[0].owner_user_id) !== Number(currentUserId)) {
+                throw createMedicalRecordError(
+                    "FORBIDDEN_MEDICAL_RECORD",
+                    "Không tìm thấy bệnh án thuộc bác sĩ hiện tại.",
+                );
+            }
             const appointmentStatus = await assertAppointmentCanSave(
                 connection,
                 records[0].appointment_id,
+                currentUserId,
             );
 
             const fields = ["symptoms = ?", "diagnosis_icd10 = ?", "notes = ?"];
@@ -236,7 +355,7 @@ const MedicalRecordModel = {
             await markAppointmentInProgress(
                 connection,
                 records[0].appointment_id,
-                appointmentStatus,
+                appointmentStatus.status,
             );
             await connection.commit();
             return { ...result, affectedRows: result.affectedRows || 1 };
