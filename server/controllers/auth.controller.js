@@ -60,6 +60,7 @@ const login = async (req, res) => {
           username: user.username,
           role: user.role,
           staff_id: user.staff_id ?? null,
+          staff_name: user.staff_name ?? null,
         },
       },
     });

@@ -5,7 +5,7 @@
 -- Thời gian dữ liệu: Tháng 12/2026 (Mốc hôm nay: 17/12/2026)
 -- =============================================================================
 
-USE hospital;
+USE hospital_db;
 SET NAMES utf8mb4;
 
 -- =============================================================================
@@ -75,12 +75,12 @@ INSERT INTO medicine (med_id, name, unit_price, quantity, is_insurance_covered, 
 
 -- 4. DEPARTMENTS (Khoa / Phòng ban)
 INSERT INTO departments (department_id, code, department_name, description) VALUES
-(1, 'ADMIN',     'Ban Quản trị & Điều hành', 'Quản lý hệ thống và điều phối bệnh viện'),
-(2, 'K_NOI',     'Khoa Nội tổng hợp',        'Khám và điều trị các bệnh lý nội khoa'),
-(3, 'K_NGOAI',   'Khoa Ngoại tổng hợp',      'Khám và xử trí các bệnh lý ngoại khoa'),
-(4, 'K_NHI',     'Khoa Nhi',                 'Khám và chăm sóc sức khỏe trẻ em'),
-(5, 'K_SAN',     'Khoa Sản phụ khoa',        'Khám thai và bệnh lý phụ khoa'),
-(6, 'K_TIM',     'Khoa Tim mạch',            'Chẩn đoán và điều trị bệnh lý tim mạch'),
+(1, 'BAN QUẢN TRỊ',     'Ban Quản trị & Điều hành', 'Quản lý hệ thống và điều phối bệnh viện'),
+(2, 'KHOA NỘI',     'Khoa Nội tổng hợp',        'Khám và điều trị các bệnh lý nội khoa'),
+(3, 'KHOA NGOẠI',   'Khoa Ngoại tổng hợp',      'Khám và xử trí các bệnh lý ngoại khoa'),
+(4, 'KHOA NHI',     'Khoa Nhi',                 'Khám và chăm sóc sức khỏe trẻ em'),
+(5, 'KHOA SẢN',     'Khoa Sản phụ khoa',        'Khám thai và bệnh lý phụ khoa'),
+(6, 'KHOA TIM MẠCH',     'Khoa Tim mạch',            'Chẩn đoán và điều trị bệnh lý tim mạch'),
 (7, 'LAB',       'Khoa Xét nghiệm & CĐHA',   'Thực hiện xét nghiệm sinh hóa, huyết học, X-quang'),
 (8, 'RECEPTION', 'Bộ phận Tiếp đón',         'Đăng ký khám, thu ngân và hướng dẫn bệnh nhân');
 
@@ -113,7 +113,6 @@ INSERT INTO shifts (shift_id, shift_name, start_time, end_time) VALUES
 -- =============================================================================
 
 
-
 -- 8. USERS (11 nhân sự + 10 bệnh nhân có tài khoản app = 21 users)
 INSERT INTO users (user_id, username, password_hash, email, phone, role, is_active) VALUES
 -- Nhân sự (user_id 1..11)
@@ -144,7 +143,13 @@ INSERT INTO users (user_id, username, password_hash, email, phone, role, is_acti
 INSERT INTO staff (staff_id, user_id, department_id, full_name, title, title_original, license_number) VALUES
 (1,  1,  1, 'Nguyễn Quản Trị',   'Quản trị viên', 'Quản trị viên hệ thống', 'ADM-0001'),
 (2,  2,  2, 'BS. Nguyễn Văn An', 'PGS.TS',        'PGS.TS. Bác sĩ',         'CCHN-1001'),
-(3,  3,  2, 'BS. Trần Thị Bình', 'Thạc sĩ',       'Thạc sĩ Y khoa',         'CCHN-1002'),
+(3,  3,  2, 'BS. Trần Thị Bình', 'Thạc sĩ',       'Thạif (require.main === module) {
+  app.listen(PORT, "0.0.0.0", () => {
+    console.log(`Server đang chạy tại port ${PORT}`);
+  });
+}
+
+module.exports = app;c sĩ Y khoa',         'CCHN-1002'),
 (4,  4,  3, 'BS. Lê Minh Cường', 'Tiến sĩ',       'Tiến sĩ Ngoại khoa',     'CCHN-1003'),
 (5,  5,  4, 'BS. Phạm Thị Dung', 'Bác sĩ',        'Bác sĩ CK1 Nhi',         'CCHN-1004'),
 (6,  6,  5, 'BS. Hoàng Thị Hoa', 'Thạc sĩ',       'Thạc sĩ Sản phụ khoa',   'CCHN-1005'),

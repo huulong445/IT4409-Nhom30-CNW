@@ -25,15 +25,7 @@ const createPatient = async ({
     `INSERT INTO patients
       (user_id, full_name, dob, gender, address, identity_card, insurance_number)
      VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    [
-      user_id,
-      full_name,
-      dob,
-      gender,
-      address,
-      identity_card,
-      insurance_number,
-    ],
+    [user_id, full_name, dob, gender, address, identity_card, insurance_number],
   );
 
   const [rows] = await db.query(

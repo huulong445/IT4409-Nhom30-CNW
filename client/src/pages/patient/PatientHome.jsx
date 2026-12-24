@@ -275,10 +275,10 @@ export default function PatientHome() {
             </h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               {features.map(({ id, title, description, icon: Icon }) => (
-                id === 'booking' ? (
+                id === 'booking' || id === 'results' ? (
                   <Link
                     key={id}
-                    to="/patient/booking"
+                    to={id === 'booking' ? '/patient/booking' : '/patient/results'}
                     className="group rounded-2xl border border-slate-200 bg-white p-5 text-left shadow-sm transition hover:border-blue-400 hover:shadow-md"
                   >
                     <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-blue-50 text-[#004282]">
@@ -287,7 +287,7 @@ export default function PatientHome() {
                     <h4 className="font-bold text-slate-900">{title}</h4>
                     <p className="mt-2 min-h-12 text-xs leading-relaxed text-slate-500">{description}</p>
                     <span className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-[#005baa]">
-                      Đặt khám <ArrowRight size={14} />
+                      {id === 'booking' ? 'Đặt khám' : 'Xem kết quả'} <ArrowRight size={14} />
                     </span>
                   </Link>
                 ) : (
