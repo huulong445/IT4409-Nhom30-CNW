@@ -36,6 +36,14 @@ const labTechAuth = {
   staff_id: 11,
 };
 
+const otherLabTechAuth = {
+  user_id: 22,
+  username: "other_lab_tech_test",
+  role: "LAB_TECH",
+  is_active: true,
+  staff_id: 12,
+};
+
 const patientAuth = {
   user_id: 21,
   username: "patient_test",
@@ -62,6 +70,21 @@ const patientToken = () =>
     {
       algorithm: "HS256",
       subject: "21",
+      expiresIn: "1h",
+    },
+  );
+
+const otherLabTechToken = () =>
+  jwt.sign(
+    {
+      userId: 22,
+      role: "LAB_TECH",
+      username: "other_lab_tech_test",
+    },
+    process.env.JWT_SECRET,
+    {
+      algorithm: "HS256",
+      subject: "22",
       expiresIn: "1h",
     },
   );
@@ -450,14 +473,17 @@ describe("Lab technician API", () => {
 
   describe("Rà soát nghiệp vụ đặc thù", () => {
     it("phát hiện thiếu validation: PUT /lab/process không kiểm tra quyền sở hữu kết quả", async () => {
+      modelMocks.getUserById.mockResolvedValue(otherLabTechAuth);
+
       const response = await request(app)
         .put("/api/v1/labtechnician/lab/process?result_id=71")
-        .set("Authorization", authHeader())
+        .set("Authorization", authHeader(otherLabTechToken()))
         .send({ result_data: { hemoglobin: "15.0" } });
 
       // Kỳ vọng đúng: lab technician chỉ sửa kết quả do chính mình nhập.
-      // Code hiện tại chỉ kiểm tra result_id và không có điều kiện lab_tech_id,
-      // nên ca này hiện cho phép cập nhật và trả 200.
+      // Fixture labResult thuộc staff_id 11, nhưng tài khoản đang sửa có
+      // staff_id 12. Code hiện tại chỉ kiểm tra result_id và không có điều kiện
+      // lab_tech_id, nên ca này hiện cho phép cập nhật và trả 200.
       expect(response.status).toBe(403);
     });
   });

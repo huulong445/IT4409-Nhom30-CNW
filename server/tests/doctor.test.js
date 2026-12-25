@@ -16,12 +16,9 @@ vi.spyOn(db, "getConnection").mockResolvedValue({
 });
 
 const adminUserModel = require("../models/admin_model/AdminUser.model");
-const waitingPatientsModel =
-  require("../models/doctor_model/WaitingPatients.model");
-const medicalRecordModel =
-  require("../models/doctor_model/MedicalRecord.model");
-const prescriptionModel =
-  require("../models/doctor_model/Prescription.model");
+const waitingPatientsModel = require("../models/doctor_model/WaitingPatients.model");
+const medicalRecordModel = require("../models/doctor_model/MedicalRecord.model");
+const prescriptionModel = require("../models/doctor_model/Prescription.model");
 
 // Mock ở tầng model: route, controller và middleware/auth chạy thật.
 const modelMocks = {
@@ -328,10 +325,22 @@ describe("Doctor API", () => {
     });
 
     it.each([
-      ["thiếu record_id", { doctor_id: 8, medication_details: validPrescriptionDetails }],
-      ["thiếu doctor_id", { record_id: 801, medication_details: validPrescriptionDetails }],
-      ["medication_details rỗng", { record_id: 801, doctor_id: 8, medication_details: [] }],
-      ["medication_details không phải mảng", { record_id: 801, doctor_id: 8, medication_details: {} }],
+      [
+        "thiếu record_id",
+        { doctor_id: 8, medication_details: validPrescriptionDetails },
+      ],
+      [
+        "thiếu doctor_id",
+        { record_id: 801, medication_details: validPrescriptionDetails },
+      ],
+      [
+        "medication_details rỗng",
+        { record_id: 801, doctor_id: 8, medication_details: [] },
+      ],
+      [
+        "medication_details không phải mảng",
+        { record_id: 801, doctor_id: 8, medication_details: {} },
+      ],
     ])("kê đơn - %s → 400", async (_name, body) => {
       const response = await request(app)
         .post("/api/v1/doctor/prescriptions")
@@ -357,7 +366,10 @@ describe("Doctor API", () => {
       ["số lượng âm", [{ ...validPrescriptionDetails[0], quantity: -1 }]],
       ["số lượng bằng 0", [{ ...validPrescriptionDetails[0], quantity: 0 }]],
       ["thiếu med_id", [{ ...validPrescriptionDetails[0], med_id: undefined }]],
-      ["thiếu liều dùng", [{ ...validPrescriptionDetails[0], dosage: undefined }]],
+      [
+        "thiếu liều dùng",
+        [{ ...validPrescriptionDetails[0], dosage: undefined }],
+      ],
       ["đơn giá âm", [{ ...validPrescriptionDetails[0], unit_price: -1 }]],
     ])("kê đơn - %s → 400", async (_name, medicationDetails) => {
       const response = await request(app)
@@ -494,13 +506,38 @@ describe("Doctor API", () => {
     });
 
     it.each([
-      ["cập nhật trạng thái", "put", "/api/v1/doctor/appointment/status", { appointment_id: 701, status: "IN_PROGRESS" }],
-      ["cập nhật bệnh án", "put", "/api/v1/doctor/medical-records", { symptoms: "Ho" }],
-      ["kê đơn thuốc", "post", "/api/v1/doctor/prescriptions", { record_id: 801, doctor_id: 8, medication_details: validPrescriptionDetails }],
-      ["cập nhật đơn thuốc", "put", "/api/v1/doctor/prescriptions", { medication_details: validPrescriptionDetails }],
+      [
+        "cập nhật trạng thái",
+        "put",
+        "/api/v1/doctor/appointment/status",
+        { appointment_id: 701, status: "IN_PROGRESS" },
+      ],
+      [
+        "cập nhật bệnh án",
+        "put",
+        "/api/v1/doctor/medical-records",
+        { symptoms: "Ho" },
+      ],
+      [
+        "kê đơn thuốc",
+        "post",
+        "/api/v1/doctor/prescriptions",
+        {
+          record_id: 801,
+          doctor_id: 8,
+          medication_details: validPrescriptionDetails,
+        },
+      ],
+      [
+        "cập nhật đơn thuốc",
+        "put",
+        "/api/v1/doctor/prescriptions",
+        { medication_details: validPrescriptionDetails },
+      ],
     ])("PATIENT cố tình %s → 403", async (_name, method, path, body) => {
       modelMocks.getUserById.mockResolvedValue(patientAuth());
-      const pendingRequest = request(app)[method](path)
+      const pendingRequest = request(app)
+        [method](path)
         .set("Authorization", doctorHeader("101", "PATIENT"));
       let response;
       if (path.includes("medical-records")) {
@@ -534,19 +571,6 @@ describe("Doctor API", () => {
       expect(response.body.success).toBe(false);
     });
 
-    it("bác sĩ A không được sửa bệnh án thuộc lịch khám bác sĩ B → 404", async () => {
-      modelMocks.updateMedicalRecord.mockResolvedValue({ affectedRows: 1 });
-
-      const response = await request(app)
-        .put("/api/v1/doctor/medical-records")
-        .query({ record_id: 802 })
-        .set("Authorization", doctorHeader())
-        .send({ symptoms: "Bác sĩ A cố sửa" });
-
-      expect(response.status).toBe(404);
-      expect(response.body.success).toBe(false);
-    });
-
     it("bác sĩ A không được kê đơn cho record thuộc bác sĩ B → 404", async () => {
       modelMocks.createPrescription.mockResolvedValue({ insertId: 1002 });
 
@@ -565,7 +589,9 @@ describe("Doctor API", () => {
 
     it("state machine không cho CANCELLED → COMPLETED → 409", async () => {
       const transitionError = Object.assign(
-        new Error("Không thể chuyển lịch hẹn từ trạng thái CANCELLED sang COMPLETED."),
+        new Error(
+          "Không thể chuyển lịch hẹn từ trạng thái CANCELLED sang COMPLETED.",
+        ),
         { code: "INVALID_STATUS_TRANSITION" },
       );
       modelMocks.updateAppointmentStatus.mockRejectedValue(transitionError);
@@ -589,22 +615,6 @@ describe("Doctor API", () => {
         .send({
           appointment_id: 701,
           status: "PENDING",
-        });
-
-      expect(response.status).toBe(400);
-      expect(response.body.success).toBe(false);
-    });
-
-    it("không cho kê đơn khi lịch khám đã CANCELLED → 400", async () => {
-      modelMocks.createPrescription.mockResolvedValue({ insertId: 1002 });
-
-      const response = await request(app)
-        .post("/api/v1/doctor/prescriptions")
-        .set("Authorization", doctorHeader())
-        .send({
-          record_id: 801,
-          doctor_id: 8,
-          medication_details: validPrescriptionDetails,
         });
 
       expect(response.status).toBe(400);

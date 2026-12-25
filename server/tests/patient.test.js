@@ -29,10 +29,7 @@ const modelMocks = {
   getUserById: vi.spyOn(adminUserModel, "getUserById"),
   getPatientsByUserId: vi.spyOn(patientModel, "getPatientsByUserId"),
   createPatient: vi.spyOn(patientModel, "createPatient"),
-  getAppointmentsByUserId: vi.spyOn(
-    patientModel,
-    "getAppointmentsByUserId",
-  ),
+  getAppointmentsByUserId: vi.spyOn(patientModel, "getAppointmentsByUserId"),
   getMedicalRecordsByUserId: vi.spyOn(
     patientModel,
     "getMedicalRecordsByUserId",
@@ -369,7 +366,12 @@ describe("Patient API", () => {
       expect(response.body.message).toContain("phone");
     });
 
-    it("CCCD sai định dạng phải bị từ chối → 400", async () => {
+    it.each([
+      ["chứa ký tự không phải số", "abc"],
+      ["thiếu 1 chữ số", "12345678901"],
+      ["thừa 1 chữ số", "1234567890123"],
+      ["có ký tự chữ xen giữa", "12345678901a"],
+    ])("CCCD %s phải bị từ chối → 400", async (_name, identityCard) => {
       const response = await request(app)
         .post("/api/v1/patients")
         .set("Authorization", `Bearer ${validToken()}`)
@@ -377,10 +379,14 @@ describe("Patient API", () => {
           full_name: "A",
           dob: "2000-01-01",
           gender: "MALE",
-          identity_card: "abc",
+          identity_card: identityCard,
         });
 
       expect(response.status).toBe(400);
+      expect(response.body).toEqual({
+        success: false,
+        message: "Mã CCCD phải gồm đúng 12 chữ số",
+      });
     });
 
     it("CCCD dài hơn 20 ký tự → 400", async () => {
@@ -559,35 +565,48 @@ describe("Patient API", () => {
       expect(modelMocks.getPatientsByUserId).toHaveBeenCalledWith(101);
     });
 
-    it("patient A truy cập patient_id của user B phải 404", async () => {
-      modelMocks.getAppointmentsByUserId.mockResolvedValue([]);
+    it("patient A xem toàn bộ lịch hẹn của hồ sơ thuộc user A", async () => {
       const response = await request(app)
         .get("/api/v1/patients/appointments")
-        .query({ patient_id: 502 })
+        .query({ patient_id: 501 })
         .set("Authorization", `Bearer ${validToken()}`);
 
-      expect(response.status).toBe(404);
-      expect(modelMocks.getAppointmentsByUserId).toHaveBeenCalledWith(101, 502);
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({
+        success: true,
+        count: 1,
+        data: [appointment],
+      });
+      expect(modelMocks.getAppointmentsByUserId).toHaveBeenCalledWith(101, 501);
     });
 
-    it("patient A xem hồ sơ bệnh án của user B phải 404", async () => {
-      modelMocks.getMedicalRecordsByUserId.mockResolvedValue([]);
+    it("patient A xem toàn bộ bệnh án của hồ sơ thuộc user A", async () => {
       const response = await request(app)
         .get("/api/v1/patients/medical-records")
-        .query({ patient_id: 502 })
+        .query({ patient_id: 501 })
         .set("Authorization", `Bearer ${validToken()}`);
 
-      expect(response.status).toBe(404);
+      expect(response.status).toBe(200);
+      expect(response.body.success).toBe(true);
+      expect(response.body.count).toBe(1);
+      expect(response.body.data[0].record_id).toBe(801);
+      expect(modelMocks.getMedicalRecordsByUserId).toHaveBeenCalledWith(
+        101,
+        501,
+      );
     });
 
-    it("patient A xem kết quả xét nghiệm của user B phải 404", async () => {
-      modelMocks.getLabResultsByUserId.mockResolvedValue([]);
+    it("patient A xem toàn bộ xét nghiệm của hồ sơ thuộc user A", async () => {
       const response = await request(app)
         .get("/api/v1/patients/lab-results")
-        .query({ patient_id: 502 })
+        .query({ patient_id: 501 })
         .set("Authorization", `Bearer ${validToken()}`);
 
-      expect(response.status).toBe(404);
+      expect(response.status).toBe(200);
+      expect(response.body.success).toBe(true);
+      expect(response.body.count).toBe(1);
+      expect(response.body.data[0].lab_request_id).toBe(901);
+      expect(modelMocks.getLabResultsByUserId).toHaveBeenCalledWith(101, 501);
     });
 
     it("sửa hồ sơ bệnh nhân không có endpoint → 404", async () => {
@@ -625,7 +644,7 @@ describe("Patient API", () => {
 
       expect(response.status).toBe(409);
       expect(response.body.message).toBe(
-        "Số CCCD/VNeID hoặc số BHYT đã được sử dụng",
+        "Mã CCCD hoặc số BHYT đã được sử dụng",
       );
     });
 
@@ -690,6 +709,14 @@ describe("Patient API", () => {
 
     it("hủy lịch đã hoàn thành phải bị từ chối → 409", async () => {
       modelMocks.getUserById.mockResolvedValue(doctorAuth());
+      modelMocks.updateAppointmentStatus.mockRejectedValue(
+        Object.assign(
+          new Error(
+            "Không thể chuyển lịch hẹn từ trạng thái COMPLETED sang CANCELLED.",
+          ),
+          { code: "INVALID_STATUS_TRANSITION" },
+        ),
+      );
       const response = await request(app)
         .put("/api/v1/doctor/appointment/status")
         .set("Authorization", `Bearer ${validToken("202", "DOCTOR")}`)

@@ -157,6 +157,17 @@ const createPatient = async (req, res) => {
       });
     }
 
+    if (
+      field === "identity_card" &&
+      normalizedValue &&
+      !/^\d{12}$/.test(normalizedValue)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Mã CCCD phải gồm đúng 12 chữ số",
+      });
+    }
+
     patientData[field] = normalizedValue || null;
   }
 
@@ -176,7 +187,7 @@ const createPatient = async (req, res) => {
     if (error.code === "ER_DUP_ENTRY") {
       return res.status(409).json({
         success: false,
-        message: "Số CCCD/VNeID hoặc số BHYT đã được sử dụng",
+        message: "Mã CCCD hoặc số BHYT đã được sử dụng",
       });
     }
 
