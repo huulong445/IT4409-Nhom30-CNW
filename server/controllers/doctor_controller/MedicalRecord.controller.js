@@ -54,10 +54,6 @@ exports.CreateMedicalRecord = async (req, res) => {
         if (typeof notes !== "string" || !notes.trim()) {
             missingFields.push("notes");
         }
-        const missingVitals = getMissingVitalSigns(vital_signs);
-        if (missingVitals.length > 0) {
-            missingFields.push(...missingVitals.map((key) => `vital_signs.${key}`));
-        }
         if (missingFields.length > 0) {
             return res.status(400).json({
                 success: false,
@@ -103,6 +99,15 @@ exports.CreateMedicalRecord = async (req, res) => {
         }
         if (error.code === "PATIENT_NOT_MATCH_APPOINTMENT") {
             return res.status(404).json({ success: false, message: error.message });
+        }
+        if (
+            error.code === "ER_NO_REFERENCED_ROW_2" ||
+            error.code === "ER_NO_REFERENCED_ROW"
+        ) {
+            return res.status(404).json({
+                success: false,
+                message: "Không tìm thấy bệnh nhân hoặc lịch hẹn đã cung cấp.",
+            });
         }
         if (error.code === "FORBIDDEN_MEDICAL_RECORD") {
             return res.status(404).json({ success: false, message: error.message });
@@ -217,25 +222,18 @@ exports.UpdateMedicalRecord = async (req, res) => {
                 missing_fields: ["record_id"],
             });
         }
-        const missingFields = [];
-        if (typeof symptoms !== "string" || !symptoms.trim()) {
-            missingFields.push("symptoms");
-        }
-        if (typeof diagnosis_icd10 !== "string" || !diagnosis_icd10.trim()) {
-            missingFields.push("diagnosis_icd10");
-        }
-        if (typeof notes !== "string" || !notes.trim()) {
-            missingFields.push("notes");
-        }
-        const missingVitals = getMissingVitalSigns(vital_signs);
-        if (missingVitals.length > 0) {
-            missingFields.push(...missingVitals.map((key) => `vital_signs.${key}`));
-        }
-        if (missingFields.length > 0) {
+        if (
+            Object.keys(req.body).length === 0 ||
+            (symptoms !== undefined && (typeof symptoms !== "string" || !symptoms.trim())) ||
+            (diagnosis_icd10 !== undefined && (typeof diagnosis_icd10 !== "string" || !diagnosis_icd10.trim())) ||
+            (notes !== undefined && (typeof notes !== "string" || !notes.trim()))
+        ) {
             return res.status(400).json({
                 success: false,
                 message: "Thiếu hoặc sai các trường bắt buộc.",
-                missing_fields: missingFields,
+                missing_fields: Object.keys(req.body).length === 0
+                    ? ["symptoms", "diagnosis_icd10", "notes", "patient_notes", "vital_signs"]
+                    : [],
             });
         }
 
