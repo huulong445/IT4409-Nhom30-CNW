@@ -126,11 +126,19 @@ const LabProcessController = {
                 result_data,
                 attachment_url
             } = req.body;
+            const lab_tech_id = req.user.staff_id;
 
             if (!result_id) {
                 return res.status(400).json({
                     success: false,
                     message: 'Vui lòng cung cấp result_id'
+                });
+            }
+
+            if (!lab_tech_id) {
+                return res.status(403).json({
+                    success: false,
+                    message: 'Tài khoản technician chưa được liên kết với hồ sơ nhân viên'
                 });
             }
 
@@ -143,6 +151,20 @@ const LabProcessController = {
                 return res.status(400).json({
                     success: false,
                     message: 'result_data phải là một JSON object'
+                });
+            }
+
+            const existingResult = await LabProcessModel.getByRequestId(
+                result_id
+            );
+
+            if (
+                existingResult &&
+                Number(existingResult.lab_tech_id) !== Number(lab_tech_id)
+            ) {
+                return res.status(403).json({
+                    success: false,
+                    message: 'Chỉ được chỉnh sửa kết quả do chính kỹ thuật viên nhập.'
                 });
             }
 
@@ -167,6 +189,12 @@ const LabProcessController = {
             });
 
         } catch (error) {
+            if (error.code === 'LAB_RESULT_NOT_OWNER') {
+                return res.status(403).json({
+                    success: false,
+                    message: error.message
+                });
+            }
             if (error.code === 'LAB_RESULT_COMPLETED') {
                 return res.status(409).json({
                     success: false,

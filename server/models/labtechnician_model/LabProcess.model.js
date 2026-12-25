@@ -138,10 +138,13 @@ const LabProcessModel = {
             FROM lab_results lr
             LEFT JOIN staff s
                 ON lr.lab_tech_id = s.staff_id
-            WHERE lr.lab_request_id = ?
+            WHERE lr.lab_request_id = ? OR lr.result_id = ?
         `;
 
-        const [rows] = await db.query(query, [lab_request_id]);
+        const [rows] = await db.query(query, [
+            lab_request_id,
+            lab_request_id
+        ]);
 
         return rows[0] || null;
     },
@@ -155,7 +158,7 @@ const LabProcessModel = {
         try {
             await connection.beginTransaction();
             const [existingResults] = await connection.query(
-                `SELECT lab_request_id
+                `SELECT lab_request_id, lab_tech_id
                  FROM lab_results
                  WHERE result_id = ?`,
                 [result_id],
