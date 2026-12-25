@@ -23,6 +23,8 @@ const modelMocks = {
 
 process.env.JWT_SECRET = "auth-test-secret";
 process.env.JWT_EXPIRES_IN = "1h";
+process.env.AUTH_LOGIN_RATE_LIMIT_MAX = "1000";
+process.env.AUTH_REGISTER_RATE_LIMIT_MAX = "1000";
 
 const { default: app } = await import("../server");
 
