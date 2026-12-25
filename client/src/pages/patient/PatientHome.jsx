@@ -107,6 +107,7 @@ export default function PatientHome() {
   const [dataLoading, setDataLoading] = useState(false);
   const [dataError, setDataError] = useState('');
   const [dataRefresh, setDataRefresh] = useState(0);
+  const [appointmentFilter, setAppointmentFilter] = useState('ALL');
   const [printAppointment, setPrintAppointment] = useState(null);
   const ticketPrintTriggered = useRef(false);
 
@@ -206,6 +207,13 @@ export default function PatientHome() {
   }, [activeTab, dataRefresh, isPatient, user?.id, user?.user_id]);
 
   const retryPatientData = () => setDataRefresh((current) => current + 1);
+
+  const filteredAppointments =
+    appointmentFilter === 'ALL'
+      ? patientData.appointments
+      : patientData.appointments.filter(
+          (appointment) => appointment.status === appointmentFilter,
+        );
 
   return (
     <div className="max-w-7xl mx-auto px-4 py-8 md:py-10 space-y-6">
@@ -328,14 +336,32 @@ export default function PatientHome() {
                 Dữ liệu từ tất cả hồ sơ bệnh nhân thuộc tài khoản của bạn.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={retryPatientData}
-              disabled={dataLoading || !isPatient}
-              className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-            >
-              <RefreshCw size={15} /> Làm mới
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              {activeTab === 'appointments' && (
+                <label className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700">
+                  <span>Lọc lịch</span>
+                  <select
+                    value={appointmentFilter}
+                    onChange={(event) => setAppointmentFilter(event.target.value)}
+                    aria-label="Lọc lịch khám theo trạng thái"
+                    className="bg-transparent text-sm font-semibold text-[#004282] outline-none"
+                  >
+                    <option value="ALL">Tất cả</option>
+                    <option value="PENDING">Chờ khám</option>
+                    <option value="IN_PROGRESS">Đang khám</option>
+                    <option value="COMPLETED">Đã khám</option>
+                  </select>
+                </label>
+              )}
+              <button
+                type="button"
+                onClick={retryPatientData}
+                disabled={dataLoading || !isPatient}
+                className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              >
+                <RefreshCw size={15} /> Làm mới
+              </button>
+            </div>
           </div>
 
           {!isPatient ? (
@@ -353,13 +379,17 @@ export default function PatientHome() {
                 Thử tải lại
               </button>
             </div>
-          ) : patientData[activeTab].length === 0 ? (
+          ) : (activeTab === 'appointments'
+              ? filteredAppointments.length
+              : patientData[activeTab].length) === 0 ? (
             <p className="rounded-lg bg-slate-50 p-6 text-center text-sm text-slate-500">
-              Chưa có dữ liệu để hiển thị.
+              {activeTab === 'appointments'
+                ? 'Không có lịch hẹn phù hợp với bộ lọc.'
+                : 'Chưa có dữ liệu để hiển thị.'}
             </p>
           ) : activeTab === 'appointments' ? (
             <div className="grid gap-3 md:grid-cols-2">
-              {patientData.appointments.map((appointment) => (
+              {filteredAppointments.map((appointment) => (
                 <article key={appointment.appointment_id} className="rounded-xl border border-slate-200 p-4">
                   <div className="flex items-start justify-between gap-3">
                     <div>
