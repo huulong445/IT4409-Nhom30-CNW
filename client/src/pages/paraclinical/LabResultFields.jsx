@@ -4,7 +4,7 @@ import { Plus, Trash2 } from "lucide-react";
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const metadata = { finding: "Mô tả / nhận xét", conclusion: "Kết luận", note: "Ghi chú" };
 const fieldClass = "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-200 disabled:bg-slate-50";
-const knownFlags = { NORMAL: "Bình thường", HIGH: "Cao", LOW: "Thấp", ABNORMAL: "Bất thường" };
+const knownFlags = { NORMAL: "Bình thường", HIGH: "Cao", LOW: "Thấp", ABNORMAL: "Bất thường", CRITICAL: "NGUY KỊCH" };
 const labels = { wbc: "Bạch cầu (WBC)", rbc: "Hồng cầu (RBC)", hgb: "Hemoglobin (HGB)", plt: "Tiểu cầu (PLT)", glucose_fasting: "Glucose lúc đói", hba1c: "HbA1c", cholesterol_total: "Cholesterol toàn phần", triglyceride: "Triglyceride", hdl_c: "HDL-C", ldl_c: "LDL-C" };
 const own = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
 const isMeasurement = (value) => isObject(value) && ["value", "unit", "ref", "flag"].some(key => own(value, key));

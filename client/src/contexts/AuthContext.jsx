@@ -6,12 +6,12 @@ const USER_KEY = "bkh_user";
 
 function storedSession() {
   try {
-    const token = localStorage.getItem("token");
+    const token = sessionStorage.getItem("token");
     if (!token) {
-      localStorage.removeItem(USER_KEY);
+      sessionStorage.removeItem(USER_KEY);
       return null;
     }
-    const user = JSON.parse(localStorage.getItem(USER_KEY) || "null");
+    const user = JSON.parse(sessionStorage.getItem(USER_KEY) || "null");
     if (!user || typeof user !== "object") return null;
     return user;
   } catch {
@@ -20,21 +20,21 @@ function storedSession() {
 }
 
 function clearSessionStorage() {
-  localStorage.removeItem("token");
-  localStorage.removeItem(USER_KEY);
+  sessionStorage.removeItem("token");
+  sessionStorage.removeItem(USER_KEY);
 }
 
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(storedSession);
   const revision = useRef(0);
   const [authChecking, setAuthChecking] = useState(() =>
-    Boolean(localStorage.getItem("token"))
+    Boolean(sessionStorage.getItem("token"))
   );
 
   useEffect(() => {
     let cancelled = false;
     const startedAt = revision.current;
-    if (!localStorage.getItem("token")) {
+    if (!sessionStorage.getItem("token")) {
       setAuthChecking(false);
       return undefined;
     }
@@ -52,11 +52,10 @@ export const AuthProvider = ({ children }) => {
           phone: p.phone,
           role: p.role,
           fullName: p.full_name || p.username,
-          staffName: p.staff_name || undefined,
           staff_id: p.staff_id ?? undefined,
         };
         setUser(fresh);
-        localStorage.setItem(USER_KEY, JSON.stringify(fresh));
+        sessionStorage.setItem(USER_KEY, JSON.stringify(fresh));
       })
       .catch(() => {
         if (cancelled || startedAt !== revision.current) return;
@@ -67,7 +66,7 @@ export const AuthProvider = ({ children }) => {
     return () => { cancelled = true; };
   }, []);
 
-  const login = async (identifier, password) => {
+  const login = async (identifier, password, expectedPortal) => {
     if (!identifier?.trim() || !password) {
       return { success: false, message: "Vui lòng nhập tên đăng nhập và mật khẩu." };
     }
@@ -85,16 +84,30 @@ export const AuthProvider = ({ children }) => {
         return { success: false, message: "Backend không trả JWT hoặc thông tin tài khoản hợp lệ." };
       }
       const beUser = data.user;
+      const normalizedRole = String(beUser.role).toUpperCase();
+
+      if (expectedPortal === "PATIENT" && normalizedRole !== "PATIENT") {
+        return {
+          success: false,
+          message: "Tài khoản cán bộ y tế không thể đăng nhập tại Cổng Người Bệnh. Vui lòng chuyển sang tab Cán Bộ Y Tế.",
+        };
+      }
+      if (expectedPortal === "STAFF" && normalizedRole === "PATIENT") {
+        return {
+          success: false,
+          message: "Tài khoản người bệnh không thể đăng nhập tại Cổng Cán Bộ Y Tế. Vui lòng chuyển sang tab Người Bệnh.",
+        };
+      }
+
       const fullUser = {
         ...beUser,
         id: beUser.user_id,
         fullName: beUser.full_name || beUser.username,
-        staffName: beUser.staff_name || undefined,
-        role: beUser.role.toUpperCase(),
+        role: normalizedRole,
       };
       clearSessionStorage();
-      localStorage.setItem("token", data.token);
-      localStorage.setItem(USER_KEY, JSON.stringify(fullUser));
+      sessionStorage.setItem("token", data.token);
+      sessionStorage.setItem(USER_KEY, JSON.stringify(fullUser));
       setUser(fullUser);
       setAuthChecking(false);
       return { success: true, user: fullUser };
@@ -114,14 +127,14 @@ export const AuthProvider = ({ children }) => {
       delete safe.id;
       delete safe.user_id;
       const next = { ...previous, ...safe };
-      localStorage.setItem(USER_KEY, JSON.stringify(next));
+      sessionStorage.setItem(USER_KEY, JSON.stringify(next));
       return next;
     });
   };
 
   const logout = async () => {
     revision.current += 1;
-    if (localStorage.getItem("token")) {
+    if (sessionStorage.getItem("token")) {
       try { await api.post("/auth/logout"); } catch { /* Token will be removed locally. */ }
     }
     clearSessionStorage();

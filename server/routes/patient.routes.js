@@ -44,6 +44,12 @@ router.get(
   authorization(ROLES.PATIENT),
   patientController.getOwnLabResults,
 );
+router.get(
+  "/prescriptions",
+  authenticate,
+  authorization(ROLES.PATIENT),
+  patientController.getOwnPrescriptions,
+);
 router.post(
   "/",
   authenticate,

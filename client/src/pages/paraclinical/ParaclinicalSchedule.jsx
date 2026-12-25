@@ -9,6 +9,7 @@ import {
   X
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
+import StaffLeavePanel from '../../components/StaffLeavePanel';
 
 const ParaclinicalSchedule = () => {
   const { user } = useAuth();
@@ -382,6 +383,8 @@ const ParaclinicalSchedule = () => {
           </div>
         </div>
       )}
+
+      <StaffLeavePanel user={user} />
     </div>
   );
 };

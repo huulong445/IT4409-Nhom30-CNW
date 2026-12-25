@@ -64,6 +64,7 @@ export default function PatientResults() {
   const [appointments, setAppointments] = useState([]);
   const [records, setRecords] = useState([]);
   const [labResults, setLabResults] = useState([]);
+  const [prescriptions, setPrescriptions] = useState([]);
   const [selectedPatientId, setSelectedPatientId] = useState("");
   const [quickFilter, setQuickFilter] = useState("ALL");
   const [search, setSearch] = useState("");
@@ -79,15 +80,22 @@ export default function PatientResults() {
       setLoading(true);
       setError("");
       try {
-        const [patientRes, appointmentRes, recordRes, labRes] =
+        const [patientRes, appointmentRes, recordRes, labRes, prescriptionRes] =
           await Promise.all([
             api.get("/patients"),
             api.get("/patients/appointments"),
             api.get("/patients/medical-records"),
             api.get("/patients/lab-results"),
+            api.get("/patients/prescriptions"),
           ]);
 
-        const responses = [patientRes, appointmentRes, recordRes, labRes];
+        const responses = [
+          patientRes,
+          appointmentRes,
+          recordRes,
+          labRes,
+          prescriptionRes,
+        ];
         if (
           responses.some(
             (response) =>
@@ -102,6 +110,7 @@ export default function PatientResults() {
         setAppointments(appointmentRes.data.data);
         setRecords(recordRes.data.data);
         setLabResults(labRes.data.data);
+        setPrescriptions(prescriptionRes.data.data);
         const matchingRecord = recordId
           ? recordRes.data.data.find(
               (record) => String(record.record_id) === String(recordId),
@@ -215,6 +224,14 @@ export default function PatientResults() {
       return sortNewest ? bDate - aDate : aDate - bDate;
     });
   }, [labResults, resultFilter, selectedEpisode, sortNewest]);
+
+  const episodePrescriptions = useMemo(() => {
+    if (!selectedEpisode) return [];
+    return prescriptions.filter(
+      (prescription) =>
+        String(prescription.record_id) === String(selectedEpisode.record_id),
+    );
+  }, [prescriptions, selectedEpisode]);
 
   if (recordId && loading) {
     return (
@@ -467,9 +484,65 @@ export default function PatientResults() {
         {activeTab === "prescriptions" && (
           <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <h2 className="text-lg font-bold text-slate-900">Đơn thuốc</h2>
-            <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
-              API bệnh nhân hiện tại chưa cung cấp dữ liệu đơn thuốc cho đợt điều trị.
-            </div>
+            {episodePrescriptions.length ? (
+              <div className="mt-4 space-y-4">
+                {episodePrescriptions.map((prescription) => (
+                  <article
+                    key={prescription.prescription_id}
+                    className="rounded-xl border border-slate-200 p-4"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="font-semibold text-slate-900">
+                        Đơn thuốc #{prescription.prescription_id}
+                      </h3>
+                      <span className="text-xs text-slate-500">
+                        {formatDateTime(prescription.created_at)}
+                      </span>
+                    </div>
+                    {prescription.details?.length ? (
+                      <div className="mt-3 overflow-x-auto">
+                        <table className="min-w-full text-sm">
+                          <thead className="bg-slate-50 text-xs uppercase text-slate-500">
+                            <tr>
+                              <th className="px-3 py-2 text-left">Thuốc</th>
+                              <th className="px-3 py-2 text-left">Số lượng</th>
+                              <th className="px-3 py-2 text-left">Liều dùng</th>
+                              <th className="px-3 py-2 text-left">Ghi chú</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100">
+                            {prescription.details.map((detail) => (
+                              <tr key={detail.detail_id}>
+                                <td className="px-3 py-2 font-medium text-slate-800">
+                                  {detail.med_name || `Thuốc #${detail.med_id}`}
+                                </td>
+                                <td className="px-3 py-2 text-slate-600">
+                                  {detail.quantity}
+                                </td>
+                                <td className="px-3 py-2 text-slate-600">
+                                  {detail.dosage || "—"}
+                                </td>
+                                <td className="px-3 py-2 text-slate-600">
+                                  {detail.note || "—"}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    ) : (
+                      <p className="mt-3 text-sm text-slate-500">
+                        Đơn thuốc chưa có chi tiết.
+                      </p>
+                    )}
+                  </article>
+                ))}
+              </div>
+            ) : (
+              <p className="mt-4 rounded-xl bg-slate-50 p-4 text-sm text-slate-500">
+                Chưa có đơn thuốc cho đợt điều trị này.
+              </p>
+            )}
           </section>
         )}
       </div>

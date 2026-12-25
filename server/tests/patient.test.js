@@ -35,6 +35,7 @@ const modelMocks = {
     "getMedicalRecordsByUserId",
   ),
   getLabResultsByUserId: vi.spyOn(patientModel, "getLabResultsByUserId"),
+  getPrescriptionsByUserId: vi.spyOn(patientModel, "getPrescriptionsByUserId"),
   createAppointment: vi.spyOn(appointmentModel, "createAppointment"),
   getBookingOptions: vi.spyOn(appointmentModel, "getBookingOptions"),
   getDoctorAvailabilityByDate: vi.spyOn(
@@ -128,6 +129,23 @@ beforeEach(() => {
   ]);
   modelMocks.getLabResultsByUserId.mockResolvedValue([
     { lab_request_id: 901, patient_id: 501, status: "COMPLETED" },
+  ]);
+  modelMocks.getPrescriptionsByUserId.mockResolvedValue([
+    {
+      prescription_id: 1001,
+      record_id: 801,
+      details: [
+        {
+          detail_id: 1101,
+          med_id: 201,
+          med_name: "Paracetamol",
+          quantity: 10,
+          unit_price: 1000,
+          dosage: "Uống 1 viên khi đau",
+          note: null,
+        },
+      ],
+    },
   ]);
   modelMocks.createAppointment.mockResolvedValue(appointment);
   modelMocks.getBookingOptions.mockResolvedValue({
@@ -277,6 +295,39 @@ describe("Patient API", () => {
       expect(response.body.success).toBe(true);
       expect(response.body.count).toBe(1);
       expect(response.body.data[0].lab_request_id).toBe(901);
+    });
+
+    it("lấy danh sách đơn thuốc thuộc user hiện tại", async () => {
+      const response = await request(app)
+        .get("/api/v1/patients/prescriptions")
+        .set("Authorization", `Bearer ${validToken()}`);
+
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({
+        success: true,
+        count: 1,
+        data: [
+          {
+            prescription_id: 1001,
+            record_id: 801,
+            details: [
+              {
+                detail_id: 1101,
+                med_id: 201,
+                med_name: "Paracetamol",
+                quantity: 10,
+                unit_price: 1000,
+                dosage: "Uống 1 viên khi đau",
+                note: null,
+              },
+            ],
+          },
+        ],
+      });
+      expect(modelMocks.getPrescriptionsByUserId).toHaveBeenCalledWith(
+        101,
+        undefined,
+      );
     });
 
     it("bác sĩ xem chi tiết bệnh án của user khác", async () => {
@@ -607,6 +658,20 @@ describe("Patient API", () => {
       expect(response.body.count).toBe(1);
       expect(response.body.data[0].lab_request_id).toBe(901);
       expect(modelMocks.getLabResultsByUserId).toHaveBeenCalledWith(101, 501);
+    });
+
+    it("patient A xem đơn thuốc của hồ sơ thuộc user A", async () => {
+      const response = await request(app)
+        .get("/api/v1/patients/prescriptions")
+        .query({ patient_id: 501 })
+        .set("Authorization", `Bearer ${validToken()}`);
+
+      expect(response.status).toBe(200);
+      expect(response.body.data[0].prescription_id).toBe(1001);
+      expect(modelMocks.getPrescriptionsByUserId).toHaveBeenCalledWith(
+        101,
+        501,
+      );
     });
 
     it("sửa hồ sơ bệnh nhân không có endpoint → 404", async () => {

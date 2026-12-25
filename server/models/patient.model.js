@@ -139,10 +139,52 @@ const getLabResultsByUserId = async (userId, patientId) => {
   return rows;
 };
 
+const getPrescriptionsByUserId = async (userId, patientId) => {
+  const scope = getPatientScope(userId, patientId);
+  const [rows] = await db.query(
+    `SELECT prescription.prescription_id, prescription.record_id,
+            prescription.doctor_id, prescription.created_at,
+            IF(
+              COUNT(detail.detail_id) > 0,
+              JSON_ARRAYAGG(
+                JSON_OBJECT(
+                  'detail_id', detail.detail_id,
+                  'med_id', detail.med_id,
+                  'med_name', medicine.name,
+                  'quantity', detail.quantity,
+                  'unit_price', detail.unit_price,
+                  'dosage', detail.dosage,
+                  'note', detail.note
+                )
+              ),
+              JSON_ARRAY()
+            ) AS details
+     FROM prescriptions prescription
+     JOIN medical_records mr ON mr.record_id = prescription.record_id
+     JOIN patients p ON p.patient_id = mr.patient_id
+     LEFT JOIN prescription_details detail
+       ON detail.prescription_id = prescription.prescription_id
+     LEFT JOIN medicine ON medicine.med_id = detail.med_id
+     WHERE ${scope.where}
+     GROUP BY prescription.prescription_id
+     ORDER BY prescription.created_at DESC, prescription.prescription_id DESC`,
+    scope.values,
+  );
+
+  return rows.map((row) => ({
+    ...row,
+    details:
+      typeof row.details === "string"
+        ? JSON.parse(row.details)
+        : row.details,
+  }));
+};
+
 module.exports = {
   createPatient,
   getPatientsByUserId,
   getAppointmentsByUserId,
   getMedicalRecordsByUserId,
   getLabResultsByUserId,
+  getPrescriptionsByUserId,
 };

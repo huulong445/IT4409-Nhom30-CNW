@@ -52,16 +52,33 @@ const features = [
 ];
 
 const appointmentStatusLabels = {
-  PENDING: 'Chờ khám',
+  BOOKED: 'Đã đặt hẹn (chờ check-in)',
+  PENDING: 'Chờ check-in',
+  CHECKED_IN: 'Đã check-in (chờ khám)',
   IN_PROGRESS: 'Đang khám',
-  COMPLETED: 'Đã khám',
+  WAITING_LAB: 'Đang làm CLS',
+  LAB_READY: 'Đã có KQ CLS',
+  COMPLETED: 'Hoàn thành',
   CANCELLED: 'Đã hủy',
+  NO_SHOW: 'Vắng mặt',
+  LEFT_EARLY: 'Bỏ về giữa chừng',
+};
+
+const dispositionLabels = {
+  OUTPATIENT: 'Điều trị ngoại trú (kê đơn)',
+  PROCEDURE: 'Thủ thuật / Tiểu phẫu',
+  ADMIT: 'Nhập viện điều trị nội trú',
+  TRANSFER: 'Chuyển tuyến',
+  FOLLOW_UP: 'Hẹn tái khám / theo dõi thêm',
+  NO_DISEASE: 'Không phát hiện bệnh / Tư vấn',
 };
 
 const labStatusLabels = {
   REQUESTED: 'Đã tiếp nhận',
+  SAMPLE_COLLECTED: 'Đã lấy mẫu',
   PROCESSING: 'Đang xử lý',
   COMPLETED: 'Đã có kết quả',
+  SAMPLE_REJECTED: 'Cần lấy lại mẫu',
   CANCELLED: 'Đã hủy',
 };
 
@@ -107,9 +124,32 @@ export default function PatientHome() {
   const [dataLoading, setDataLoading] = useState(false);
   const [dataError, setDataError] = useState('');
   const [dataRefresh, setDataRefresh] = useState(0);
-  const [appointmentFilter, setAppointmentFilter] = useState('ALL');
   const [printAppointment, setPrintAppointment] = useState(null);
+  const [actionNotice, setActionNotice] = useState('');
+  const [cancellingId, setCancellingId] = useState(null);
   const ticketPrintTriggered = useRef(false);
+
+  const handleCancelAppointment = async (appointment) => {
+    const reason = window.prompt(
+      `Nhập lý do hủy lịch hẹn ${appointment.booking_code || '#' + appointment.appointment_id} (chỉ hủy trước giờ khám >= 2 giờ):`,
+      'Bận việc đột xuất',
+    );
+    if (reason === null) return;
+    setActionNotice('');
+    setDataError('');
+    setCancellingId(appointment.appointment_id);
+    try {
+      const res = await api.patch(`/patients/appointments/${appointment.appointment_id}/cancel`, {
+        cancel_reason: reason.trim() || 'Bệnh nhân hủy lịch',
+      });
+      setActionNotice(res.data?.message || 'Đã hủy lịch hẹn.');
+      setDataRefresh((n) => n + 1);
+    } catch (err) {
+      setDataError(err.response?.data?.message || 'Không thể hủy lịch hẹn.');
+    } finally {
+      setCancellingId(null);
+    }
+  };
 
   const isPatient = String(user?.role || '').toUpperCase() === 'PATIENT';
   const isPatientDataTab = Object.hasOwn(PATIENT_DATA_ENDPOINTS, activeTab);
@@ -208,13 +248,6 @@ export default function PatientHome() {
 
   const retryPatientData = () => setDataRefresh((current) => current + 1);
 
-  const filteredAppointments =
-    appointmentFilter === 'ALL'
-      ? patientData.appointments
-      : patientData.appointments.filter(
-          (appointment) => appointment.status === appointmentFilter,
-        );
-
   return (
     <div className="max-w-7xl mx-auto px-4 py-8 md:py-10 space-y-6">
       <div>
@@ -283,10 +316,10 @@ export default function PatientHome() {
             </h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               {features.map(({ id, title, description, icon: Icon }) => (
-                id === 'booking' || id === 'results' ? (
+                id === 'booking' ? (
                   <Link
                     key={id}
-                    to={id === 'booking' ? '/patient/booking' : '/patient/results'}
+                    to="/patient/booking"
                     className="group rounded-2xl border border-slate-200 bg-white p-5 text-left shadow-sm transition hover:border-blue-400 hover:shadow-md"
                   >
                     <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-blue-50 text-[#004282]">
@@ -295,7 +328,7 @@ export default function PatientHome() {
                     <h4 className="font-bold text-slate-900">{title}</h4>
                     <p className="mt-2 min-h-12 text-xs leading-relaxed text-slate-500">{description}</p>
                     <span className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-[#005baa]">
-                      {id === 'booking' ? 'Đặt khám' : 'Xem kết quả'} <ArrowRight size={14} />
+                      Đặt khám <ArrowRight size={14} />
                     </span>
                   </Link>
                 ) : (
@@ -336,32 +369,14 @@ export default function PatientHome() {
                 Dữ liệu từ tất cả hồ sơ bệnh nhân thuộc tài khoản của bạn.
               </p>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              {activeTab === 'appointments' && (
-                <label className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700">
-                  <span>Lọc lịch</span>
-                  <select
-                    value={appointmentFilter}
-                    onChange={(event) => setAppointmentFilter(event.target.value)}
-                    aria-label="Lọc lịch khám theo trạng thái"
-                    className="bg-transparent text-sm font-semibold text-[#004282] outline-none"
-                  >
-                    <option value="ALL">Tất cả</option>
-                    <option value="PENDING">Chờ khám</option>
-                    <option value="IN_PROGRESS">Đang khám</option>
-                    <option value="COMPLETED">Đã khám</option>
-                  </select>
-                </label>
-              )}
-              <button
-                type="button"
-                onClick={retryPatientData}
-                disabled={dataLoading || !isPatient}
-                className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-              >
-                <RefreshCw size={15} /> Làm mới
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={retryPatientData}
+              disabled={dataLoading || !isPatient}
+              className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            >
+              <RefreshCw size={15} /> Làm mới
+            </button>
           </div>
 
           {!isPatient ? (
@@ -379,39 +394,57 @@ export default function PatientHome() {
                 Thử tải lại
               </button>
             </div>
-          ) : (activeTab === 'appointments'
-              ? filteredAppointments.length
-              : patientData[activeTab].length) === 0 ? (
+          ) : patientData[activeTab].length === 0 ? (
             <p className="rounded-lg bg-slate-50 p-6 text-center text-sm text-slate-500">
-              {activeTab === 'appointments'
-                ? 'Không có lịch hẹn phù hợp với bộ lọc.'
-                : 'Chưa có dữ liệu để hiển thị.'}
+              Chưa có dữ liệu để hiển thị.
             </p>
           ) : activeTab === 'appointments' ? (
-            <div className="grid gap-3 md:grid-cols-2">
-              {filteredAppointments.map((appointment) => (
+            <div className="space-y-3">
+              {actionNotice && (
+                <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">
+                  {actionNotice}
+                </div>
+              )}
+              <div className="grid gap-3 md:grid-cols-2">
+              {patientData.appointments.map((appointment) => (
                 <article key={appointment.appointment_id} className="rounded-xl border border-slate-200 p-4">
                   <div className="flex items-start justify-between gap-3">
                     <div>
                       <h3 className="font-bold text-slate-900">{appointment.patient_name}</h3>
-                      <p className="mt-1 text-xs text-slate-500">Mã lịch hẹn #{appointment.appointment_id}</p>
+                      <p className="mt-1 text-xs text-slate-500">
+                        {appointment.booking_code || `Mã #${appointment.appointment_id}`}
+                        {appointment.queue_number ? ` · STT #${String(appointment.queue_number).padStart(2, '0')}` : ''}
+                        {appointment.visit_type === 'FOLLOW_UP' ? ' · Tái khám' : appointment.visit_type === 'WALK_IN' ? ' · Vãng lai' : ''}
+                      </p>
                     </div>
                     <div className="flex flex-col items-end gap-2">
                       <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${statusClass(appointment.status)}`}>
                         {appointmentStatusLabels[appointment.status] || appointment.status}
                       </span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setPrintAppointment({
-                            ...appointment,
-                            printed_on: new Date().toLocaleDateString('vi-VN'),
-                          })
-                        }
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 px-2.5 py-1.5 text-xs font-semibold text-[#004282] hover:bg-blue-50"
-                      >
-                        <Printer size={14} /> In phiếu khám
-                      </button>
+                      <div className="flex items-center gap-1.5">
+                        {['BOOKED', 'PENDING'].includes(appointment.status) && (
+                          <button
+                            type="button"
+                            disabled={cancellingId === appointment.appointment_id}
+                            onClick={() => handleCancelAppointment(appointment)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-2.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
+                          >
+                            Hủy lịch
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPrintAppointment({
+                              ...appointment,
+                              printed_on: new Date().toLocaleDateString('vi-VN'),
+                            })
+                          }
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 px-2.5 py-1.5 text-xs font-semibold text-[#004282] hover:bg-blue-50"
+                        >
+                          <Printer size={14} /> In phiếu khám
+                        </button>
+                      </div>
                     </div>
                   </div>
                   <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
@@ -434,6 +467,7 @@ export default function PatientHome() {
                   </dl>
                 </article>
               ))}
+              </div>
             </div>
           ) : activeTab === 'records' ? (
             <div className="space-y-3">
@@ -448,11 +482,18 @@ export default function PatientHome() {
                         {formatDate(record.appointment_date)} · Bác sĩ {record.doctor_name}
                       </p>
                     </div>
-                    {record.diagnosis_icd10 && (
-                      <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-800">
-                        ICD-10: {record.diagnosis_icd10}
-                      </span>
-                    )}
+                    <div className="flex items-center gap-2 flex-wrap">
+                      {record.diagnosis_icd10 && (
+                        <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-800">
+                          ICD-10: {record.diagnosis_icd10}{record.diagnosis_name ? ` — ${record.diagnosis_name}` : ''}
+                        </span>
+                      )}
+                      {record.disposition && (
+                        <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800">
+                          {dispositionLabels[record.disposition] || record.disposition}
+                        </span>
+                      )}
+                    </div>
                   </div>
                   <dl className="mt-4 space-y-3 text-sm">
                     {record.symptoms && (
@@ -471,6 +512,12 @@ export default function PatientHome() {
                       <div>
                         <dt className="font-semibold text-slate-700">Kết luận / ghi chú</dt>
                         <dd className="mt-1 whitespace-pre-wrap text-slate-600">{record.notes}</dd>
+                      </div>
+                    )}
+                    {record.follow_up_date && (
+                      <div className="rounded-lg bg-blue-50/70 p-2.5 text-xs text-blue-900">
+                        <strong>Lịch tái khám dự kiến:</strong> {formatDate(record.follow_up_date)}
+                        {record.follow_up_note ? ` — ${record.follow_up_note}` : ''}
                       </div>
                     )}
                     {!record.symptoms && !record.patient_notes && !record.notes && !record.diagnosis_icd10 && (

@@ -223,10 +223,19 @@ const getOwnLabResults = (req, res) =>
     "Lỗi server khi lấy kết quả xét nghiệm",
   );
 
+const getOwnPrescriptions = (req, res) =>
+  getOwnRecords(
+    req,
+    res,
+    patientModel.getPrescriptionsByUserId,
+    "Lỗi server khi lấy đơn thuốc",
+  );
+
 module.exports = {
   getOwnPatients,
   createPatient,
   getOwnAppointments,
   getOwnMedicalRecords,
   getOwnLabResults,
+  getOwnPrescriptions,
 };

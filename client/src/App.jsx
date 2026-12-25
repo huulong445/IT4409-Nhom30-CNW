@@ -10,13 +10,12 @@ import AuthLayout from './layouts/AuthLayout';
 // Patient pages
 import PatientLayout from './layouts/PatientLayout';
 import PatientHome from './pages/patient/PatientHome';
-import PatientFamily from './pages/patient/PatientFamily';
-import PatientResults from './pages/patient/PatientResults';
 
 // Doctor pages
 import DoctorQueue from './pages/doctor/DoctorQueue';
 import ExaminationRoom from './pages/doctor/ExaminationRoom';
 import DoctorPrescriptions from './pages/doctor/DoctorPrescriptions';
+import DoctorLabs from './pages/doctor/DoctorLabs';
 import DoctorSchedule from './pages/doctor/DoctorSchedule';
 
 // Paraclinical pages
@@ -59,6 +58,7 @@ function App() {
             <Route index element={<DoctorQueue />} />
             <Route path="exam" element={<ExaminationRoom />} />
             <Route path="prescriptions" element={<DoctorPrescriptions />} />
+            <Route path="labs" element={<DoctorLabs />} />
             <Route path="schedule" element={<DoctorSchedule />} />
             <Route path="profile" element={<Profile />} />
           </Route>
@@ -94,9 +94,6 @@ function App() {
           <Route path="/patient" element={<PatientLayout />}>
             <Route index element={<PatientHome />} />
             <Route path="booking" element={<PatientBooking />} />
-            <Route path="family" element={<PatientFamily />} />
-            <Route path="results" element={<PatientResults />} />
-            <Route path="results/:recordId" element={<PatientResults />} />
             <Route path="profile" element={<Profile />} />
           </Route>
 

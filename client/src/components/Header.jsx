@@ -5,8 +5,12 @@ import {
   PhoneCall,
   MapPin,
   Bell,
+  Shield,
+  Stethoscope,
+  FlaskConical,
   User,
   LogOut,
+  ChevronDown,
 } from "lucide-react";
 
 const Header = () => {
@@ -50,7 +54,7 @@ const Header = () => {
       </div>
 
       {/* Main Header */}
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-2.5 sm:gap-4 sm:px-4 md:px-8">
+      <div className="max-w-7xl mx-auto px-4 md:px-8 py-2.5 flex items-center justify-between">
         {/* Logo & Brand Identity */}
         <Link
           to={
@@ -62,7 +66,7 @@ const Header = () => {
                   ? "/receptionist"
                   : "/doctor"
           }
-          className="group flex min-w-0 items-center gap-2 sm:gap-3"
+          className="flex items-center gap-3 group"
         >
           <div className="w-11 h-11 rounded-lg bg-white p-1 flex items-center justify-center shadow-sm shrink-0">
             <img
@@ -77,7 +81,7 @@ const Header = () => {
                 BỆNH VIỆN BÁCH KHOA
               </h1>
             </div>
-            <p className="hidden text-xs font-medium tracking-wide text-blue-200 sm:block">
+            <p className="text-xs text-blue-200 font-medium tracking-wide">
               {user.role === "ADMIN"
                 ? "Hệ thống Quản trị & Điều hành Bệnh viện (Admin Portal)"
                 : (user.role === "PARACLINICAL" || user.role === "LAB_TECH")
@@ -90,14 +94,14 @@ const Header = () => {
         </Link>
 
         {/* User Profile & Actions */}
-        <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+        <div className="flex items-center gap-3">
           {/* Notification Button */}
-          <span className="hidden p-2 text-blue-200 sm:block" title="Thông báo hệ thống: chưa tích hợp API">
+          <span className="p-2 text-blue-200" title="Thông báo hệ thống: chưa tích hợp API">
             <Bell className="w-5 h-5" />
           </span>
 
           {/* User info card */}
-          <div className="flex items-center gap-2 border-blue-700/60 sm:gap-3 sm:border-l sm:pl-3">
+          <div className="flex items-center gap-3 pl-3 border-l border-blue-700/60">
             {user.avatar ? <img
               src={user.avatar}
               alt={user.fullName || user.username}
@@ -119,26 +123,24 @@ const Header = () => {
               </div>
             </div>
 
-            <Link
-              to={
-                user.role === "ADMIN"
-                  ? "/admin/profile"
-                  : user.role === "DOCTOR"
-                    ? "/doctor/profile"
-                    : "/paraclinical/profile"
-              }
-              aria-label="Hồ sơ"
-              className="flex min-h-10 min-w-10 items-center justify-center gap-1.5 rounded-lg border border-blue-700 px-2 py-2 text-xs font-semibold text-white hover:bg-blue-800 sm:px-3"
-            >
-              <User size={16} />
-              <span className="hidden sm:inline">Hồ sơ</span>
-            </Link>
+      <Link
+        to={
+          user.role === "ADMIN"
+            ? "/admin/profile"
+            : user.role === "DOCTOR"
+            ? "/doctor/profile"
+            : "/paraclinical/profile"
+        }
+        className="flex items-center gap-1.5 rounded-lg border border-blue-700 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-800"
+      >
+        <User size={16} />
+        Hồ sơ
+      </Link>
 
             {/* Logout button */}
             <button
               onClick={handleLogout}
-              aria-label="Đăng xuất"
-              className="flex min-h-10 min-w-10 items-center justify-center gap-1.5 rounded-lg border border-blue-700/60 bg-blue-900/80 p-2 text-xs font-semibold text-blue-200 transition hover:bg-red-600/90 hover:text-white sm:ml-2"
+              className="ml-2 p-2 rounded-lg bg-blue-900/80 hover:bg-red-600/90 text-blue-200 hover:text-white transition flex items-center gap-1.5 text-xs font-semibold border border-blue-700/60"
               title="Đăng xuất khỏi tài khoản"
             >
               <LogOut className="w-4 h-4" />
