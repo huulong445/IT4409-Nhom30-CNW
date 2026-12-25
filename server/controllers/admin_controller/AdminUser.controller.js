@@ -75,6 +75,14 @@ const createUserByAdmin = async (req, res) => {
       });
     }
 
+    const phoneRegex = /^0\d{9}$/;
+    if (!phoneRegex.test(phone_number.trim())) {
+      return res.status(400).json({
+        success: false,
+        message: "Số điện thoại không đúng định dạng!",
+      });
+    }
+
     const normalizedRole = role.toUpperCase();
     if (!ALLOWED_ROLES.includes(normalizedRole)) {
       return res.status(400).json({
@@ -225,6 +233,16 @@ const updateUser = async (req, res) => {
 
         data[field] = req.body[field].trim();
       }
+    }
+
+    if (
+      data.phone !== undefined &&
+      !/^0\d{9}$/.test(data.phone)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Số điện thoại không đúng định dạng!",
+      });
     }
 
     if (data.role && !ALLOWED_ROLES.includes(data.role)) {
