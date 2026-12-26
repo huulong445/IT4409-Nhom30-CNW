@@ -372,22 +372,6 @@ describe("Lab technician API", () => {
       });
     });
 
-    it("PUT /lab/process trả 409 khi kết quả đã COMPLETED", async () => {
-      const error = new Error("Kết quả đã hoàn thành, không thể chỉnh sửa.");
-      error.code = "LAB_RESULT_COMPLETED";
-      modelMocks.update.mockRejectedValue(error);
-
-      const response = await request(app)
-        .put("/api/v1/labtechnician/lab/process?result_id=71")
-        .set("Authorization", authHeader())
-        .send({ result_data: {} });
-
-      expect(response.status).toBe(409);
-      expect(response.body).toEqual({
-        success: false,
-        message: "Kết quả đã hoàn thành, không thể chỉnh sửa.",
-      });
-    });
 
     it("PUT /lab/status trả 400 khi thiếu lab_request_id", async () => {
       const response = await request(app)

@@ -403,7 +403,7 @@ export default function PatientBooking() {
         throw new Error(response.data?.message || "Không tạo được lịch hẹn");
       }
       setSuccess(
-        `Đặt lịch thành công. Mã lịch hẹn: ${response.data.data.appointment_id}.`,
+        `Đặt lịch thành công. Mã lịch hẹn: ${response.data.data.appointment_id}.${response.data.data.queue_number ? ` Số thứ tự dự kiến: #${response.data.data.queue_number}.` : ""}`,
       );
     } catch (requestError) {
       setError(
@@ -1107,10 +1107,22 @@ export default function PatientBooking() {
                                 );
                                 if (!periodShifts.length) return null;
                                 const slots = periodShifts.flatMap((shift) =>
-                                  (shift.available_slots || []).map((time) => ({
-                                    ...shift,
-                                    time,
-                                  })),
+                                  (shift.available_slots || [])
+                                    .map((slot) => ({
+                                      ...shift,
+                                      time: typeof slot === "string" ? slot : slot.time,
+                                      remaining:
+                                        typeof slot === "string" ? null : slot.remaining,
+                                      predicted_queue_number:
+                                        typeof slot === "string"
+                                          ? null
+                                          : slot.predicted_queue_number,
+                                    }))
+                                    .filter(
+                                      (slot) =>
+                                        slot.remaining === null ||
+                                        Number(slot.remaining) > 0,
+                                    ),
                                 );
                                 return (
                                   <div key={period}>
@@ -1148,7 +1160,12 @@ export default function PatientBooking() {
                                                   : "border-slate-200 text-slate-700 hover:border-blue-400 hover:bg-blue-50"
                                               }`}
                                             >
-                                              {formatTime(slot.time)}
+                                              <span>{formatTime(slot.time)}</span>
+                                              {slot.remaining && (
+                                                <span className="block text-[10px] font-medium opacity-80">
+                                                  Còn {slot.remaining} · STT #{slot.predicted_queue_number}
+                                                </span>
+                                              )}
                                             </button>
                                           );
                                         })}

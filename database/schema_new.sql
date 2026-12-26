@@ -156,7 +156,11 @@ CREATE TABLE medical_records (
     patient_id INT NOT NULL,
     doctor_id INT NOT NULL,
     symptoms TEXT, -- Triệu chứng lâm sàng
+    preliminary_diagnosis TEXT NULL,
     diagnosis_icd10 VARCHAR(20), -- Mã chẩn đoán quốc tế ICD-10
+    exam_notes TEXT NULL,
+    diagnosis_details TEXT NULL,
+    doctor_advice TEXT NULL,
     notes TEXT,
     patient_notes TEXT,
     vital_signs JSON NULL,

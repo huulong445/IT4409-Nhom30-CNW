@@ -631,6 +631,9 @@ const ExaminationRoom = () => {
           setPreliminaryDiagnosis((prev) => prev || detail.preliminary_diagnosis || "");
           setSelectedIcd((prev) => prev || detail.diagnosis_icd10 || "");
           setPatientNotes((prev) => prev || detail.patient_notes || "");
+          setExamNotes((prev) => prev || detail.exam_notes || detail.notes || "");
+          setDiagnosisDetails((prev) => prev || detail.diagnosis_details || "");
+          setDoctorAdvice((prev) => prev || detail.doctor_advice || "");
           if (detail.disposition) setDisposition(detail.disposition);
           if (detail.follow_up_date) setFollowUpDate(String(detail.follow_up_date).slice(0, 10));
           if (detail.follow_up_note) setFollowUpNote(detail.follow_up_note);
@@ -650,8 +653,6 @@ const ExaminationRoom = () => {
               ? { ...EMPTY_VITALS, ...savedVitals }
               : EMPTY_VITALS,
           );
-          // Backend chỉ lưu một trường notes; giữ nguyên nội dung khi chỉnh sửa.
-          setExamNotes((prev) => prev || detail.notes || "");
         } else {
           setVitals(EMPTY_VITALS);
         }
@@ -920,6 +921,9 @@ const ExaminationRoom = () => {
       symptoms: symptoms.trim(),
       preliminary_diagnosis: preliminaryDiagnosis.trim() || null,
       diagnosis_icd10: selectedIcd.trim(),
+      exam_notes: examNotes.trim() || null,
+      diagnosis_details: diagnosisDetails.trim() || null,
+      doctor_advice: doctorAdvice.trim() || null,
       vital_signs: vitals,
       patient_notes: patientNotes.trim() || null,
       disposition: disposition || null,
@@ -929,13 +933,18 @@ const ExaminationRoom = () => {
       transfer_reason: transferReason.trim() || null,
       allergies: patientAllergies.trim() || null,
       medical_history: patientHistory.trim() || null,
-      notes: [examNotes.trim(), diagnosisDetails.trim(), doctorAdvice.trim()]
-        .filter(Boolean)
-        .join("\n\n"),
+      notes: examNotes.trim(),
     };
 
-    if (!medicalRecord.symptoms || !medicalRecord.diagnosis_icd10) {
-      setSaveError("Vui lòng nhập triệu chứng và mã chẩn đoán ICD-10.");
+    if (
+      !medicalRecord.symptoms ||
+      !medicalRecord.exam_notes ||
+      !medicalRecord.preliminary_diagnosis ||
+      !medicalRecord.diagnosis_icd10
+    ) {
+      setSaveError(
+        "Vui lòng nhập triệu chứng, khám lâm sàng, chẩn đoán sơ bộ và mã chẩn đoán ICD-10.",
+      );
       return;
     }
 
@@ -949,6 +958,9 @@ const ExaminationRoom = () => {
               symptoms: medicalRecord.symptoms,
               preliminary_diagnosis: medicalRecord.preliminary_diagnosis,
               diagnosis_icd10: medicalRecord.diagnosis_icd10,
+              exam_notes: medicalRecord.exam_notes,
+              diagnosis_details: medicalRecord.diagnosis_details,
+              doctor_advice: medicalRecord.doctor_advice,
               vital_signs: medicalRecord.vital_signs,
               patient_notes: medicalRecord.patient_notes,
               disposition: medicalRecord.disposition,
@@ -2256,7 +2268,7 @@ const ExaminationRoom = () => {
 
             <div>
               <label className="text-xs font-semibold text-slate-700 block mb-1">
-                Lý do vào viện & Diễn biến bệnh:
+                Lý do vào viện & Diễn biến bệnh: <span className="text-red-600">*</span>
               </label>
               <textarea
                 rows={2}
@@ -2270,7 +2282,7 @@ const ExaminationRoom = () => {
             <div>
               <label className="text-xs font-semibold text-slate-700 block mb-1">
                 Khám lâm sàng các cơ quan (Tuần hoàn, Hô hấp, Tiêu hóa, Thần
-                kinh...):
+                kinh...): <span className="text-red-600">*</span>
               </label>
               <textarea
                 rows={3}
@@ -2285,7 +2297,7 @@ const ExaminationRoom = () => {
             <div className="p-4 rounded-xl bg-blue-50/60 border border-blue-100 space-y-3">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <label className="text-xs font-bold text-[#004282] uppercase tracking-wide">
-                  Chẩn Đoán Bệnh & Mã ICD-10 Chính:
+                  Chẩn Đoán Bệnh & Mã ICD-10 Chính: <span className="text-red-600">*</span>
                 </label>
                 <div className="flex items-center gap-2">
                   <span className="text-xs text-slate-500">Mã ICD-10:</span>
@@ -2311,7 +2323,7 @@ const ExaminationRoom = () => {
                 value={preliminaryDiagnosis}
                 onChange={(e) => setPreliminaryDiagnosis(e.target.value)}
                 disabled={isRecordLocked}
-                placeholder="Chẩn đoán sơ bộ (trước khi có CLS)..."
+                placeholder="Chẩn đoán sơ bộ (trước khi có CLS)... *"
                 className="w-full p-2 text-xs text-slate-700 bg-white border border-blue-200 rounded-xl"
               />
 
@@ -2381,7 +2393,7 @@ const ExaminationRoom = () => {
 
             <div>
               <label className="text-xs font-bold text-slate-700 block mb-1">
-                Hướng xử trí bắt buộc trước khi hoàn tất lượt khám:
+                Hướng xử trí bắt buộc trước khi hoàn tất lượt khám: <span className="text-red-600">*</span>
               </label>
               <select
                 value={disposition}

@@ -69,7 +69,7 @@ const DoctorQueue = () => {
             }
           }
 
-          const rawStatus = item.status || "CHECKED_IN";
+          const rawStatus = item.status || item.raw_status || "PENDING";
           return {
             id: item.patient_id,
             appointmentId: item.appointment_id,

@@ -1,4 +1,10 @@
 const db = require("../config/db.config");
+const WALK_IN_SLOT_CAPACITY = 3;
+
+const timeToMinutes = (value) => {
+  const [hours, minutes] = String(value).slice(0, 5).split(":").map(Number);
+  return hours * 60 + minutes;
+};
 
 const searchPatients = async (query) => {
   const pattern = `%${query}%`;
@@ -147,14 +153,110 @@ const createWalkIn = async ({
       selectedRoomId = rooms[0].room_id;
     }
 
-    const [queueRows] = await connection.query(
-      `SELECT COALESCE(MAX(queue_number), 0) AS max_queue
+    const [shifts] = await connection.query(
+      `SELECT sh.start_time, sh.end_time
+       FROM staff_shifts ss
+       JOIN shifts sh ON sh.shift_id = ss.shift_id
+       WHERE ss.staff_id = ?
+         AND ss.room_id = ?
+         AND ss.work_date = CURRENT_DATE()
+       FOR UPDATE`,
+      [doctor_id, selectedRoomId],
+    );
+    if (shifts.length === 0) {
+      const error = new Error("Bác sĩ không có ca trực trong ngày.");
+      error.code = "DOCTOR_SLOT_UNAVAILABLE";
+      throw error;
+    }
+
+    const now = new Date();
+    const currentMinute = now.getHours() * 60 + now.getMinutes();
+    let nextMinute = null;
+    const uniqueDailyMinutes = new Set();
+    shifts.forEach((shift) => {
+      const start = timeToMinutes(shift.start_time);
+      const end = timeToMinutes(shift.end_time);
+      if (end <= start) return;
+      for (let minute = start; minute + 15 <= end; minute += 15) {
+        uniqueDailyMinutes.add(minute);
+        if (
+          minute >= currentMinute &&
+          (nextMinute === null || minute < nextMinute)
+        ) {
+          nextMinute = minute;
+        }
+      }
+    });
+
+    if (nextMinute === null) {
+      const error = new Error("Bác sĩ đã hết khung giờ khám trong ngày.");
+      error.code = "DOCTOR_DAILY_LIMIT";
+      throw error;
+    }
+
+    const [existingAppointments] = await connection.query(
+      `SELECT appointment_time, room_id
        FROM appointments
        WHERE doctor_id = ?
-         AND appointment_date = CURRENT_DATE()`,
+         AND appointment_date = CURRENT_DATE()
+         AND status <> 'CANCELLED'
+       FOR UPDATE`,
       [doctor_id],
     );
-    const queueNumber = Number(queueRows[0].max_queue) + 1;
+    while (nextMinute !== null) {
+      const slotCount = existingAppointments.filter(
+        (appointment) =>
+          timeToMinutes(appointment.appointment_time) === nextMinute,
+      ).length;
+      const roomCount = existingAppointments.filter(
+        (appointment) =>
+          timeToMinutes(appointment.appointment_time) === nextMinute &&
+          Number(appointment.room_id) === Number(selectedRoomId),
+      ).length;
+      if (
+        slotCount < WALK_IN_SLOT_CAPACITY &&
+        roomCount < WALK_IN_SLOT_CAPACITY
+      ) break;
+      const allMinutes = Array.from(uniqueDailyMinutes).sort((a, b) => a - b);
+      const index = allMinutes.indexOf(nextMinute);
+      nextMinute =
+        index >= 0 && index + 1 < allMinutes.length
+          ? allMinutes[index + 1]
+          : null;
+    }
+    if (nextMinute === null) {
+      const error = new Error("Không còn khung giờ trống trong ngày.");
+      error.code = "DOCTOR_DAILY_LIMIT";
+      throw error;
+    }
+
+    const dailyCapacity =
+      uniqueDailyMinutes.size * WALK_IN_SLOT_CAPACITY;
+    if (existingAppointments.length >= dailyCapacity) {
+      const error = new Error("Bác sĩ đã đạt giới hạn số bệnh nhân trong ngày.");
+      error.code = "DOCTOR_DAILY_LIMIT";
+      throw error;
+    }
+
+    const appointmentTime = `${String(Math.floor(nextMinute / 60)).padStart(2, "0")}:${String(
+      nextMinute % 60,
+    ).padStart(2, "0")}:00`;
+
+    const orderedDailyMinutes = Array.from(uniqueDailyMinutes).sort(
+      (a, b) => a - b,
+    );
+    const slotIndex = orderedDailyMinutes.indexOf(nextMinute);
+    if (slotIndex < 0) {
+      const error = new Error("Không xác định được khung giờ.");
+      error.code = "DOCTOR_SLOT_UNAVAILABLE";
+      throw error;
+    }
+    const slotCount = existingAppointments.filter(
+      (appointment) =>
+        timeToMinutes(appointment.appointment_time) === nextMinute,
+    ).length;
+    const queueNumber =
+      slotIndex * WALK_IN_SLOT_CAPACITY + slotCount + 1;
 
     const [result] = await connection.query(
       `INSERT INTO appointments
@@ -162,12 +264,13 @@ const createWalkIn = async ({
          appointment_time, status, queue_number,
          visit_type, reason, receptionist_id, check_in_at)
        VALUES
-        (?, ?, ?, CURRENT_DATE(), CURRENT_TIME(), 'WAITING', ?, 'WALK_IN',
+         (?, ?, ?, CURRENT_DATE(), ?, 'WAITING', ?, 'WALK_IN',
          ?, ?, CURRENT_TIMESTAMP)`,
       [
         patient_id,
         doctor_id,
         selectedRoomId,
+        appointmentTime,
         queueNumber,
         reason,
         receptionist_id,
@@ -236,25 +339,14 @@ const checkInAppointment = async ({
       "SELECT staff_id FROM staff WHERE staff_id = ? FOR UPDATE",
       [appointments[0].doctor_id],
     );
-    const [queueRows] = await connection.query(
-      `SELECT COALESCE(MAX(queue_number), 0) AS max_queue
-       FROM appointments
-       WHERE doctor_id = ?
-         AND appointment_date = CURRENT_DATE()`,
-      [appointments[0].doctor_id],
-    );
-    const queueNumber = Number(queueRows[0].max_queue) + 1;
-
     await connection.query(
       `UPDATE appointments
        SET status = 'WAITING',
-           queue_number = ?,
            receptionist_id = ?,
            check_in_at = CURRENT_TIMESTAMP
        WHERE appointment_id = ?
          AND status = 'PENDING'`,
       [
-        queueNumber,
         receptionist_id,
         appointment_id,
       ],

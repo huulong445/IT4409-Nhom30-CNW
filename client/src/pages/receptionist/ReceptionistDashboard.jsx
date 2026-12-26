@@ -411,6 +411,11 @@ export default function ReceptionistDashboard() {
               <div className="text-sm text-slate-700 mt-1">
                 {queueResult.patient_name} · {queueResult.doctor_name}
               </div>
+              {queueResult.appointment_time && (
+                <div className="text-xs text-slate-600 mt-1">
+                  Khung giờ gần nhất: {String(queueResult.appointment_time).slice(0, 5)}
+                </div>
+              )}
               <div className="text-xs text-slate-500">
                 Trạng thái: {queueResult.status}
               </div>

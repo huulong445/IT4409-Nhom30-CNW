@@ -8,7 +8,23 @@ const getWaitingPatientsByDoctorAndDate = async (doctor_id, date) => {
             a.appointment_id, 
             DATE_FORMAT(a.appointment_date, '%Y-%m-%d') AS appointment_date,
             a.appointment_time, 
-            a.status,
+            a.status AS raw_status,
+            CASE
+                WHEN a.status = 'COMPLETED' THEN 'COMPLETED'
+                WHEN a.status = 'IN_PROGRESS' AND lab_stats.lab_total > 0
+                    AND lab_stats.lab_completed < lab_stats.lab_total
+                    THEN 'WAITING_LAB'
+                WHEN a.status = 'IN_PROGRESS' AND lab_stats.lab_total > 0
+                    AND lab_stats.lab_completed = lab_stats.lab_total
+                    THEN 'LAB_READY'
+                WHEN a.status = 'IN_PROGRESS' THEN 'IN_PROGRESS'
+                WHEN a.status = 'WAITING' THEN 'WAITING'
+                ELSE 'PENDING'
+            END AS status,
+            a.queue_number,
+            a.visit_type,
+            a.reason,
+            u.phone,
             a.room_id,
             a.created_at,
             p.patient_id, 
@@ -16,17 +32,37 @@ const getWaitingPatientsByDoctorAndDate = async (doctor_id, date) => {
             p.dob, 
             p.gender, 
             p.insurance_number,
+            COALESCE(lab_stats.lab_total, 0) AS lab_total,
+            COALESCE(lab_stats.lab_completed, 0) AS lab_completed,
+            COALESCE(lab_stats.has_critical_lab, 0) AS has_critical_lab,
             EXISTS (
                 SELECT 1
                 FROM medical_records mr
                 WHERE mr.appointment_id = a.appointment_id
-            ) AS has_medical_record
+            ) AS has_medical_record,
+            mr.record_id
         FROM appointments a
         JOIN patients p ON a.patient_id = p.patient_id
+        LEFT JOIN users u ON u.user_id = p.user_id
+        LEFT JOIN medical_records mr ON mr.appointment_id = a.appointment_id
+        LEFT JOIN (
+            SELECT lr.record_id,
+                   COUNT(*) AS lab_total,
+                   SUM(CASE WHEN lr.status = 'COMPLETED' THEN 1 ELSE 0 END) AS lab_completed,
+                   MAX(CASE WHEN result.result_id IS NOT NULL AND result.result_data LIKE '%critical%' THEN 1 ELSE 0 END) AS has_critical_lab
+            FROM lab_requests lr
+            LEFT JOIN lab_results result ON result.lab_request_id = lr.lab_request_id
+            WHERE lr.status <> 'CANCELLED'
+            GROUP BY lr.record_id
+        ) lab_stats ON lab_stats.record_id = mr.record_id
         WHERE a.doctor_id = ? 
           AND a.appointment_date = ?
-          AND a.status = 'WAITING'
-        ORDER BY a.queue_number ASC, a.created_at ASC
+          AND a.status <> 'CANCELLED'
+        ORDER BY
+            CASE WHEN a.queue_number IS NULL THEN 1 ELSE 0 END,
+            a.queue_number ASC,
+            a.appointment_time ASC,
+            a.created_at ASC
     `;
     const [rows] = await db.query(query, [doctor_id, date]);
     return rows;

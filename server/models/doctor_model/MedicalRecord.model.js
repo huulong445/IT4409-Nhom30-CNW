@@ -107,7 +107,11 @@ const MedicalRecordModel = {
         patient_id,
         doctor_id,
         symptoms,
+        preliminary_diagnosis,
         diagnosis_icd10,
+        exam_notes,
+        diagnosis_details,
+        doctor_advice,
         notes,
         patient_notes,
         vital_signs,
@@ -117,8 +121,9 @@ const MedicalRecordModel = {
         assertPositiveInteger(patient_id, "patient_id");
         assertPositiveInteger(doctor_id, "doctor_id");
         assertRequiredText(symptoms, "symptoms");
+        assertRequiredText(preliminary_diagnosis, "preliminary_diagnosis");
         assertRequiredText(diagnosis_icd10, "diagnosis_icd10");
-        assertRequiredText(notes, "notes");
+        assertRequiredText(exam_notes, "exam_notes");
         if (vital_signs !== undefined && vital_signs !== null &&
             (typeof vital_signs !== "object" || Array.isArray(vital_signs))) {
             throw createMedicalRecordError("VALIDATION_ERROR", "vital_signs phải là object JSON");
@@ -164,15 +169,21 @@ const MedicalRecordModel = {
 
             const [result] = await connection.query(
                 `INSERT INTO medical_records
-                    (appointment_id, patient_id, doctor_id, symptoms, diagnosis_icd10, notes, patient_notes, vital_signs)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+                    (appointment_id, patient_id, doctor_id, symptoms, preliminary_diagnosis,
+                     diagnosis_icd10, exam_notes, diagnosis_details, doctor_advice,
+                     notes, patient_notes, vital_signs)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
                 [
                     appointment_id,
                     patient_id,
                     appointmentInfo.staffId,
                     symptoms,
+                    preliminary_diagnosis,
                     diagnosis_icd10,
-                    notes,
+                    exam_notes,
+                    diagnosis_details ?? null,
+                    doctor_advice ?? null,
+                    notes ?? exam_notes,
                     patient_notes ?? null,
                     vital_signs == null ? null : JSON.stringify(vital_signs),
                 ],
@@ -306,10 +317,12 @@ const MedicalRecordModel = {
     return rows;
     },
 
-    update: async (record_id, { symptoms, diagnosis_icd10, notes, patient_notes, vital_signs, currentUserId }) => {
+    update: async (record_id, { symptoms, preliminary_diagnosis, diagnosis_icd10, exam_notes, diagnosis_details, doctor_advice, notes, patient_notes, vital_signs, currentUserId }) => {
         assertPositiveInteger(record_id, "record_id");
         if (symptoms !== undefined) assertRequiredText(symptoms, "symptoms");
+        if (preliminary_diagnosis !== undefined) assertRequiredText(preliminary_diagnosis, "preliminary_diagnosis");
         if (diagnosis_icd10 !== undefined) assertRequiredText(diagnosis_icd10, "diagnosis_icd10");
+        if (exam_notes !== undefined) assertRequiredText(exam_notes, "exam_notes");
         if (notes !== undefined) assertRequiredText(notes, "notes");
         if (patient_notes !== undefined && patient_notes !== null &&
             typeof patient_notes !== "string") {
@@ -355,9 +368,27 @@ const MedicalRecordModel = {
                 fields.push("symptoms = ?");
                 values.push(symptoms);
             }
+            if (preliminary_diagnosis !== undefined) {
+                fields.push("preliminary_diagnosis = ?");
+                values.push(preliminary_diagnosis);
+            }
             if (diagnosis_icd10 !== undefined) {
                 fields.push("diagnosis_icd10 = ?");
                 values.push(diagnosis_icd10);
+            }
+            if (exam_notes !== undefined) {
+                fields.push("exam_notes = ?");
+                values.push(exam_notes);
+                fields.push("notes = ?");
+                values.push(exam_notes);
+            }
+            if (diagnosis_details !== undefined) {
+                fields.push("diagnosis_details = ?");
+                values.push(diagnosis_details);
+            }
+            if (doctor_advice !== undefined) {
+                fields.push("doctor_advice = ?");
+                values.push(doctor_advice);
             }
             if (notes !== undefined) {
                 fields.push("notes = ?");

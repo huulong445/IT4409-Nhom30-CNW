@@ -1,4 +1,5 @@
 const db = require("../config/db.config");
+const MAX_PATIENTS_PER_SLOT = 3;
 
 const timeToMinutes = (value) => {
   const [hours, minutes] = String(value).slice(0, 5).split(":").map(Number);
@@ -155,28 +156,73 @@ const createAppointment = async ({
       throw error;
     }
 
-    const [occupiedSlots] = await connection.query(
-      `SELECT appointment_id
+    const [slotBookings] = await connection.query(
+      `SELECT appointment_id, doctor_id, room_id
        FROM appointments
        WHERE appointment_date = ?
-         AND appointment_time = ?
+           AND TIME_FORMAT(appointment_time, '%H:%i') = TIME_FORMAT(?, '%H:%i')
          AND status <> 'CANCELLED'
-         AND (doctor_id = ? OR room_id = ?)
-       LIMIT 1
-       FOR UPDATE`,
-      [appointment_date, appointment_time, doctor_id, room_id],
+         FOR UPDATE`,
+      [appointment_date, appointment_time],
     );
-    if (occupiedSlots.length > 0) {
+    const doctorSlotCount = slotBookings.filter(
+      (booking) => Number(booking.doctor_id) === doctor_id,
+    ).length;
+    const roomSlotCount = slotBookings.filter(
+      (booking) => Number(booking.room_id) === room_id,
+    ).length;
+    if (
+      doctorSlotCount >= MAX_PATIENTS_PER_SLOT ||
+      roomSlotCount >= MAX_PATIENTS_PER_SLOT
+    ) {
       const error = new Error("APPOINTMENT_SLOT_TAKEN");
       error.code = "APPOINTMENT_SLOT_TAKEN";
       throw error;
     }
 
+    const uniqueDailySlots = new Set();
+    shifts.forEach((shift) => {
+      const start = timeToMinutes(shift.start_time);
+      const end = timeToMinutes(shift.end_time);
+      for (let minute = start; minute + 15 <= end; minute += 15) {
+          uniqueDailySlots.add(minute);
+      }
+    });
+    const dailyCapacity = uniqueDailySlots.size * MAX_PATIENTS_PER_SLOT;
+    const [dailyBookings] = await connection.query(
+      `SELECT COUNT(*) AS booking_count
+         FROM appointments
+         WHERE doctor_id = ?
+           AND appointment_date = ?
+           AND status <> 'CANCELLED'
+         FOR UPDATE`,
+      [doctor_id, appointment_date],
+    );
+    const dailyCount = Number(dailyBookings[0]?.booking_count || 0);
+    if (dailyCount >= dailyCapacity) {
+      const error = new Error("DOCTOR_DAILY_LIMIT");
+      error.code = "DOCTOR_DAILY_LIMIT";
+      throw error;
+    }
+
+    const orderedDailyMinutes = Array.from(uniqueDailySlots).sort(
+      (a, b) => a - b,
+    );
+    const slotIndex = orderedDailyMinutes.indexOf(requestedMinute);
+    if (slotIndex < 0) {
+      const error = new Error("DOCTOR_SLOT_UNAVAILABLE");
+      error.code = "DOCTOR_SLOT_UNAVAILABLE";
+      throw error;
+    }
+    const queueNumber =
+      slotIndex * MAX_PATIENTS_PER_SLOT + doctorSlotCount + 1;
+
     const [result] = await connection.query(
       `INSERT INTO appointments
-        (patient_id, doctor_id, room_id, appointment_date, appointment_time)
-       VALUES (?, ?, ?, ?, ?)`,
-      [patient_id, doctor_id, room_id, appointment_date, appointment_time],
+        (patient_id, doctor_id, room_id, appointment_date, appointment_time,
+         status, queue_number, visit_type)
+       VALUES (?, ?, ?, ?, ?, 'PENDING', ?, 'BOOKED')`,
+      [patient_id, doctor_id, room_id, appointment_date, appointment_time, queueNumber],
     );
     await connection.query(
       `INSERT INTO medical_records
@@ -188,7 +234,8 @@ const createAppointment = async ({
     const [appointments] = await connection.query(
       `SELECT a.appointment_id, a.patient_id, p.full_name AS patient_name,
               a.doctor_id, s.full_name AS doctor_name, a.room_id, r.room_name,
-              a.appointment_date, a.appointment_time, a.status, a.created_at
+              a.appointment_date, a.appointment_time, a.status, a.queue_number,
+              a.visit_type, a.created_at
        FROM appointments a
        JOIN patients p ON p.patient_id = a.patient_id
        JOIN staff s ON s.staff_id = a.doctor_id
@@ -263,18 +310,27 @@ const getDoctorAvailabilityByDate = async (appointment_date, filters = {}) => {
        AND status <> 'CANCELLED'`,
     [appointment_date],
   );
-  const bookedDoctors = new Set(
-    appointments.map(
-      (appointment) =>
-        `${appointment.doctor_id}:${appointment.appointment_time}`,
-    ),
-  );
-  const bookedRooms = new Set(
-    appointments.map(
-      (appointment) =>
-        `${appointment.room_id}:${appointment.appointment_time}`,
-    ),
-  );
+  const doctorSlotCounts = new Map();
+  const roomSlotCounts = new Map();
+  const dailyDoctorCounts = new Map();
+  appointments.forEach((appointment) => {
+    const doctorSlotKey =
+      `${appointment.doctor_id}:${appointment.appointment_time}`;
+    const roomSlotKey =
+      `${appointment.room_id}:${appointment.appointment_time}`;
+    doctorSlotCounts.set(
+      doctorSlotKey,
+      (doctorSlotCounts.get(doctorSlotKey) || 0) + 1,
+    );
+    roomSlotCounts.set(
+      roomSlotKey,
+      (roomSlotCounts.get(roomSlotKey) || 0) + 1,
+    );
+    dailyDoctorCounts.set(
+      Number(appointment.doctor_id),
+      (dailyDoctorCounts.get(Number(appointment.doctor_id)) || 0) + 1,
+    );
+  });
   const now = new Date();
   const today = [
     now.getFullYear(),
@@ -295,16 +351,66 @@ const getDoctorAvailabilityByDate = async (appointment_date, filters = {}) => {
     const start = startHour * 60 + startMinute;
     const end = endHour * 60 + endMinute;
     const available_slots = [];
+    const doctorShifts = shifts.filter(
+      (item) => Number(item.doctor_id) === Number(shift.doctor_id),
+    );
+    const uniqueDailyMinutes = new Set();
+    doctorShifts.forEach((item) => {
+      const itemStart = timeToMinutes(item.start_time);
+      const itemEnd = timeToMinutes(item.end_time);
+      if (itemEnd > itemStart) {
+        for (let minute = itemStart; minute + 15 <= itemEnd; minute += 15) {
+          uniqueDailyMinutes.add(minute);
+        }
+      }
+    });
+    const dailyCapacity =
+      uniqueDailyMinutes.size * MAX_PATIENTS_PER_SLOT;
+    const dailyCount =
+      dailyDoctorCounts.get(Number(shift.doctor_id)) || 0;
+    if (dailyCount >= dailyCapacity) {
+      return {
+        ...shift,
+        consultation_fee:
+          shift.consultation_fee === null
+            ? null
+            : Number(shift.consultation_fee),
+        available_slots,
+        remaining_daily_slots: Math.max(
+          0,
+          dailyCapacity - dailyCount,
+        ),
+        remaining_daily_slots: 0,
+      };
+    }
 
     for (let minute = start; minute + 15 <= end && minute < 1440; minute += 15) {
       if (appointment_date === today && minute <= currentMinute) continue;
       const time = `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(
         minute % 60,
       ).padStart(2, "0")}`;
-      const occupied =
-        bookedDoctors.has(`${shift.doctor_id}:${time}`) ||
-        bookedRooms.has(`${shift.room_id}:${time}`);
-      if (!occupied) available_slots.push(time);
+      const doctorCount =
+        doctorSlotCounts.get(`${shift.doctor_id}:${time}`) || 0;
+      const roomCount =
+        roomSlotCounts.get(`${shift.room_id}:${time}`) || 0;
+      const remaining =
+        MAX_PATIENTS_PER_SLOT -
+        Math.max(doctorCount, roomCount);
+      if (remaining > 0) {
+        const orderedDailyMinutes = Array.from(uniqueDailyMinutes).sort(
+          (a, b) => a - b,
+        );
+        const slotIndex = orderedDailyMinutes.indexOf(minute);
+        const predictedQueueNumber =
+          slotIndex < 0
+            ? doctorCount + 1
+            : slotIndex * MAX_PATIENTS_PER_SLOT + doctorCount + 1;
+        available_slots.push({
+          time,
+          remaining,
+          predicted_queue_number: predictedQueueNumber,
+        });
+      }
     }
 
     return {

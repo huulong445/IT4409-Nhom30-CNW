@@ -163,7 +163,13 @@ const createAppointment = async (req, res) => {
     if (error.code === "APPOINTMENT_SLOT_TAKEN") {
       return res.status(409).json({
         success: false,
-        message: "Khung giờ vừa được đặt. Vui lòng chọn khung giờ khác.",
+        message: "Khung giờ vừa đủ 3 bệnh nhân. Vui lòng chọn khung giờ khác.",
+      });
+    }
+    if (error.code === "DOCTOR_DAILY_LIMIT") {
+      return res.status(409).json({
+        success: false,
+        message: "Bác sĩ đã đạt giới hạn số bệnh nhân trong ngày.",
       });
     }
 

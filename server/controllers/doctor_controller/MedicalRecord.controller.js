@@ -29,11 +29,16 @@ exports.CreateMedicalRecord = async (req, res) => {
             patient_id,
             doctor_id,
             symptoms,
+            preliminary_diagnosis,
             diagnosis_icd10,
+            exam_notes,
+            diagnosis_details,
+            doctor_advice,
             notes,
             patient_notes,
             vital_signs
         } = req.body;
+        const effectiveExamNotes = exam_notes ?? notes;
 
         const missingFields = [];
         if (!Number.isInteger(Number(appointment_id)) || Number(appointment_id) <= 0) {
@@ -51,8 +56,11 @@ exports.CreateMedicalRecord = async (req, res) => {
         if (typeof diagnosis_icd10 !== "string" || !diagnosis_icd10.trim()) {
             missingFields.push("diagnosis_icd10");
         }
-        if (typeof notes !== "string" || !notes.trim()) {
-            missingFields.push("notes");
+        if (typeof preliminary_diagnosis !== "string" || !preliminary_diagnosis.trim()) {
+            missingFields.push("preliminary_diagnosis");
+        }
+        if (typeof effectiveExamNotes !== "string" || !effectiveExamNotes.trim()) {
+            missingFields.push("exam_notes");
         }
         if (missingFields.length > 0) {
             return res.status(400).json({
@@ -78,8 +86,12 @@ exports.CreateMedicalRecord = async (req, res) => {
             patient_id,
             doctor_id,
             symptoms,
+            preliminary_diagnosis,
             diagnosis_icd10,
-            notes,
+            exam_notes: effectiveExamNotes,
+            diagnosis_details,
+            doctor_advice,
+            notes: effectiveExamNotes,
             patient_notes,
             vital_signs,
             currentUserId: req.user.user_id,
@@ -213,8 +225,18 @@ exports.GetMedicalRecordsByName = async (req, res) => {
 exports.UpdateMedicalRecord = async (req, res) => {
     try {
         const { record_id } = req.query;
-        const { symptoms, diagnosis_icd10, notes, patient_notes, vital_signs } = req.body;
-
+        const {
+            symptoms,
+            preliminary_diagnosis,
+            diagnosis_icd10,
+            exam_notes,
+            diagnosis_details,
+            doctor_advice,
+            notes,
+            patient_notes,
+            vital_signs
+        } = req.body;
+        const effectiveExamNotes = exam_notes ?? notes;
         if (!Number.isInteger(Number(record_id)) || Number(record_id) <= 0) {
             return res.status(400).json({
                 success: false,
@@ -226,6 +248,8 @@ exports.UpdateMedicalRecord = async (req, res) => {
             Object.keys(req.body).length === 0 ||
             (symptoms !== undefined && (typeof symptoms !== "string" || !symptoms.trim())) ||
             (diagnosis_icd10 !== undefined && (typeof diagnosis_icd10 !== "string" || !diagnosis_icd10.trim())) ||
+            (preliminary_diagnosis !== undefined && (typeof preliminary_diagnosis !== "string" || !preliminary_diagnosis.trim())) ||
+            (exam_notes !== undefined && (typeof exam_notes !== "string" || !exam_notes.trim())) ||
             (notes !== undefined && (typeof notes !== "string" || !notes.trim()))
         ) {
             return res.status(400).json({
@@ -250,7 +274,11 @@ exports.UpdateMedicalRecord = async (req, res) => {
 
         const result = await MedicalRecordModel.update(record_id, {
             symptoms,
+            preliminary_diagnosis,
             diagnosis_icd10,
+            exam_notes: effectiveExamNotes,
+            diagnosis_details,
+            doctor_advice,
             notes,
             patient_notes,
             vital_signs,

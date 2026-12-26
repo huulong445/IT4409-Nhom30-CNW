@@ -277,6 +277,14 @@ const createWalkIn = async (req, res) => {
         message: error.message,
       });
     }
+    if (
+      ["DOCTOR_SLOT_UNAVAILABLE", "APPOINTMENT_SLOT_TAKEN", "DOCTOR_DAILY_LIMIT"].includes(error.code)
+    ) {
+      return res.status(409).json({
+        success: false,
+        message: error.message,
+      });
+    }
     console.error("createReceptionWalkIn:", error.message);
     return res.status(500).json({
       success: false,

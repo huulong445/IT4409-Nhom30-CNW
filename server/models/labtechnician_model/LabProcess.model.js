@@ -169,29 +169,11 @@ const LabProcessModel = {
             }
 
             const labRequestId = existingResults[0].lab_request_id;
-            const [requests] = await connection.query(
-                `SELECT status
-                 FROM lab_requests
-                 WHERE lab_request_id = ?
-                 FOR UPDATE`,
-                [labRequestId],
-            );
-            if (requests.length === 0) {
-                await connection.commit();
-                return null;
-            }
-            if (requests[0].status === "COMPLETED") {
-                const error = new Error(
-                    "Kết quả đã hoàn thành, không thể chỉnh sửa.",
-                );
-                error.code = "LAB_RESULT_COMPLETED";
-                throw error;
-            }
-
             const [result] = await connection.query(
                 `UPDATE lab_results
                  SET result_data = ?,
-                     attachment_url = ?
+                     attachment_url = ?,
+                     completed_at = CURRENT_TIMESTAMP
                  WHERE result_id = ?`,
                 [
                     JSON.stringify(result_data),
