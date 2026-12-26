@@ -54,7 +54,7 @@ const Header = () => {
       </div>
 
       {/* Main Header */}
-      <div className="max-w-7xl mx-auto px-4 md:px-8 py-2.5 flex items-center justify-between">
+      <div className="max-w-7xl mx-auto px-3 sm:px-4 md:px-8 py-2.5 flex min-w-0 items-center justify-between gap-2">
         {/* Logo & Brand Identity */}
         <Link
           to={
@@ -66,7 +66,7 @@ const Header = () => {
                   ? "/receptionist"
                   : "/doctor"
           }
-          className="flex items-center gap-3 group"
+          className="flex min-w-0 items-center gap-2 sm:gap-3 group"
         >
           <div className="w-11 h-11 rounded-lg bg-white p-1 flex items-center justify-center shadow-sm shrink-0">
             <img
@@ -75,9 +75,9 @@ const Header = () => {
               className="w-full h-full object-contain"
             />
           </div>
-          <div>
+          <div className="hidden min-w-0 sm:block">
             <div className="flex items-center gap-2">
-              <h1 className="text-base md:text-lg font-bold tracking-tight text-white uppercase group-hover:text-blue-200 transition-colors">
+              <h1 className="truncate text-base md:text-lg font-bold tracking-tight text-white uppercase group-hover:text-blue-200 transition-colors">
                 BỆNH VIỆN BÁCH KHOA
               </h1>
             </div>
@@ -94,14 +94,14 @@ const Header = () => {
         </Link>
 
         {/* User Profile & Actions */}
-        <div className="flex items-center gap-3">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
           {/* Notification Button */}
           <span className="p-2 text-blue-200" title="Thông báo hệ thống: chưa tích hợp API">
             <Bell className="w-5 h-5" />
           </span>
 
           {/* User info card */}
-          <div className="flex items-center gap-3 pl-3 border-l border-blue-700/60">
+          <div className="flex items-center gap-1.5 sm:gap-3 pl-2 sm:pl-3 border-l border-blue-700/60">
             {user.avatar ? <img
               src={user.avatar}
               alt={user.fullName || user.username}
@@ -131,16 +131,16 @@ const Header = () => {
             ? "/doctor/profile"
             : "/paraclinical/profile"
         }
-        className="flex items-center gap-1.5 rounded-lg border border-blue-700 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-800"
+        className="flex min-h-[44px] items-center gap-1.5 rounded-lg border border-blue-700 px-2 sm:px-3 py-2 text-xs font-semibold text-white hover:bg-blue-800"
       >
         <User size={16} />
-        Hồ sơ
+        <span className="hidden sm:inline">Hồ sơ</span>
       </Link>
 
             {/* Logout button */}
             <button
               onClick={handleLogout}
-              className="ml-2 p-2 rounded-lg bg-blue-900/80 hover:bg-red-600/90 text-blue-200 hover:text-white transition flex items-center gap-1.5 text-xs font-semibold border border-blue-700/60"
+              className="min-h-[44px] min-w-[44px] p-2 rounded-lg bg-blue-900/80 hover:bg-red-600/90 text-blue-200 hover:text-white transition flex items-center justify-center gap-1.5 text-xs font-semibold border border-blue-700/60"
               title="Đăng xuất khỏi tài khoản"
             >
               <LogOut className="w-4 h-4" />

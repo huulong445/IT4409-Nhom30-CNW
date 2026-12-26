@@ -143,13 +143,6 @@ INSERT INTO users (user_id, username, password_hash, email, phone, role, is_acti
 INSERT INTO staff (staff_id, user_id, department_id, full_name, title, title_original, license_number) VALUES
 (1,  1,  1, 'Nguyễn Quản Trị',   'Quản trị viên', 'Quản trị viên hệ thống', 'ADM-0001'),
 (2,  2,  2, 'BS. Nguyễn Văn An', 'PGS.TS',        'PGS.TS. Bác sĩ',         'CCHN-1001'),
-(3,  3,  2, 'BS. Trần Thị Bình', 'Thạc sĩ',       'Thạif (require.main === module) {
-  app.listen(PORT, "0.0.0.0", () => {
-    console.log(`Server đang chạy tại port ${PORT}`);
-  });
-}
-
-module.exports = app;c sĩ Y khoa',         'CCHN-1002'),
 (4,  4,  3, 'BS. Lê Minh Cường', 'Tiến sĩ',       'Tiến sĩ Ngoại khoa',     'CCHN-1003'),
 (5,  5,  4, 'BS. Phạm Thị Dung', 'Bác sĩ',        'Bác sĩ CK1 Nhi',         'CCHN-1004'),
 (6,  6,  5, 'BS. Hoàng Thị Hoa', 'Thạc sĩ',       'Thạc sĩ Sản phụ khoa',   'CCHN-1005'),

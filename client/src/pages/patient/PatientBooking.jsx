@@ -548,7 +548,7 @@ export default function PatientBooking() {
         </nav>
       </header>
 
-      <div className="grid items-start gap-5 md:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="grid grid-cols-1 items-start gap-5 md:grid-cols-[minmax(0,1fr)_320px] lg:grid-cols-[minmax(0,1fr)_360px]">
         <div className="min-w-0">
           {error && (
             <div
@@ -1154,7 +1154,7 @@ export default function PatientBooking() {
                                                 setError("");
                                                 setSuccess("");
                                               }}
-                                              className={`min-w-[76px] rounded-lg border px-3 py-2 text-sm font-semibold transition ${
+                                              className={`min-h-[44px] min-w-[76px] rounded-lg border px-3 py-2 text-sm font-semibold transition ${
                                                 active
                                                   ? "border-[#004282] bg-[#004282] text-white"
                                                   : "border-slate-200 text-slate-700 hover:border-blue-400 hover:bg-blue-50"
