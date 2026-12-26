@@ -15,7 +15,6 @@ const EMPTY_PATIENT = {
   gender: "MALE",
   address: "",
   identity_card: "",
-  insurance_number: "",
   phone: "",
 };
 
@@ -62,12 +61,18 @@ export default function ReceptionistDashboard() {
 
   const handleSearch = async (event) => {
     event.preventDefault();
+    const keyword = query.trim();
+    if (!keyword) {
+      setError("Nhập CCCD hoặc họ tên để tra cứu.");
+      return;
+    }
     setError("");
     setNotice("");
+    setPatients([]);
     setSelectedPatient(null);
     try {
       const response = await api.get("/reception/patients/search", {
-        params: { q: query.trim() },
+        params: { q: keyword, _: Date.now() },
       });
       setPatients(response.data?.data || []);
       if (!response.data?.data?.length) {
@@ -196,7 +201,7 @@ export default function ReceptionistDashboard() {
                   <input
                     value={query}
                     onChange={(event) => setQuery(event.target.value)}
-                    placeholder="CCCD, SĐT hoặc họ tên"
+                    placeholder="CCCD hoặc Họ tên"
                     className="w-full pl-9 pr-3 py-2 border border-slate-300 rounded-xl"
                   />
                 </div>
@@ -238,7 +243,7 @@ export default function ReceptionistDashboard() {
                 ))}
                 {!patients.length && (
                   <p className="p-5 text-sm text-slate-500 text-center">
-                    Nhập CCCD, SĐT hoặc họ tên để tra cứu.
+                    Nhập CCCD hoặc Họ tên để tra cứu.
                   </p>
                 )}
               </div>

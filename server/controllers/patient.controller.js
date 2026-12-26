@@ -136,7 +136,7 @@ const createPatient = async (req, res) => {
     });
   }
 
-  const optionalTextFields = ["address", "insurance_number"];
+  const optionalTextFields = ["address"];
   const patientData = {
     user_id: req.user.user_id,
     full_name: full_name.trim(),
@@ -180,6 +180,7 @@ const createPatient = async (req, res) => {
 
     patientData[field] = normalizedValue || null;
   }
+  patientData.insurance_number = null;
 
   if (!patientData.identity_card) {
     return res.status(400).json({
@@ -216,7 +217,7 @@ const createPatient = async (req, res) => {
     if (error.code === "ER_DUP_ENTRY") {
       return res.status(409).json({
         success: false,
-        message: "Mã CCCD hoặc số BHYT đã được sử dụng",
+        message: "CCCD đã được sử dụng",
       });
     }
 

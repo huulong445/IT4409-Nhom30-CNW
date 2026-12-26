@@ -35,7 +35,6 @@ const initialPatientForm = {
   gender: "OTHER",
   address: "",
   identity_card: "",
-  insurance_number: "",
   phone: "",
 };
 
@@ -401,7 +400,6 @@ export default function PatientBooking({ mode = "patient" }) {
             gender: patientForm.gender,
             address: patientForm.address,
             identity_card: patientForm.identity_card,
-            insurance_number: patientForm.insurance_number,
           };
       const response = await api.post(
         isWalkIn ? "/reception/patients" : "/patients",
@@ -892,20 +890,6 @@ export default function PatientBooking({ mode = "patient" }) {
                           setPatientForm({
                             ...patientForm,
                             identity_card: event.target.value,
-                          })
-                        }
-                        className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2"
-                      />
-                    </label>
-                    <label className="text-sm font-medium text-slate-700">
-                      Mã BHYT
-                      <input
-                        maxLength={20}
-                        value={patientForm.insurance_number}
-                        onChange={(event) =>
-                          setPatientForm({
-                            ...patientForm,
-                            insurance_number: event.target.value,
                           })
                         }
                         className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2"

@@ -11,16 +11,16 @@ const searchPatients = async (query) => {
   const [rows] = await db.query(
     `SELECT p.patient_id, p.full_name, DATE_FORMAT(p.dob, '%Y-%m-%d') AS dob,
             p.gender, p.address, p.identity_card, p.insurance_number,
-            u.phone, p.created_at
+            COALESCE(p.phone, u.phone) AS phone, p.created_at
      FROM patients p
      LEFT JOIN users u ON u.user_id = p.user_id
      WHERE p.full_name LIKE ?
         OR p.identity_card LIKE ?
-        OR u.phone LIKE ?
+        OR COALESCE(p.phone, u.phone) LIKE ?
      ORDER BY
        CASE
          WHEN p.identity_card = ? THEN 0
-         WHEN u.phone = ? THEN 1
+         WHEN COALESCE(p.phone, u.phone) = ? THEN 1
          ELSE 2
        END,
        p.full_name
@@ -37,7 +37,6 @@ const createPatient = async ({
   gender,
   address,
   identity_card,
-  insurance_number,
   phone,
 }) => {
   const [existing] = await db.query(
@@ -57,14 +56,13 @@ const createPatient = async ({
     `INSERT INTO patients
       (user_id, full_name, dob, gender, address, identity_card,
        insurance_number, phone)
-     VALUES (NULL, ?, ?, ?, ?, ?, ?, ?)`,
+     VALUES (NULL, ?, ?, ?, ?, ?, NULL, ?)`,
     [
       full_name,
       dob,
       gender,
       address,
       identity_card,
-      insurance_number,
       phone,
     ],
   );

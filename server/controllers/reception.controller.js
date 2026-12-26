@@ -44,10 +44,10 @@ const searchPatients = async (req, res) => {
         ? req.query.query.trim()
         : "";
 
-  if (query.length < 2) {
+  if (query.length < 1) {
     return res.status(400).json({
       success: false,
-      message: "Nhập ít nhất 2 ký tự để tra cứu bệnh nhân",
+      message: "Nhập CCCD hoặc họ tên để tra cứu bệnh nhân",
     });
   }
 
@@ -113,6 +113,15 @@ const createPatient = async (req, res) => {
       message: "Ngày sinh phải có định dạng YYYY-MM-DD",
     });
   }
+  if (
+    typeof body.address !== "string" ||
+    !body.address.trim()
+  ) {
+    return res.status(400).json({
+      success: false,
+      message: "Địa chỉ là bắt buộc",
+    });
+  }
   if (!["MALE", "FEMALE", "OTHER"].includes(gender)) {
     return res.status(400).json({
       success: false,
@@ -123,7 +132,6 @@ const createPatient = async (req, res) => {
   const optionalText = {};
   for (const field of [
     "address",
-    "insurance_number",
     "phone",
   ]) {
     const value = body[field];
@@ -149,15 +157,6 @@ const createPatient = async (req, res) => {
     });
   }
   optionalText.identity_card = identityCard;
-  if (
-    optionalText.insurance_number &&
-    optionalText.insurance_number.length > 20
-  ) {
-    return res.status(400).json({
-      success: false,
-      message: "Số BHYT không được vượt quá 20 ký tự",
-    });
-  }
   if (optionalText.phone && !/^\d{9,11}$/.test(optionalText.phone)) {
     return res.status(400).json({
       success: false,
@@ -172,7 +171,6 @@ const createPatient = async (req, res) => {
       gender,
       address: optionalText.address,
       identity_card: optionalText.identity_card,
-      insurance_number: optionalText.insurance_number,
       phone: optionalText.phone,
     });
     if (!patient) {
@@ -194,7 +192,7 @@ const createPatient = async (req, res) => {
     if (error.code === "ER_DUP_ENTRY") {
       return res.status(409).json({
         success: false,
-        message: "CCCD, số BHYT hoặc số điện thoại đã được sử dụng",
+        message: "CCCD đã được sử dụng",
       });
     }
     console.error("createReceptionPatient:", error.message);

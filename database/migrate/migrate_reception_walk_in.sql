@@ -1,6 +1,6 @@
 ALTER TABLE patients
     ADD COLUMN phone VARCHAR(20) NULL AFTER identity_card,
-    ADD UNIQUE uq_patients_phone (phone);
+    ADD INDEX idx_patients_phone (phone);
 
 ALTER TABLE appointments
     ADD COLUMN queue_number INT NULL AFTER status,

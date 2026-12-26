@@ -15,7 +15,6 @@ const initialForm = {
   gender: "OTHER",
   address: "",
   identity_card: "",
-  insurance_number: "",
 };
 
 const formatDate = (value) => {
@@ -353,15 +352,6 @@ export default function PatientFamily() {
                   title="CCCD phải gồm đúng 12 chữ số"
                   value={form.identity_card}
                   onChange={(event) => setForm({ ...form, identity_card: event.target.value })}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"
-                />
-              </label>
-              <label className="text-sm font-medium text-slate-700">
-                Mã BHYT
-                <input
-                  maxLength={20}
-                  value={form.insurance_number}
-                  onChange={(event) => setForm({ ...form, insurance_number: event.target.value })}
                   className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"
                 />
               </label>

@@ -728,7 +728,7 @@ describe("Patient API", () => {
 
       expect(response.status).toBe(409);
       expect(response.body.message).toBe(
-        "Mã CCCD hoặc số BHYT đã được sử dụng",
+        "CCCD đã được sử dụng",
       );
     });
 

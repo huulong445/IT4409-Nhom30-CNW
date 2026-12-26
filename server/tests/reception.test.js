@@ -128,7 +128,6 @@ describe("Reception API", () => {
       gender: "MALE",
       address: "Hà Nội",
       identity_card: "001200000001",
-      insurance_number: null,
       phone: "0901234567",
     });
   });
