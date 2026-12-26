@@ -15,6 +15,9 @@ const createAuthRateLimiter = ({
     limit: max,
     standardHeaders: "draft-8",
     legacyHeaders: false,
+    validate: {
+      forwardedHeader: false,
+    },
     handler: (_req, res) => {
       res.status(429).json({
         success: false,
