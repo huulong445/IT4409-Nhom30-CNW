@@ -342,9 +342,14 @@ export default function PatientFamily() {
                 />
               </label>
               <label className="text-sm font-medium text-slate-700">
-                CCCD/VNeID
+                CCCD/VNeID *
                 <input
-                  maxLength={20}
+                  required
+                  inputMode="numeric"
+                  pattern="[0-9]{12}"
+                  minLength={12}
+                  maxLength={12}
+                  title="CCCD phải gồm đúng 12 chữ số"
                   value={form.identity_card}
                   onChange={(event) => setForm({ ...form, identity_card: event.target.value })}
                   className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"

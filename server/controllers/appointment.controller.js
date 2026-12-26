@@ -172,6 +172,12 @@ const createAppointment = async (req, res) => {
         message: "Bác sĩ đã đạt giới hạn số bệnh nhân trong ngày.",
       });
     }
+    if (error.code === "PATIENT_DAILY_APPOINTMENT") {
+      return res.status(409).json({
+        success: false,
+        message: "Bệnh nhân đã có lịch khám trong ngày này.",
+      });
+    }
 
     if (error.code === "ER_DUP_ENTRY") {
       return res.status(409).json({

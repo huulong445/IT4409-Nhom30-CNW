@@ -113,7 +113,6 @@ const createPatient = async (req, res) => {
   const optionalText = {};
   for (const field of [
     "address",
-    "identity_card",
     "insurance_number",
     "phone",
   ]) {
@@ -131,15 +130,15 @@ const createPatient = async (req, res) => {
     optionalText[field] = value.trim() || null;
   }
 
-  if (
-    optionalText.identity_card &&
-    !/^\d{12}$/.test(optionalText.identity_card)
-  ) {
+  const identityCard =
+    typeof body.identity_card === "string" ? body.identity_card.trim() : "";
+  if (!/^\d{12}$/.test(identityCard)) {
     return res.status(400).json({
       success: false,
       message: "CCCD phải gồm đúng 12 chữ số",
     });
   }
+  optionalText.identity_card = identityCard;
   if (
     optionalText.insurance_number &&
     optionalText.insurance_number.length > 20
@@ -176,6 +175,12 @@ const createPatient = async (req, res) => {
       data: patient,
     });
   } catch (error) {
+    if (error.code === "PATIENT_IDENTITY_EXISTS") {
+      return res.status(409).json({
+        success: false,
+        message: error.message,
+      });
+    }
     if (error.code === "ER_DUP_ENTRY") {
       return res.status(409).json({
         success: false,
@@ -280,6 +285,12 @@ const createWalkIn = async (req, res) => {
     if (
       ["DOCTOR_SLOT_UNAVAILABLE", "APPOINTMENT_SLOT_TAKEN", "DOCTOR_DAILY_LIMIT"].includes(error.code)
     ) {
+      return res.status(409).json({
+        success: false,
+        message: error.message,
+      });
+    }
+    if (error.code === "PATIENT_DAILY_APPOINTMENT") {
       return res.status(409).json({
         success: false,
         message: error.message,

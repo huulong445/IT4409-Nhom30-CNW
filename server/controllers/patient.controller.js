@@ -127,12 +127,22 @@ const createPatient = async (req, res) => {
     });
   }
 
-  const optionalTextFields = ["address", "identity_card", "insurance_number"];
+  const identityCard =
+    typeof body.identity_card === "string" ? body.identity_card.trim() : "";
+  if (!/^\d{12}$/.test(identityCard)) {
+    return res.status(400).json({
+      success: false,
+      message: "Mã CCCD phải gồm đúng 12 chữ số",
+    });
+  }
+
+  const optionalTextFields = ["address", "insurance_number"];
   const patientData = {
     user_id: req.user.user_id,
     full_name: full_name.trim(),
     dob,
     gender,
+    identity_card: identityCard,
   };
 
   for (const field of optionalTextFields) {
@@ -184,6 +194,12 @@ const createPatient = async (req, res) => {
       data: patient,
     });
   } catch (error) {
+    if (error.code === "PATIENT_IDENTITY_EXISTS") {
+      return res.status(409).json({
+        success: false,
+        message: error.message,
+      });
+    }
     if (error.code === "ER_DUP_ENTRY") {
       return res.status(409).json({
         success: false,

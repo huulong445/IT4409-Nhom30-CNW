@@ -280,6 +280,12 @@ export default function ReceptionistDashboard() {
                 </select>
               </div>
               <input
+                required
+                inputMode="numeric"
+                pattern="[0-9]{12}"
+                minLength={12}
+                maxLength={12}
+                title="CCCD phải gồm đúng 12 chữ số"
                 value={newPatient.identity_card}
                 onChange={(event) =>
                   setNewPatient({

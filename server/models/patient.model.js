@@ -21,6 +21,19 @@ const createPatient = async ({
   identity_card,
   insurance_number,
 }) => {
+  const [existing] = await db.query(
+    `SELECT patient_id
+     FROM patients
+     WHERE identity_card = ?
+     LIMIT 1`,
+    [identity_card],
+  );
+  if (existing.length > 0) {
+    const error = new Error("Hồ sơ bệnh nhân với CCCD này đã tồn tại");
+    error.code = "PATIENT_IDENTITY_EXISTS";
+    throw error;
+  }
+
   const [result] = await db.query(
     `INSERT INTO patients
       (user_id, full_name, dob, gender, address, identity_card, insurance_number)

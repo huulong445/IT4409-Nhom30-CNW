@@ -81,12 +81,29 @@ const createAppointment = async ({
       `SELECT patient_id
        FROM patients
        WHERE patient_id = ? AND user_id = ?
-       LIMIT 1`,
+       LIMIT 1
+       FOR UPDATE`,
       [patient_id, user_id],
     );
     if (patients.length === 0) {
       const error = new Error("PATIENT_NOT_FOUND");
       error.code = "PATIENT_NOT_FOUND";
+      throw error;
+    }
+
+    const [dailyAppointments] = await connection.query(
+      `SELECT appointment_id
+       FROM appointments
+       WHERE patient_id = ?
+         AND appointment_date = ?
+         AND status <> 'CANCELLED'
+       LIMIT 1
+       FOR UPDATE`,
+      [patient_id, appointment_date],
+    );
+    if (dailyAppointments.length > 0) {
+      const error = new Error("PATIENT_DAILY_APPOINTMENT");
+      error.code = "PATIENT_DAILY_APPOINTMENT";
       throw error;
     }
 

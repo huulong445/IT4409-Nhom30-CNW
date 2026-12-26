@@ -728,9 +728,14 @@ export default function PatientBooking() {
                       />
                     </label>
                     <label className="text-sm font-medium text-slate-700">
-                      CCCD/VNeID
+                      CCCD/VNeID *
                       <input
-                        maxLength={20}
+                        required
+                        inputMode="numeric"
+                        pattern="[0-9]{12}"
+                        minLength={12}
+                        maxLength={12}
+                        title="CCCD phải gồm đúng 12 chữ số"
                         value={patientForm.identity_card}
                         onChange={(event) =>
                           setPatientForm({

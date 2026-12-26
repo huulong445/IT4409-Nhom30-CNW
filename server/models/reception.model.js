@@ -40,6 +40,19 @@ const createPatient = async ({
   insurance_number,
   phone,
 }) => {
+  const [existing] = await db.query(
+    `SELECT patient_id
+     FROM patients
+     WHERE identity_card = ?
+     LIMIT 1`,
+    [identity_card],
+  );
+  if (existing.length > 0) {
+    const error = new Error("Hồ sơ bệnh nhân với CCCD này đã tồn tại");
+    error.code = "PATIENT_IDENTITY_EXISTS";
+    throw error;
+  }
+
   const [result] = await db.query(
     `INSERT INTO patients
       (user_id, full_name, dob, gender, address, identity_card,
@@ -92,6 +105,23 @@ const createWalkIn = async ({
     if (patients.length === 0) {
       const error = new Error("Không tìm thấy hồ sơ bệnh nhân.");
       error.code = "PATIENT_NOT_FOUND";
+      throw error;
+    }
+
+    const appointmentDate = appointment_date || new Date().toISOString().slice(0, 10);
+    const [dailyAppointments] = await connection.query(
+      `SELECT appointment_id
+       FROM appointments
+       WHERE patient_id = ?
+         AND appointment_date = ?
+         AND status <> 'CANCELLED'
+       LIMIT 1
+       FOR UPDATE`,
+      [patient_id, appointmentDate],
+    );
+    if (dailyAppointments.length > 0) {
+      const error = new Error("Bệnh nhân đã có lịch khám trong ngày này.");
+      error.code = "PATIENT_DAILY_APPOINTMENT";
       throw error;
     }
 
