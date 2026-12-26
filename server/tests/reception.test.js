@@ -56,6 +56,7 @@ const patient = {
   full_name: "Nguyễn Văn A",
   dob: "2000-01-01",
   gender: "MALE",
+  address: "Hà Nội",
   identity_card: "001200000001",
   phone: "0901234567",
 };
@@ -114,6 +115,7 @@ describe("Reception API", () => {
         full_name: "Nguyễn Văn A",
         dob: "2000-01-01",
         gender: "MALE",
+        address: "Hà Nội",
         identity_card: "001200000001",
         phone: "0901234567",
       });
@@ -124,11 +126,29 @@ describe("Reception API", () => {
       full_name: "Nguyễn Văn A",
       dob: "2000-01-01",
       gender: "MALE",
-      address: null,
+      address: "Hà Nội",
       identity_card: "001200000001",
       insurance_number: null,
       phone: "0901234567",
     });
+  });
+
+  it.each([
+    ["thiếu CCCD", { identity_card: undefined, address: "Hà Nội" }],
+    ["thiếu địa chỉ", { identity_card: "001200000001", address: undefined }],
+  ])("tạo hồ sơ bệnh nhân - %s → 400", async (_name, fields) => {
+    const response = await request(app)
+      .post("/api/reception/patients")
+      .set("Authorization", authHeader)
+      .send({
+        full_name: "Nguyễn Văn A",
+        dob: "2000-01-01",
+        gender: "MALE",
+        ...fields,
+      });
+
+    expect(response.status).toBe(400);
+    expect(modelMocks.createPatient).not.toHaveBeenCalled();
   });
 
   it("tạo lượt vãng lai và cấp số thứ tự WAITING", async () => {
@@ -151,6 +171,35 @@ describe("Reception API", () => {
       department_id: 3,
       doctor_id: 8,
       room_id: 9,
+      appointment_date: null,
+      appointment_time: null,
+      reason: "Sốt cao, ho",
+      receptionist_id: 15,
+    });
+  });
+
+  it("tạo lượt vãng lai theo ngày và giờ đã chọn", async () => {
+    const response = await request(app)
+      .post("/api/reception/walk-in")
+      .set("Authorization", authHeader)
+      .send({
+        patient_id: 501,
+        department_id: 3,
+        doctor_id: 8,
+        room_id: 9,
+        appointment_date: "2026-12-27",
+        appointment_time: "09:15",
+        reason: "Sốt cao, ho",
+      });
+
+    expect(response.status).toBe(201);
+    expect(modelMocks.createWalkIn).toHaveBeenCalledWith({
+      patient_id: 501,
+      department_id: 3,
+      doctor_id: 8,
+      room_id: 9,
+      appointment_date: "2026-12-27",
+      appointment_time: "09:15:00",
       reason: "Sốt cao, ho",
       receptionist_id: 15,
     });

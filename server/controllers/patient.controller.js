@@ -181,6 +181,19 @@ const createPatient = async (req, res) => {
     patientData[field] = normalizedValue || null;
   }
 
+  if (!patientData.identity_card) {
+    return res.status(400).json({
+      success: false,
+      message: "CCCD là bắt buộc",
+    });
+  }
+  if (!patientData.address) {
+    return res.status(400).json({
+      success: false,
+      message: "Địa chỉ là bắt buộc",
+    });
+  }
+
   try {
     const patient = await patientModel.createPatient(patientData);
 

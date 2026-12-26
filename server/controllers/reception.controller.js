@@ -26,6 +26,16 @@ const parseDate = (value) => {
     : null;
 };
 
+const parseTime = (value) => {
+  if (
+    typeof value !== "string" ||
+    !/^([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?$/.test(value)
+  ) {
+    return null;
+  }
+  return value.length === 5 ? `${value}:00` : value;
+};
+
 const searchPatients = async (req, res) => {
   const query =
     typeof req.query.q === "string"
@@ -209,6 +219,8 @@ const createWalkIn = async (req, res) => {
     "department_id",
     "doctor_id",
     "room_id",
+    "appointment_date",
+    "appointment_time",
     "reason",
   ];
   const unsupportedFields = Object.keys(body).filter(
@@ -229,6 +241,14 @@ const createWalkIn = async (req, res) => {
   const room_id = roomProvided ? parsePositiveId(body.room_id) : null;
   const reason =
     typeof body.reason === "string" ? body.reason.trim() : "";
+  const hasAppointmentDate = body.appointment_date !== undefined;
+  const hasAppointmentTime = body.appointment_time !== undefined;
+  const appointment_date = hasAppointmentDate
+    ? parseDate(body.appointment_date)
+    : null;
+  const appointment_time = hasAppointmentTime
+    ? parseTime(body.appointment_time)
+    : null;
 
   if (
     !patient_id ||
@@ -248,6 +268,25 @@ const createWalkIn = async (req, res) => {
       message: "Lý do khám là bắt buộc và tối đa 500 ký tự",
     });
   }
+  if (
+    hasAppointmentDate !== hasAppointmentTime ||
+    (hasAppointmentDate && (!appointment_date || !appointment_time))
+  ) {
+    return res.status(400).json({
+      success: false,
+      message:
+        "appointment_date và appointment_time phải được cung cấp cùng nhau",
+    });
+  }
+  if (
+    appointment_date &&
+    appointment_date < new Date().toISOString().slice(0, 10)
+  ) {
+    return res.status(400).json({
+      success: false,
+      message: "Ngày khám không được là ngày đã qua",
+    });
+  }
 
   try {
     const appointment = await receptionModel.createWalkIn({
@@ -255,6 +294,8 @@ const createWalkIn = async (req, res) => {
       department_id,
       doctor_id,
       room_id,
+      appointment_date,
+      appointment_time,
       reason,
       receptionist_id: req.user.staff_id || null,
     });

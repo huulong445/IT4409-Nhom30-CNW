@@ -381,6 +381,24 @@ describe("Patient API", () => {
       expect(response.status).toBe(400);
     });
 
+    it.each([
+      ["thiếu CCCD", { address: "Hà Nội" }],
+      ["thiếu địa chỉ", { identity_card: "001200000001" }],
+    ])("tạo hồ sơ - %s → 400", async (_name, fields) => {
+      const response = await request(app)
+        .post("/api/v1/patients")
+        .set("Authorization", `Bearer ${validToken()}`)
+        .send({
+          full_name: "Nguyễn Văn A",
+          dob: "2000-01-01",
+          gender: "MALE",
+          ...fields,
+        });
+
+      expect(response.status).toBe(400);
+      expect(modelMocks.createPatient).not.toHaveBeenCalled();
+    });
+
     it("ngày sinh sai định dạng → 400", async () => {
       const response = await request(app)
         .post("/api/v1/patients")
@@ -704,6 +722,7 @@ describe("Patient API", () => {
           full_name: "A",
           dob: "2000-01-01",
           gender: "MALE",
+          address: "Hà Nội",
           identity_card: "001200000001",
         });
 

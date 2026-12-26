@@ -10,6 +10,10 @@ if (!process.env.JWT_SECRET) {
   throw new Error("Thiếu JWT_SECRET trong file .env");
 }
 const app = express();
+
+// Tin tưởng 1 lớp reverse proxy của Railway
+app.set("trust proxy", 1);
+
 // Middlewares
 app.use(
   cors({

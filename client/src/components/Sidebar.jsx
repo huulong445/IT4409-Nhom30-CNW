@@ -1,5 +1,6 @@
 import React from 'react';
 import { NavLink } from 'react-router-dom';
+import { X } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import {
   Users,
@@ -16,7 +17,7 @@ import {
   Activity
 } from 'lucide-react';
 
-const Sidebar = () => {
+const Sidebar = ({ mobile = false, onClose }) => {
   const { user } = useAuth();
 
   const doctorNavItems = [
@@ -129,6 +130,19 @@ const Sidebar = () => {
   return (
     <aside className="w-64 bg-white border-r border-slate-200 flex flex-col justify-between shrink-0 min-h-[calc(100vh-100px)]">
       <div className="p-4">
+        {mobile && (
+          <div className="mb-3 flex items-center justify-between">
+            <span className="text-sm font-bold text-slate-800">Menu điều hướng</span>
+            <button
+              type="button"
+              onClick={onClose}
+              className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100"
+              aria-label="Đóng menu"
+            >
+              <X size={20} />
+            </button>
+          </div>
+        )}
         {/* Portal status badge */}
         <div className="mb-4 p-3 rounded-lg bg-slate-50 border border-slate-200">
           <div className="flex items-center gap-2 text-xs font-semibold text-slate-800 uppercase tracking-wide">
@@ -158,6 +172,7 @@ const Sidebar = () => {
               <NavLink
                 key={item.to}
                 to={item.to}
+                onClick={mobile ? onClose : undefined}
                 end={item.to === "/doctor" || item.to === "/admin" || item.to === "/paraclinical" || item.to === "/receptionist"}
                 className={({ isActive }) => `
                   flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all

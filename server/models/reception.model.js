@@ -87,6 +87,8 @@ const createWalkIn = async ({
   department_id,
   doctor_id,
   room_id,
+  appointment_date,
+  appointment_time,
   reason,
   receptionist_id,
 }) => {
@@ -189,9 +191,9 @@ const createWalkIn = async ({
        JOIN shifts sh ON sh.shift_id = ss.shift_id
        WHERE ss.staff_id = ?
          AND ss.room_id = ?
-         AND ss.work_date = CURRENT_DATE()
+         AND ss.work_date = COALESCE(?, CURRENT_DATE())
        FOR UPDATE`,
-      [doctor_id, selectedRoomId],
+      [doctor_id, selectedRoomId, appointment_date],
     );
     if (shifts.length === 0) {
       const error = new Error("Bác sĩ không có ca trực trong ngày.");
@@ -201,6 +203,12 @@ const createWalkIn = async ({
 
     const now = new Date();
     const currentMinute = now.getHours() * 60 + now.getMinutes();
+    const isToday =
+      !appointment_date ||
+      appointment_date === now.toISOString().slice(0, 10);
+    const requestedMinute = appointment_time
+      ? timeToMinutes(appointment_time)
+      : null;
     let nextMinute = null;
     const uniqueDailyMinutes = new Set();
     shifts.forEach((shift) => {
@@ -210,6 +218,7 @@ const createWalkIn = async ({
       for (let minute = start; minute + 15 <= end; minute += 15) {
         uniqueDailyMinutes.add(minute);
         if (
+          isToday &&
           minute >= currentMinute &&
           (nextMinute === null || minute < nextMinute)
         ) {
@@ -217,6 +226,22 @@ const createWalkIn = async ({
         }
       }
     });
+
+    if (requestedMinute !== null) {
+      if (!uniqueDailyMinutes.has(requestedMinute)) {
+        const error = new Error(
+          "Khung giờ không thuộc ca trực của bác sĩ.",
+        );
+        error.code = "DOCTOR_SLOT_UNAVAILABLE";
+        throw error;
+      }
+      if (isToday && requestedMinute < currentMinute) {
+        const error = new Error("Khung giờ khám đã qua.");
+        error.code = "DOCTOR_SLOT_UNAVAILABLE";
+        throw error;
+      }
+      nextMinute = requestedMinute;
+    }
 
     if (nextMinute === null) {
       const error = new Error("Bác sĩ đã hết khung giờ khám trong ngày.");
@@ -228,12 +253,12 @@ const createWalkIn = async ({
       `SELECT appointment_time, room_id
        FROM appointments
        WHERE doctor_id = ?
-         AND appointment_date = CURRENT_DATE()
+         AND appointment_date = COALESCE(?, CURRENT_DATE())
          AND status <> 'CANCELLED'
        FOR UPDATE`,
-      [doctor_id],
+      [doctor_id, appointment_date],
     );
-    while (nextMinute !== null) {
+    while (nextMinute !== null && requestedMinute === null) {
       const slotCount = existingAppointments.filter(
         (appointment) =>
           timeToMinutes(appointment.appointment_time) === nextMinute,
@@ -254,6 +279,26 @@ const createWalkIn = async ({
           ? allMinutes[index + 1]
           : null;
     }
+    if (requestedMinute !== null) {
+      const slotCount = existingAppointments.filter(
+        (appointment) =>
+          timeToMinutes(appointment.appointment_time) === requestedMinute,
+      ).length;
+      const roomCount = existingAppointments.filter(
+        (appointment) =>
+          timeToMinutes(appointment.appointment_time) === requestedMinute &&
+          Number(appointment.room_id) === Number(selectedRoomId),
+      ).length;
+      if (
+        slotCount >= WALK_IN_SLOT_CAPACITY ||
+        roomCount >= WALK_IN_SLOT_CAPACITY
+      ) {
+        const error = new Error("Khung giờ khám đã kín.");
+        error.code = "APPOINTMENT_SLOT_TAKEN";
+        throw error;
+      }
+    }
+
     if (nextMinute === null) {
       const error = new Error("Không còn khung giờ trống trong ngày.");
       error.code = "DOCTOR_DAILY_LIMIT";
@@ -294,12 +339,13 @@ const createWalkIn = async ({
          appointment_time, status, queue_number,
          visit_type, reason, receptionist_id, check_in_at)
        VALUES
-         (?, ?, ?, CURRENT_DATE(), ?, 'WAITING', ?, 'WALK_IN',
+         (?, ?, ?, COALESCE(?, CURRENT_DATE()), ?, 'WAITING', ?, 'WALK_IN',
          ?, ?, CURRENT_TIMESTAMP)`,
       [
         patient_id,
         doctor_id,
         selectedRoomId,
+        appointment_date,
         appointmentTime,
         queueNumber,
         reason,

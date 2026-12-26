@@ -5,14 +5,14 @@ import api from "../../services/api";
 const DEFAULT_FILTER = { from: "", to: "", threshold: "100" };
 const ROLE_LABEL = { ADMIN: "Quản trị viên", DOCTOR: "Bác sĩ", LAB_TECH: "Kỹ thuật viên", RECEPTIONIST: "Lễ tân", PATIENT: "Bệnh nhân" };
 const fmt = value => value == null ? "—" : Number(value).toLocaleString("vi-VN");
-const inputClass = "mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm";
+const inputClass = "mt-1 min-h-[44px] w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-base";
 
 function ReportTable({ title, columns, rows, rowKey, loading }) {
   return (
     <section className="min-w-0 rounded-2xl border bg-white p-5 shadow-sm">
       <h2 className="mb-4 font-bold text-slate-800">{title}</h2>
       <div className="overflow-x-auto">
-        <table className="w-full text-left text-sm">
+        <table className="w-full min-w-[640px] text-left text-sm">
           <thead className="bg-slate-50 text-xs font-semibold text-slate-600">
             <tr>{columns.map(col => <th scope="col" key={col.label} className="whitespace-nowrap px-3 py-3">{col.label}</th>)}</tr>
           </thead>
@@ -110,21 +110,21 @@ export default function AdminReports() {
         <p className="mt-1 text-sm text-slate-500">Báo cáo lượt khám, nhân sự và kho thuốc từ dữ liệu thực tế.</p>
       </div>
       <form onSubmit={applyFilters} className="rounded-2xl border bg-white p-5 shadow-sm">
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
           <label className="text-sm font-medium text-slate-700">Từ ngày<input type="date" value={draft.from} onChange={e => setDraft(v => ({ ...v, from: e.target.value }))} className={inputClass} /></label>
           <label className="text-sm font-medium text-slate-700">Đến ngày<input type="date" value={draft.to} onChange={e => setDraft(v => ({ ...v, to: e.target.value }))} className={inputClass} /></label>
           <label className="text-sm font-medium text-slate-700">Ngưỡng tồn kho<input type="number" min="0" max="2147483647" step="1" required value={draft.threshold} onChange={e => setDraft(v => ({ ...v, threshold: e.target.value }))} className={inputClass} /></label>
         </div>
         {formError && <p role="alert" className="mt-3 text-sm text-red-700">{formError}</p>}
-        <div className="mt-4 flex flex-wrap items-center gap-3">
-          <button type="submit" disabled={loading} className="rounded-lg bg-[#004282] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{loading ? "Đang tải..." : "Áp dụng / Làm mới"}</button>
-          <button type="button" onClick={resetFilters} className="rounded-lg border px-4 py-2 text-sm font-semibold text-slate-700">Đặt lại</button>
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <button type="submit" disabled={loading} className="min-h-[44px] rounded-lg bg-[#004282] px-4 py-2 text-base font-semibold text-white disabled:opacity-50">{loading ? "Đang tải..." : "Áp dụng / Làm mới"}</button>
+          <button type="button" onClick={resetFilters} className="min-h-[44px] rounded-lg border px-4 py-2 text-base font-semibold text-slate-700">Đặt lại</button>
           <p className="text-xs text-slate-500">Ngày áp dụng cho lịch hẹn; nhân sự và tồn kho là số liệu hiện tại.</p>
         </div>
       </form>
       {error && <div role="alert" className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800"><AlertCircle size={18} className="shrink-0" />{error}</div>}
       <p className="text-sm text-slate-600">Phạm vi lịch hẹn: {applied.from || "Không giới hạn"} – {applied.to || "Không giới hạn"}. Ngưỡng tồn kho: {fmt(applied.threshold)}.</p>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {metrics.map(([label, value]) => <div key={label} className="rounded-xl border bg-white p-4 shadow-sm"><p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</p><p className="mt-2 text-2xl font-bold text-[#004282]">{fmt(value)}</p></div>)}
       </div>
       <ReportTable title="Thống kê lượt khám theo bác sĩ" rows={data.doctors} rowKey={r => r.doctor_id} loading={loading} columns={[
