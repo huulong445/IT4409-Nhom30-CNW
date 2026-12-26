@@ -143,6 +143,7 @@ INSERT INTO users (user_id, username, password_hash, email, phone, role, is_acti
 INSERT INTO staff (staff_id, user_id, department_id, full_name, title, title_original, license_number) VALUES
 (1,  1,  1, 'Nguyễn Quản Trị',   'Quản trị viên', 'Quản trị viên hệ thống', 'ADM-0001'),
 (2,  2,  2, 'BS. Nguyễn Văn An', 'PGS.TS',        'PGS.TS. Bác sĩ',         'CCHN-1001'),
+(3,  3,  2, 'BS. Trần Văn Bình', 'Thạc sĩ',        'Thạc sĩ Nội khoa',       'CCHN-1002'),
 (4,  4,  3, 'BS. Lê Minh Cường', 'Tiến sĩ',       'Tiến sĩ Ngoại khoa',     'CCHN-1003'),
 (5,  5,  4, 'BS. Phạm Thị Dung', 'Bác sĩ',        'Bác sĩ CK1 Nhi',         'CCHN-1004'),
 (6,  6,  5, 'BS. Hoàng Thị Hoa', 'Thạc sĩ',       'Thạc sĩ Sản phụ khoa',   'CCHN-1005'),
@@ -170,6 +171,11 @@ INSERT INTO patients (patient_id, user_id, full_name, dob, gender, address, iden
 (13, NULL, 'Lý Thị Quỳnh',      '1996-07-29', 'FEMALE', 'Hoài Đức, Hà Nội',          '001096000113', 'HN4010000013'),
 (14, NULL, 'Mai Văn Sơn',       '1987-04-17', 'MALE',   'Gia Lâm, Hà Nội',           '001087000114', 'HN4010000014'),
 (15, NULL, 'Phan Thị Thảo',     '2000-09-09', 'FEMALE', 'Đông Anh, Hà Nội',          '001200000115', NULL);
+
+UPDATE patients p
+JOIN users u ON u.user_id = p.user_id
+SET p.phone = u.phone
+WHERE p.user_id IS NOT NULL;
 
 -- =============================================================================
 -- PHẦN 4: LỊCH TRỰC & YÊU CẦU ĐỔI CA (07/12/2026 - 31/12/2026)
@@ -282,7 +288,10 @@ INSERT INTO appointments (appointment_id, patient_id, doctor_id, room_id, appoin
 (27, 12, 2, 1, '2026-12-30', '08:30:00', 'PENDING',     '2026-12-17 18:00:00'),
 (28, 13, 5, 4, '2026-12-31', '08:00:00', 'PENDING',     '2026-12-17 19:00:00');
 
-
+UPDATE appointments
+SET queue_number = 1,
+    visit_type = 'BOOKED'
+WHERE queue_number IS NULL;
 
 -- Ngày 18 trở đi, mỗi bác sí đang có 5 bệnh nhân chờ khám
 DELETE FROM appointments
@@ -296,6 +305,8 @@ INSERT INTO appointments (
     appointment_date,
     appointment_time,
     status,
+    queue_number,
+    visit_type,
     created_at
 )
 SELECT
@@ -306,6 +317,8 @@ SELECT
     doc_day.work_date AS appointment_date,
     slot.appointment_time,
     'PENDING' AS status,
+    slot.slot_no + 1 AS queue_number,
+    'BOOKED' AS visit_type,
     '2026-12-17 09:00:00' AS created_at
 FROM (
     -- Lấy danh sách bác sĩ & phòng khám theo từng ngày trực từ 18/12 đến 31/12
@@ -346,6 +359,10 @@ INSERT INTO medical_records (record_id, appointment_id, patient_id, doctor_id, s
 (11, 12, 12, 7, 'Tức ngực nhẹ khi leo cầu thang.',                'I10',   'Chỉ định đo ECG và xét nghiệm mỡ máu.','Tránh gắng sức đột ngột.',          '{"temp": 36.5, "bp": "145/90", "hr": 88}', '2026-12-16 09:20:00'),
 (12, 13, 13, 5, 'Trẻ sốt 38.2 độ, sổ mũi trong.',                 'J06.9', 'Viêm mũi họng cấp ở trẻ em.',          'Bù nước Oresol đầy đủ.',            '{"temp": 38.2, "bp": "102/68", "hr": 102}','2026-12-17 08:20:00'),
 (13, 14, 14, 6, 'Khám phụ khoa định kỳ.',                         'Z01.4', 'Đang chờ kết quả thăm khám.',          NULL,                                '{"temp": 36.6, "bp": "118/76", "hr": 75}', '2026-12-17 08:50:00');
+
+UPDATE medical_records
+SET exam_notes = notes
+WHERE exam_notes IS NULL AND notes IS NOT NULL;
 
 -- =============================================================================
 -- PHẦN 6: ĐƠN THUỐC & XÉT NGHIỆM
