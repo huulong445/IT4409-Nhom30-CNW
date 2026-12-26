@@ -25,7 +25,8 @@ const getWaitingPatientsByDoctorAndDate = async (doctor_id, date) => {
         JOIN patients p ON a.patient_id = p.patient_id
         WHERE a.doctor_id = ? 
           AND a.appointment_date = ?
-        ORDER BY a.appointment_time ASC, a.created_at ASC
+          AND a.status = 'WAITING'
+        ORDER BY a.queue_number ASC, a.created_at ASC
     `;
     const [rows] = await db.query(query, [doctor_id, date]);
     return rows;
@@ -33,9 +34,9 @@ const getWaitingPatientsByDoctorAndDate = async (doctor_id, date) => {
 
 const updateAppointmentStatus = async (appointment_id, doctor_id, status) => {
     const allowedPreviousStatusesByNextStatus = {
-        IN_PROGRESS: ["PENDING"],
+        IN_PROGRESS: ["WAITING"],
         COMPLETED: ["IN_PROGRESS"],
-        CANCELLED: ["PENDING", "IN_PROGRESS"],
+        CANCELLED: ["WAITING", "IN_PROGRESS"],
     };
     const allowedPreviousStatuses = allowedPreviousStatusesByNextStatus[status];
     if (!allowedPreviousStatuses) {

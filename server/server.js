@@ -27,6 +27,7 @@ const doctorRoutes = require("./routes/doctor.routes");
 const labtechnicianRoutes = require("./routes/labtechnician.routes");
 const adminRoutes = require("./routes/admin_routes/admin.routes");
 const labServiceRoutes = require("./routes/labService.routes");
+const receptionRoutes = require("./routes/reception.routes");
 // Mount Routes
 app.use("/api/v1/auth", authRoutes);
 app.use("/api/v1/users", userRoutes);
@@ -35,6 +36,8 @@ app.use("/api/v1/lab-services", labServiceRoutes);
 app.use("/api/v1/admin", adminRoutes);
 app.use("/api/v1/doctor", doctorRoutes);
 app.use("/api/v1/labtechnician", labtechnicianRoutes);
+app.use("/api/reception", receptionRoutes);
+app.use("/api/v1/reception", receptionRoutes);
 
 // test
 app.get("/api/v1/test", (req, res) => {

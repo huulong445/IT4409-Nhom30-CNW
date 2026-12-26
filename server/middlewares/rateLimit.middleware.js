@@ -24,7 +24,7 @@ const createAuthRateLimiter = ({
   });
 
 const loginRateLimiter = createAuthRateLimiter({
-  max: parsePositiveInteger(process.env.AUTH_LOGIN_RATE_LIMIT_MAX, 5),
+  max: parsePositiveInteger(process.env.AUTH_LOGIN_RATE_LIMIT_MAX, 20),
   windowMs: parsePositiveInteger(
     process.env.AUTH_LOGIN_RATE_LIMIT_WINDOW_MS,
     15 * 60 * 1000,
@@ -33,7 +33,7 @@ const loginRateLimiter = createAuthRateLimiter({
 });
 
 const registerRateLimiter = createAuthRateLimiter({
-  max: parsePositiveInteger(process.env.AUTH_REGISTER_RATE_LIMIT_MAX, 5),
+  max: parsePositiveInteger(process.env.AUTH_REGISTER_RATE_LIMIT_MAX, 20),
   windowMs: parsePositiveInteger(
     process.env.AUTH_REGISTER_RATE_LIMIT_WINDOW_MS,
     60 * 60 * 1000,
