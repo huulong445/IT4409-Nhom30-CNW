@@ -1,6 +1,29 @@
 const db = require("../config/db.config");
 const WALK_IN_SLOT_CAPACITY = 3;
 
+const vietnamDateTimeFormatter = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Asia/Ho_Chi_Minh",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
+const getVietnamDateTime = (date = new Date()) => {
+  const parts = Object.fromEntries(
+    vietnamDateTimeFormatter
+      .formatToParts(date)
+      .filter((part) => part.type !== "literal")
+      .map((part) => [part.type, part.value]),
+  );
+  return {
+    date: `${parts.year}-${parts.month}-${parts.day}`,
+    minute: Number(parts.hour) * 60 + Number(parts.minute),
+  };
+};
+
 const timeToMinutes = (value) => {
   const [hours, minutes] = String(value).slice(0, 5).split(":").map(Number);
   return hours * 60 + minutes;
@@ -108,7 +131,8 @@ const createWalkIn = async ({
       throw error;
     }
 
-    const appointmentDate = appointment_date || new Date().toISOString().slice(0, 10);
+    const vietnamNow = getVietnamDateTime();
+    const appointmentDate = appointment_date || vietnamNow.date;
     const [dailyAppointments] = await connection.query(
       `SELECT appointment_id
        FROM appointments
@@ -189,9 +213,9 @@ const createWalkIn = async ({
        JOIN shifts sh ON sh.shift_id = ss.shift_id
        WHERE ss.staff_id = ?
          AND ss.room_id = ?
-         AND ss.work_date = COALESCE(?, CURRENT_DATE())
+         AND ss.work_date = ?
        FOR UPDATE`,
-      [doctor_id, selectedRoomId, appointment_date],
+      [doctor_id, selectedRoomId, appointmentDate],
     );
     if (shifts.length === 0) {
       const error = new Error("Bác sĩ không có ca trực trong ngày.");
@@ -199,11 +223,8 @@ const createWalkIn = async ({
       throw error;
     }
 
-    const now = new Date();
-    const currentMinute = now.getHours() * 60 + now.getMinutes();
-    const isToday =
-      !appointment_date ||
-      appointment_date === now.toISOString().slice(0, 10);
+    const currentMinute = vietnamNow.minute;
+    const isToday = appointmentDate === vietnamNow.date;
     const requestedMinute = appointment_time
       ? timeToMinutes(appointment_time)
       : null;
@@ -251,10 +272,10 @@ const createWalkIn = async ({
       `SELECT appointment_time, room_id
        FROM appointments
        WHERE doctor_id = ?
-         AND appointment_date = COALESCE(?, CURRENT_DATE())
+         AND appointment_date = ?
          AND status <> 'CANCELLED'
        FOR UPDATE`,
-      [doctor_id, appointment_date],
+      [doctor_id, appointmentDate],
     );
     while (nextMinute !== null && requestedMinute === null) {
       const slotCount = existingAppointments.filter(
@@ -337,13 +358,13 @@ const createWalkIn = async ({
          appointment_time, status, queue_number,
          visit_type, reason, receptionist_id, check_in_at)
        VALUES
-         (?, ?, ?, COALESCE(?, CURRENT_DATE()), ?, 'WAITING', ?, 'WALK_IN',
+         (?, ?, ?, ?, ?, 'WAITING', ?, 'WALK_IN',
          ?, ?, CURRENT_TIMESTAMP)`,
       [
         patient_id,
         doctor_id,
         selectedRoomId,
-        appointment_date,
+        appointmentDate,
         appointmentTime,
         queueNumber,
         reason,
@@ -386,15 +407,16 @@ const checkInAppointment = async ({
   const connection = await db.getConnection();
   try {
     await connection.beginTransaction();
+    const vietnamToday = getVietnamDateTime().date;
 
     const [appointments] = await connection.query(
       `SELECT appointment_id, doctor_id, appointment_date, status
        FROM appointments
        WHERE appointment_id = ?
-         AND appointment_date = CURRENT_DATE()
+         AND appointment_date = ?
        LIMIT 1
        FOR UPDATE`,
-      [appointment_id],
+      [appointment_id, vietnamToday],
     );
     if (appointments.length === 0) {
       const error = new Error("Không tìm thấy lịch hẹn trong ngày.");

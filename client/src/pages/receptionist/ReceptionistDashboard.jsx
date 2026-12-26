@@ -292,7 +292,6 @@ export default function ReceptionistDashboard() {
                 maxLength={12}
                 title="CCCD phải gồm đúng 12 chữ số"
                 value={newPatient.identity_card}
-                required
                 onChange={(event) =>
                   setNewPatient({
                     ...newPatient,
@@ -426,7 +425,8 @@ export default function ReceptionistDashboard() {
               </div>
               {queueResult.appointment_time && (
                 <div className="text-xs text-slate-600 mt-1">
-                  Khung giờ gần nhất: {String(queueResult.appointment_time).slice(0, 5)}
+                  Khung giờ gần nhất:{" "}
+                  {String(queueResult.appointment_time).slice(0, 5)}
                 </div>
               )}
               <div className="text-xs text-slate-500">
