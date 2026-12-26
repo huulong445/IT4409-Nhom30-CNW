@@ -1092,6 +1092,34 @@ const ExaminationRoom = () => {
     }
   };
 
+  const handleDeleteLabRequest = async (labRequestId) => {
+    if (!window.confirm(`Xóa chỉ định xét nghiệm #${labRequestId}?`)) return;
+    setSaveError("");
+    setLoadingLabResultId(labRequestId);
+    try {
+      const res = await api.delete("/doctor/lab-requests", {
+        params: { lab_request_id: labRequestId },
+      });
+      if (!res.data?.success) {
+        throw new Error(res.data?.message || "Không thể xóa chỉ định.");
+      }
+      setExistingLabRequests((current) =>
+        current.filter(
+          (item) => Number(item.lab_request_id) !== Number(labRequestId),
+        ),
+      );
+      setToastMessage(`Đã xóa chỉ định xét nghiệm #${labRequestId}.`);
+    } catch (err) {
+      setSaveError(
+        err.response?.data?.message ||
+          err.message ||
+          "Không thể xóa chỉ định xét nghiệm.",
+      );
+    } finally {
+      setLoadingLabResultId(null);
+    }
+  };
+
   const handleViewLabResult = async (labRequestId) => {
     setSaveError("");
     setLoadingLabResultId(labRequestId);
@@ -2562,17 +2590,30 @@ const ExaminationRoom = () => {
                         {req.status || "Chưa rõ trạng thái"}
                       </span>
                     </div>
-                    <button
-                      type="button"
-                      disabled={loadingLabResultId === req.lab_request_id}
-                      onClick={() => handleViewLabResult(req.lab_request_id)}
-                      className="inline-flex items-center gap-1 rounded border border-emerald-200 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-50 disabled:opacity-50"
-                    >
-                      <Eye size={12} />
-                      {loadingLabResultId === req.lab_request_id
-                        ? "..."
-                        : "Xem KQ"}
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      {req.status === "REQUESTED" && (
+                        <button
+                          type="button"
+                          disabled={loadingLabResultId === req.lab_request_id}
+                          onClick={() => handleDeleteLabRequest(req.lab_request_id)}
+                          className="inline-flex items-center gap-1 rounded border border-red-200 px-2 py-0.5 text-[11px] font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
+                        >
+                          <Trash2 size={12} />
+                          Xóa
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={loadingLabResultId === req.lab_request_id}
+                        onClick={() => handleViewLabResult(req.lab_request_id)}
+                        className="inline-flex items-center gap-1 rounded border border-emerald-200 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-50 disabled:opacity-50"
+                      >
+                        <Eye size={12} />
+                        {loadingLabResultId === req.lab_request_id
+                          ? "..."
+                          : "Xem KQ"}
+                      </button>
+                    </div>
                   </li>
                 ))}
               </ul>

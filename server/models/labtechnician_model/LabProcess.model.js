@@ -158,14 +158,25 @@ const LabProcessModel = {
         try {
             await connection.beginTransaction();
             const [existingResults] = await connection.query(
-                `SELECT lab_request_id, lab_tech_id
-                 FROM lab_results
-                 WHERE result_id = ?`,
+                `SELECT lr.lab_request_id, lr.lab_tech_id,
+                        request.status AS request_status
+                 FROM lab_results lr
+                 JOIN lab_requests request
+                   ON request.lab_request_id = lr.lab_request_id
+                 WHERE lr.result_id = ?
+                 FOR UPDATE`,
                 [result_id],
             );
             if (existingResults.length === 0) {
                 await connection.commit();
                 return null;
+            }
+            if (existingResults[0].request_status === "COMPLETED") {
+                const error = new Error(
+                    "Kết quả đã hoàn thành và không thể thay đổi.",
+                );
+                error.code = "LAB_RESULT_COMPLETED";
+                throw error;
             }
 
             const labRequestId = existingResults[0].lab_request_id;

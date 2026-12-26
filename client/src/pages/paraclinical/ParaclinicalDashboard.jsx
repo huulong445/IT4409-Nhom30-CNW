@@ -4,11 +4,9 @@ import {
   Search,
   Play,
   PlusCircle,
-  Save,
   AlertCircle,
   CheckCircle2,
   RefreshCw,
-  XCircle,
   AlertTriangle,
 } from "lucide-react";
 import { useAuth } from "../../contexts/AuthContext";
@@ -264,78 +262,6 @@ export default function ParaclinicalDashboard() {
     }
   };
 
-  // 4. PUT /api/v1/labtechnician/lab/process?result_id=...
-  const handleUpdateResult = async () => {
-    if (busy) return;
-    setError("");
-    setNotice("");
-    if (!validId(resultId)) {
-      setError("Vui lòng nhập result_id hợp lệ để cập nhật kết quả.");
-      return;
-    }
-    let resultDataObj;
-    try {
-      resultDataObj = parseJsonObject(resultJson);
-    } catch (jsonErr) {
-      setError(jsonErr.message || "Dữ liệu kết quả không hợp lệ.");
-      return;
-    }
-
-    setBusy(true);
-    try {
-      const res = await api.put(
-        "/labtechnician/lab/process",
-        {
-          result_data: resultDataObj,
-          attachment_url: attachmentUrl.trim() || null,
-          is_critical: isCritical,
-        },
-        { params: { result_id: Number(resultId) } },
-      );
-      if (!res.data?.success) {
-        throw new Error(res.data?.message || "Không thể cập nhật kết quả.");
-      }
-      setNotice(`Đã cập nhật kết quả xét nghiệm #${resultId} thành công!`);
-      await refreshTodayRequests();
-    } catch (err) {
-      setError(
-        err.response?.data?.message || err.message || "Lỗi cập nhật kết quả.",
-      );
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleRejectSample = async () => {
-    setError("");
-    setNotice("");
-    if (!validId(labRequestId)) {
-      setError("Vui lòng chọn hoặc nhập mã chỉ định cần từ chối mẫu.");
-      return;
-    }
-    const reason = window.prompt(
-      "Nhập lý do từ chối mẫu (VD: Bệnh nhân chưa nhịn ăn, mẫu vỡ hồng cầu, chống chỉ định cản quang):",
-    );
-    if (!reason || !reason.trim()) return;
-
-    setBusy(true);
-    try {
-      const res = await api.put("/labtechnician/lab/reject", {
-        lab_request_id: Number(labRequestId),
-        reject_reason: reason.trim(),
-      });
-      if (!res.data?.success) {
-        throw new Error(res.data?.message || "Không thể từ chối mẫu.");
-      }
-      setNotice(res.data.message || "Đã từ chối mẫu và thông báo bác sĩ.");
-      await refreshTodayRequests();
-    } catch (err) {
-      setError(err.response?.data?.message || err.message || "Lỗi từ chối mẫu.");
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const selectedRequestObj = todayRequests.find(
     (r) => String(r.lab_request_id) === String(labRequestId),
   );
@@ -448,11 +374,6 @@ export default function ParaclinicalDashboard() {
                         Lưu ý: {request.preparation_note}
                       </div>
                     )}
-                    {request.reject_reason && request.status === "SAMPLE_REJECTED" && (
-                      <div className="text-[11px] text-rose-700 mt-0.5">
-                        Lý do từ chối: {request.reject_reason}
-                      </div>
-                    )}
                   </td>
                   <td className="px-4 py-3">{request.doctor_name || "—"}</td>
                   <td className="px-4 py-3 text-xs">
@@ -477,7 +398,6 @@ export default function ParaclinicalDashboard() {
                         SAMPLE_COLLECTED: "Đã lấy mẫu",
                         PROCESSING: "Đang xử lý",
                         COMPLETED: "Đã hoàn thành",
-                        SAMPLE_REJECTED: "Mẫu bị từ chối",
                         CANCELLED: "Đã hủy",
                       }[request.status] || request.status}
                     </span>
@@ -570,14 +490,6 @@ export default function ParaclinicalDashboard() {
             className="inline-flex items-center justify-center gap-2 rounded-lg bg-purple-700 hover:bg-purple-800 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
           >
             <Play size={16} /> Tiếp nhận mẫu
-          </button>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={handleRejectSample}
-            className="inline-flex items-center justify-center gap-2 rounded-lg border border-rose-300 bg-rose-50 hover:bg-rose-100 px-4 py-2 text-sm font-semibold text-rose-700 disabled:opacity-50"
-          >
-            <XCircle size={16} /> Từ chối mẫu
           </button>
           <button
             type="submit"
@@ -704,14 +616,6 @@ export default function ParaclinicalDashboard() {
             className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
           >
             <PlusCircle size={16} /> Lưu kết quả mới
-          </button>
-          <button
-            type="button"
-            disabled={busy || !resultId}
-            onClick={handleUpdateResult}
-            className="inline-flex items-center gap-2 rounded-lg bg-[#004282] hover:bg-[#003366] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
-          >
-            <Save size={16} /> Lưu thay đổi
           </button>
         </div>
       </form>
