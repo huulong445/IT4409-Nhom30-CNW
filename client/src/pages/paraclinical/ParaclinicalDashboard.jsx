@@ -7,7 +7,6 @@ import {
   AlertCircle,
   CheckCircle2,
   RefreshCw,
-  AlertTriangle,
 } from "lucide-react";
 import { useAuth } from "../../contexts/AuthContext";
 import api from "../../services/api";
@@ -39,7 +38,6 @@ export default function ParaclinicalDashboard() {
   const [resultId, setResultId] = useState("");
   const [resultJson, setResultJson] = useState(DEFAULT_RESULT_JSON);
   const [attachmentUrl, setAttachmentUrl] = useState("");
-  const [isCritical, setIsCritical] = useState(false);
 
   const [fetchedResult, setFetchedResult] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -64,7 +62,6 @@ export default function ParaclinicalDashboard() {
     setResultJson(DEFAULT_RESULT_JSON);
     setFetchedResult(null);
     setAttachmentUrl("");
-    setIsCritical(false);
     setError("");
     setNotice("");
   };
@@ -196,7 +193,6 @@ export default function ParaclinicalDashboard() {
       setFetchedResult(data);
       setResultId(String(data.result_id || ""));
       setAttachmentUrl(data.attachment_url || "");
-      setIsCritical(Boolean(data.is_critical));
       setResultJson(JSON.stringify(parsedData));
       setNotice(
         `Đã tải kết quả #${data.result_id} cho chỉ định #${labRequestId}.`,
@@ -240,7 +236,6 @@ export default function ParaclinicalDashboard() {
         lab_request_id: Number(labRequestId),
         result_data: resultDataObj,
         attachment_url: attachmentUrl.trim() || null,
-        is_critical: isCritical,
       });
       if (!res.data?.success) {
         throw new Error(res.data?.message || "Không thể nhập kết quả.");
@@ -282,9 +277,12 @@ export default function ParaclinicalDashboard() {
       <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 p-4">
           <div>
-            <h2 className="font-bold text-slate-800">Danh sách chỉ định cận lâm sàng</h2>
+            <h2 className="font-bold text-slate-800">
+              Danh sách chỉ định cận lâm sàng
+            </h2>
             <p className="mt-1 text-xs text-slate-500">
-              {todayRequests.length} chỉ định trong ngày {selectedDate} (Ưu tiên KHẨN lên đầu)
+              {todayRequests.length} chỉ định trong ngày {selectedDate} (Ưu tiên
+              KHẨN lên đầu)
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -347,7 +345,8 @@ export default function ParaclinicalDashboard() {
                       {request.patient_name}
                     </div>
                     <div className="text-xs text-slate-500">
-                      Mã BN: #{request.patient_id} · NS: {request.patient_dob || "—"}
+                      Mã BN: #{request.patient_id} · NS:{" "}
+                      {request.patient_dob || "—"}
                     </div>
                     {request.patient_allergies && (
                       <div className="text-[11px] font-semibold text-red-600">
@@ -360,11 +359,6 @@ export default function ParaclinicalDashboard() {
                       {request.priority === "URGENT" && (
                         <span className="rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-bold text-red-700">
                           KHẨN
-                        </span>
-                      )}
-                      {Boolean(request.is_critical) && (
-                        <span className="rounded bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
-                          NGUY KỊCH
                         </span>
                       )}
                       <span>{request.test_type}</span>
@@ -503,8 +497,12 @@ export default function ParaclinicalDashboard() {
         {selectedRequestObj && (
           <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-3 text-xs text-amber-950">
             <strong>Đối chiếu 2 định danh (BR6):</strong> Họ tên:{" "}
-            <span className="font-bold">{selectedRequestObj.patient_name}</span> · Ngày sinh:{" "}
-            <span className="font-bold">{selectedRequestObj.patient_dob || "—"}</span> · Mã BN:{" "}
+            <span className="font-bold">{selectedRequestObj.patient_name}</span>{" "}
+            · Ngày sinh:{" "}
+            <span className="font-bold">
+              {selectedRequestObj.patient_dob || "—"}
+            </span>{" "}
+            · Mã BN:{" "}
             <span className="font-bold">#{selectedRequestObj.patient_id}</span>
             {selectedRequestObj.patient_allergies && (
               <span className="ml-2 font-bold text-red-700">
@@ -590,17 +588,6 @@ export default function ParaclinicalDashboard() {
             />
           </label>
         </div>
-
-        <label className="flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2.5 text-sm font-semibold text-rose-800 cursor-pointer">
-          <input
-            type="checkbox"
-            checked={isCritical}
-            disabled={busy}
-            onChange={(e) => setIsCritical(e.target.checked)}
-          />
-          <AlertTriangle size={16} />
-          Đánh dấu KẾT QUẢ NGUY KỊCH (Critical Value — đẩy ưu tiên báo bác sĩ ngay theo BR7)
-        </label>
 
         <LabResultFields
           key={labRequestId}
