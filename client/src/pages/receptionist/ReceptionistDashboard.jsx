@@ -281,6 +281,7 @@ export default function ReceptionistDashboard() {
               </div>
               <input
                 value={newPatient.identity_card}
+                required
                 onChange={(event) =>
                   setNewPatient({
                     ...newPatient,
@@ -300,6 +301,7 @@ export default function ReceptionistDashboard() {
               />
               <input
                 value={newPatient.address}
+                required
                 onChange={(event) =>
                   setNewPatient({ ...newPatient, address: event.target.value })
                 }

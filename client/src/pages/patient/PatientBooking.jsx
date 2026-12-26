@@ -864,9 +864,10 @@ export default function PatientBooking({ mode = "patient" }) {
                       </select>
                     </label>
                     <label className="text-sm font-medium text-slate-700">
-                      Địa chỉ
+                      Địa chỉ *
                       <input
                         maxLength={500}
+                        required
                         value={patientForm.address}
                         onChange={(event) =>
                           setPatientForm({
@@ -878,9 +879,10 @@ export default function PatientBooking({ mode = "patient" }) {
                       />
                     </label>
                     <label className="text-sm font-medium text-slate-700">
-                      CCCD/VNeID
+                      CCCD/VNeID *
                       <input
                         maxLength={20}
+                        required
                         value={patientForm.identity_card}
                         onChange={(event) =>
                           setPatientForm({

@@ -150,6 +150,18 @@ const createPatient = async (req, res) => {
       message: "CCCD phải gồm đúng 12 chữ số",
     });
   }
+  if (!optionalText.identity_card) {
+    return res.status(400).json({
+      success: false,
+      message: "CCCD là bắt buộc",
+    });
+  }
+  if (!optionalText.address) {
+    return res.status(400).json({
+      success: false,
+      message: "Địa chỉ là bắt buộc",
+    });
+  }
   if (
     optionalText.insurance_number &&
     optionalText.insurance_number.length > 20
