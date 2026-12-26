@@ -12,7 +12,6 @@ SET NAMES utf8mb4;
 -- PHẦN 1: XÓA SẠCH DỮ LIỆU CŨ (THEO THỨ TỰ AN TOÀN)
 -- =============================================================================
 SET FOREIGN_KEY_CHECKS = 0;
-
 TRUNCATE TABLE payment_transactions;
 TRUNCATE TABLE invoice_items;
 TRUNCATE TABLE invoices;
@@ -288,10 +287,12 @@ INSERT INTO appointments (appointment_id, patient_id, doctor_id, room_id, appoin
 (27, 12, 2, 1, '2026-12-30', '08:30:00', 'PENDING',     '2026-12-17 18:00:00'),
 (28, 13, 5, 4, '2026-12-31', '08:00:00', 'PENDING',     '2026-12-17 19:00:00');
 
+SET SQL_SAFE_UPDATES = 0;
 UPDATE appointments
 SET queue_number = 1,
     visit_type = 'BOOKED'
 WHERE queue_number IS NULL;
+SET SQL_SAFE_UPDATES = 1;
 
 -- Ngày 18 trở đi, mỗi bác sí đang có 5 bệnh nhân chờ khám
 DELETE FROM appointments
@@ -343,7 +344,6 @@ CROSS JOIN (
 ) AS slot
 ORDER BY doc_day.work_date, doc_day.doctor_id, slot.appointment_time;
 
-
 -- 14. MEDICAL_RECORDS (13 bệnh án cho các lịch COMPLETED và IN_PROGRESS)
 INSERT INTO medical_records (record_id, appointment_id, patient_id, doctor_id, symptoms, diagnosis_icd10, notes, patient_notes, vital_signs, created_at) VALUES
 (1,  1,  1,  2, 'Sốt nhẹ, đau họng, ho khan 2 ngày.',             'J06.9', 'Nhiễm khuẩn hô hấp trên cấp.',         'Uống nhiều nước, nghỉ ngơi.',       '{"temp": 37.8, "bp": "120/80", "hr": 82}', '2026-12-07 08:20:00'),
@@ -359,11 +359,11 @@ INSERT INTO medical_records (record_id, appointment_id, patient_id, doctor_id, s
 (11, 12, 12, 7, 'Tức ngực nhẹ khi leo cầu thang.',                'I10',   'Chỉ định đo ECG và xét nghiệm mỡ máu.','Tránh gắng sức đột ngột.',          '{"temp": 36.5, "bp": "145/90", "hr": 88}', '2026-12-16 09:20:00'),
 (12, 13, 13, 5, 'Trẻ sốt 38.2 độ, sổ mũi trong.',                 'J06.9', 'Viêm mũi họng cấp ở trẻ em.',          'Bù nước Oresol đầy đủ.',            '{"temp": 38.2, "bp": "102/68", "hr": 102}','2026-12-17 08:20:00'),
 (13, 14, 14, 6, 'Khám phụ khoa định kỳ.',                         'Z01.4', 'Đang chờ kết quả thăm khám.',          NULL,                                '{"temp": 36.6, "bp": "118/76", "hr": 75}', '2026-12-17 08:50:00');
-
+SET SQL_SAFE_UPDATES = 0;
 UPDATE medical_records
 SET exam_notes = notes
 WHERE exam_notes IS NULL AND notes IS NOT NULL;
-
+SET SQL_SAFE_UPDATES = 1;
 -- =============================================================================
 -- PHẦN 6: ĐƠN THUỐC & XÉT NGHIỆM
 -- =============================================================================
