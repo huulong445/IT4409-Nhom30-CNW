@@ -120,15 +120,48 @@ const LabRequestModel = {
 
     // Cập nhật chỉ định xét nghiệm
     update: async (lab_request_id, { test_type, status }) => {
+        const [requests] = await db.query(
+            `SELECT lr.status,
+                    EXISTS (
+                        SELECT 1
+                        FROM lab_results lr_result
+                        WHERE lr_result.lab_request_id = lr.lab_request_id
+                    ) AS has_result
+             FROM lab_requests lr
+             WHERE lr.lab_request_id = ?
+             LIMIT 1`,
+            [lab_request_id],
+        );
+        if (requests.length === 0) {
+            return { affectedRows: 0 };
+        }
+        if (
+            requests[0].status === "COMPLETED" ||
+            Number(requests[0].has_result) === 1
+        ) {
+            const error = new Error(
+                "Chỉ định đã lưu kết quả và không thể thay đổi.",
+            );
+            error.code = "LAB_REQUEST_COMPLETED";
+            throw error;
+        }
+        if (requests[0].status !== "REQUESTED") {
+            const error = new Error(
+                "Chỉ được thay đổi chỉ định khi đang ở trạng thái REQUESTED.",
+            );
+            error.code = "LAB_REQUEST_LOCKED";
+            throw error;
+        }
+
         const query = `
             UPDATE lab_requests
-            SET test_type = ?, status = ?
+            SET test_type = ?
             WHERE lab_request_id = ?
+              AND status = 'REQUESTED'
         `;
 
         const [result] = await db.query(query, [
             test_type,
-            status,
             lab_request_id
         ]);
 
@@ -150,9 +183,43 @@ const LabRequestModel = {
 
     // Xóa chỉ định xét nghiệm
     remove: async (lab_request_id) => {
+        const [requests] = await db.query(
+            `SELECT lr.status,
+                    EXISTS (
+                        SELECT 1
+                        FROM lab_results lr_result
+                        WHERE lr_result.lab_request_id = lr.lab_request_id
+                    ) AS has_result
+             FROM lab_requests lr
+             WHERE lr.lab_request_id = ?
+             LIMIT 1`,
+            [lab_request_id],
+        );
+        if (requests.length === 0) {
+            return { affectedRows: 0 };
+        }
+        if (
+            requests[0].status === "COMPLETED" ||
+            Number(requests[0].has_result) === 1
+        ) {
+            const error = new Error(
+                "Chỉ định đã lưu kết quả và không thể xóa.",
+            );
+            error.code = "LAB_REQUEST_COMPLETED";
+            throw error;
+        }
+        if (requests[0].status !== "REQUESTED") {
+            const error = new Error(
+                "Chỉ được xóa chỉ định khi đang ở trạng thái REQUESTED.",
+            );
+            error.code = "LAB_REQUEST_LOCKED";
+            throw error;
+        }
+
         const query = `
             DELETE FROM lab_requests
             WHERE lab_request_id = ?
+              AND status = 'REQUESTED'
         `;
 
         const [result] = await db.query(query, [lab_request_id]);

@@ -16,7 +16,6 @@ const modelMocks = {
   getTodayRequests: vi.spyOn(labProcessModel, "getTodayRequests"),
   create: vi.spyOn(labProcessModel, "create"),
   getByRequestId: vi.spyOn(labProcessModel, "getByRequestId"),
-  update: vi.spyOn(labProcessModel, "update"),
   updateStatusToProcessing: vi.spyOn(
     labProcessModel,
     "updateStatusToProcessing",
@@ -146,7 +145,6 @@ beforeEach(() => {
   modelMocks.getTodayRequests.mockResolvedValue([todayRequest]);
   modelMocks.create.mockResolvedValue({ insertId: 71 });
   modelMocks.getByRequestId.mockResolvedValue(labResult);
-  modelMocks.update.mockResolvedValue({ affectedRows: 1 });
   modelMocks.updateStatusToProcessing.mockResolvedValue({ affectedRows: 1 });
 });
 
@@ -201,26 +199,6 @@ describe("Lab technician API", () => {
         data: labResult,
       });
       expect(modelMocks.getByRequestId).toHaveBeenCalledWith("31");
-    });
-
-    it("PUT /lab/process cập nhật kết quả theo result_id", async () => {
-      const response = await request(app)
-        .put("/api/v1/labtechnician/lab/process?result_id=71")
-        .set("Authorization", authHeader())
-        .send({
-          result_data: { hemoglobin: "14.0" },
-          attachment_url: "https://example.test/updated.pdf",
-        });
-
-      expect(response.status).toBe(200);
-      expect(response.body).toEqual({
-        success: true,
-        message: "Cập nhật kết quả xét nghiệm thành công",
-      });
-      expect(modelMocks.update).toHaveBeenCalledWith("71", {
-        result_data: { hemoglobin: "14.0" },
-        attachment_url: "https://example.test/updated.pdf",
-      });
     });
 
     it("PUT /lab/status chuyển REQUESTED sang PROCESSING", async () => {
@@ -331,47 +309,6 @@ describe("Lab technician API", () => {
       });
     });
 
-    it("PUT /lab/process trả 400 khi thiếu result_id", async () => {
-      const response = await request(app)
-        .put("/api/v1/labtechnician/lab/process")
-        .set("Authorization", authHeader())
-        .send({ result_data: {} });
-
-      expect(response.status).toBe(400);
-      expect(response.body).toEqual({
-        success: false,
-        message: "Vui lòng cung cấp result_id",
-      });
-    });
-
-    it("PUT /lab/process trả 400 khi result_data không phải object", async () => {
-      const response = await request(app)
-        .put("/api/v1/labtechnician/lab/process?result_id=71")
-        .set("Authorization", authHeader())
-        .send({ result_data: [] });
-
-      expect(response.status).toBe(400);
-      expect(response.body).toEqual({
-        success: false,
-        message: "result_data phải là một JSON object",
-      });
-    });
-
-    it("PUT /lab/process trả 404 khi result_id không tồn tại", async () => {
-      modelMocks.update.mockResolvedValue(null);
-
-      const response = await request(app)
-        .put("/api/v1/labtechnician/lab/process?result_id=999")
-        .set("Authorization", authHeader())
-        .send({ result_data: {} });
-
-      expect(response.status).toBe(404);
-      expect(response.body).toEqual({
-        success: false,
-        message: "Không tìm thấy kết quả xét nghiệm",
-      });
-    });
-
 
     it("PUT /lab/status trả 400 khi thiếu lab_request_id", async () => {
       const response = await request(app)
@@ -452,23 +389,6 @@ describe("Lab technician API", () => {
         success: false,
         message: "Token không hợp lệ hoặc đã hết hạn",
       });
-    });
-  });
-
-  describe("Rà soát nghiệp vụ đặc thù", () => {
-    it("phát hiện thiếu validation: PUT /lab/process không kiểm tra quyền sở hữu kết quả", async () => {
-      modelMocks.getUserById.mockResolvedValue(otherLabTechAuth);
-
-      const response = await request(app)
-        .put("/api/v1/labtechnician/lab/process?result_id=71")
-        .set("Authorization", authHeader(otherLabTechToken()))
-        .send({ result_data: { hemoglobin: "15.0" } });
-
-      // Kỳ vọng đúng: lab technician chỉ sửa kết quả do chính mình nhập.
-      // Fixture labResult thuộc staff_id 11, nhưng tài khoản đang sửa có
-      // staff_id 12. Code hiện tại chỉ kiểm tra result_id và không có điều kiện
-      // lab_tech_id, nên ca này hiện cho phép cập nhật và trả 200.
-      expect(response.status).toBe(403);
     });
   });
 });

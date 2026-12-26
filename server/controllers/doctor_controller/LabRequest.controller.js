@@ -61,6 +61,15 @@ exports.GetLabRequests = async (req, res) => {
         const rows = await LabRequestModel.getByFilters({ record_id, patient_id, doctor_id, status,full_name });
         return res.status(200).json({ success: true, data: rows });
     } catch (error) {
+        if (
+            error.code === "LAB_REQUEST_COMPLETED" ||
+            error.code === "LAB_REQUEST_LOCKED"
+        ) {
+            return res.status(409).json({
+                success: false,
+                message: error.message,
+            });
+        }
         return res.status(500).json({ success: false, message: error.message });
     }
 };
@@ -79,6 +88,15 @@ exports.UpdateLabRequest = async (req, res) => {
         
         return res.status(200).json({ success: true, message: "Cập nhật yêu cầu CLS thành công" });
     } catch (error) {
+        if (
+            error.code === "LAB_REQUEST_COMPLETED" ||
+            error.code === "LAB_REQUEST_LOCKED"
+        ) {
+            return res.status(409).json({
+                success: false,
+                message: error.message,
+            });
+        }
         return res.status(500).json({ success: false, message: error.message });
     }
 };
@@ -95,6 +113,15 @@ exports.DeleteLabRequest = async (req, res) => {
         
         return res.status(200).json({ success: true, message: "Xóa yêu cầu CLS thành công" });
     } catch (error) {
+        if (
+            error.code === "LAB_REQUEST_COMPLETED" ||
+            error.code === "LAB_REQUEST_LOCKED"
+        ) {
+            return res.status(409).json({
+                success: false,
+                message: error.message,
+            });
+        }
         return res.status(500).json({ success: false, message: error.message });
     }
 };

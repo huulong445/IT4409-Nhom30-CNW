@@ -189,6 +189,12 @@ const LabProcessController = {
             });
 
         } catch (error) {
+            if (error.code === 'LAB_RESULT_COMPLETED') {
+                return res.status(409).json({
+                    success: false,
+                    message: error.message
+                });
+            }
             if (error.code === 'LAB_RESULT_NOT_OWNER') {
                 return res.status(403).json({
                     success: false,
