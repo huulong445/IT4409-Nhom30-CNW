@@ -334,7 +334,6 @@ const ExaminationRoom = () => {
   const [labRefreshKey, setLabRefreshKey] = useState(0);
   const [isSendingLabs, setIsSendingLabs] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  const [isDeleting, setIsDeleting] = useState(false);
   const [isSavingPrescription, setIsSavingPrescription] = useState(false);
   const [existingPrescriptions, setExistingPrescriptions] = useState([]);
   const [medicines, setMedicines] = useState([]);
@@ -1013,58 +1012,6 @@ const ExaminationRoom = () => {
     }
   };
 
-  const handleDeleteRecord = async () => {
-    if (
-      !recordId ||
-      recordLookupState !== "ready" ||
-      isSaving ||
-      isDeleting ||
-      isSendingLabs ||
-      isSendingRx
-    )
-      return;
-    const id = String(recordId);
-    const typed = window.prompt(
-      `Xóa vĩnh viễn bệnh án #${id}? Các chỉ định và đơn thuốc liên quan có thể bị xóa theo database. Nhập ${id} để xác nhận:`,
-    );
-    if (typed !== id) return;
-    setSaveError("");
-    setSaveSuccess(false);
-    setIsDeleting(true);
-    try {
-      const res = await api.delete("/doctor/medical-records", {
-        params: { record_id: id },
-      });
-      if (!res.data?.success)
-        throw new Error(
-          res.data?.message || "Backend không xác nhận xóa bệnh án.",
-        );
-      setRecordId(null);
-      setExistingLabRequests([]);
-      setExistingPrescriptions([]);
-      setLabOrders([]);
-      setLabResults({});
-      setLabListStatus("idle");
-      setRxListStatus("idle");
-      setRecordLookupState("loading");
-      setToastMessage(
-        `Đã xóa bệnh án #${id}. Tải lại hồ sơ trước khi lưu mới.`,
-      );
-      setSaveSuccess(true);
-      setRecordRefreshKey((value) => value + 1);
-    } catch (err) {
-      // Even on a timeout the deletion may have completed. Require a fresh lookup.
-      setRecordLookupState("error");
-      setSaveError(
-        (err.response?.data?.message ||
-          err.message ||
-          "Không thể xác nhận xóa bệnh án.") +
-          " Hãy kiểm tra lại bệnh án trước khi thử xóa hay tạo mới.",
-      );
-    } finally {
-      setIsDeleting(false);
-    }
-  };
 
   // Tải đơn thuốc đã lưu theo record_id (GET /doctor/prescriptions?record_id=...)
   useEffect(() => {
@@ -1958,7 +1905,6 @@ const ExaminationRoom = () => {
                 disabled={
                   isSendingLabs ||
                   isSaving ||
-                  isDeleting ||
                   labListStatus !== "ready" ||
                   !recordId
                 }
@@ -1976,7 +1922,6 @@ const ExaminationRoom = () => {
             onClick={handleSaveRecord}
             disabled={
               isSaving ||
-              isDeleting ||
               isSendingLabs ||
               recordLookupState !== "ready"
             }
@@ -1988,22 +1933,12 @@ const ExaminationRoom = () => {
           <button
             type="button"
             onClick={() => handleCompleteAppointment(false)}
-            disabled={isSaving || isDeleting || isSendingLabs}
+            disabled={isSaving || isSendingLabs}
             className="flex items-center gap-1.5 px-4 py-2 bg-[#004282] hover:bg-[#002f5e] text-white rounded-xl text-xs font-bold disabled:opacity-50"
           >
             <CheckCircle2 className="w-4 h-4" />
             Hoàn tất lịch hẹn
           </button>
-          {recordId && recordLookupState === "ready" && (
-            <button
-              type="button"
-              onClick={handleDeleteRecord}
-              disabled={isDeleting || isSaving || isSendingLabs}
-              className="inline-flex items-center gap-1 rounded-xl border border-red-200 px-3 py-2 text-xs font-bold text-red-700 disabled:opacity-50"
-            >
-              <Trash2 size={16} /> {isDeleting ? "Đang xóa..." : "Xóa bệnh án"}
-            </button>
-          )}
         </div>
       </div>
 

@@ -49,7 +49,7 @@ const DoctorQueue = () => {
 
       try {
         const res = await api.get("/doctor/appointments", {
-          params: { date: selectedDate },
+          params: { date: selectedDate, _: Date.now() },
         });
         if (!res.data?.success || !Array.isArray(res.data?.data)) {
           throw new Error(res.data?.message || "Phản hồi API không hợp lệ.");
@@ -122,6 +122,21 @@ const DoctorQueue = () => {
       cancelled = true;
     };
   }, [user?.user_id, user?.role, selectedDate, refreshKey]);
+
+  useEffect(() => {
+    const refreshQueue = () => setRefreshKey((value) => value + 1);
+    const intervalId = window.setInterval(refreshQueue, 15000);
+    const handleFocus = () => refreshQueue();
+
+    window.addEventListener("focus", handleFocus);
+    document.addEventListener("visibilitychange", handleFocus);
+
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener("focus", handleFocus);
+      document.removeEventListener("visibilitychange", handleFocus);
+    };
+  }, []);
 
   const stats = {
     total: queue.length,
