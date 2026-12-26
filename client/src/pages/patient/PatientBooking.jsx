@@ -36,6 +36,7 @@ const initialPatientForm = {
   address: "",
   identity_card: "",
   insurance_number: "",
+  phone: "",
 };
 
 const bookingMethods = [
@@ -60,10 +61,10 @@ const bookingMethods = [
 ];
 
 const steps = [
-  "Thành viên",
-  "Phương thức",
-  "Lịch khám",
-  "Triệu chứng / Xác nhận",
+  "Thông tin bệnh nhân",
+  "Phương thức / Chuyên khoa",
+  "Chọn ngày & giờ khám",
+  "Triệu chứng & Xác nhận",
 ];
 
 const formatDate = (value, options = {}) => {
@@ -116,11 +117,18 @@ const getPatientAge = (dob) => {
   return age;
 };
 
-export default function PatientBooking() {
+export default function PatientBooking({ mode = "patient" }) {
   const { user } = useAuth();
+  const isWalkIn = mode === "walkin";
   const isPatientUser = Boolean(
     user && String(user.role).toUpperCase() === "PATIENT",
   );
+  const isReceptionistUser = Boolean(
+    user && String(user.role).toUpperCase() === "RECEPTIONIST",
+  );
+  const canLoadBooking = isWalkIn
+    ? isReceptionistUser
+    : isPatientUser;
   const [step, setStep] = useState(1);
   const [patients, setPatients] = useState([]);
   const [selectedPatientId, setSelectedPatientId] = useState("");
@@ -145,6 +153,8 @@ export default function PatientBooking() {
   const [booking, setBooking] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [walkInSearch, setWalkInSearch] = useState("");
+  const [searchingPatients, setSearchingPatients] = useState(false);
 
   const selectedPatient = useMemo(
     () =>
@@ -219,6 +229,10 @@ export default function PatientBooking() {
   ].filter(Boolean).length;
 
   useEffect(() => {
+    if (isWalkIn) {
+      setLoadingPatients(false);
+      return undefined;
+    }
     if (!isPatientUser) return undefined;
     let cancelled = false;
     const loadPatients = async () => {
@@ -254,14 +268,16 @@ export default function PatientBooking() {
     return () => {
       cancelled = true;
     };
-  }, [isPatientUser]);
+  }, [isPatientUser, isWalkIn]);
 
   useEffect(() => {
-    if (!isPatientUser) return undefined;
+    if (!canLoadBooking) return undefined;
     let cancelled = false;
     const loadOptions = async () => {
       try {
-        const response = await api.get("/patients/booking-options");
+        const response = await api.get(
+          isWalkIn ? "/reception/options" : "/patients/booking-options",
+        );
         const data = response.data?.data;
         if (
           !response.data?.success ||
@@ -290,10 +306,10 @@ export default function PatientBooking() {
     return () => {
       cancelled = true;
     };
-  }, [isPatientUser]);
+  }, [canLoadBooking, isWalkIn]);
 
   useEffect(() => {
-    if (step !== 3 || !isPatientUser || !method || !selectedOption) {
+    if (step !== 3 || !canLoadBooking || !method || !selectedOption) {
       return undefined;
     }
     let cancelled = false;
@@ -333,11 +349,43 @@ export default function PatientBooking() {
     };
   }, [
     appointmentDate,
-    isPatientUser,
+    canLoadBooking,
     method,
     selectedOption,
     step,
   ]);
+
+  const searchWalkInPatients = async (event) => {
+    event.preventDefault();
+    setError("");
+    setSuccess("");
+    setSearchingPatients(true);
+    try {
+      const response = await api.get("/reception/patients/search", {
+        params: { q: walkInSearch.trim() },
+      });
+      if (!response.data?.success || !Array.isArray(response.data.data)) {
+        throw new Error(
+          response.data?.message || "Phản hồi tra cứu bệnh nhân không hợp lệ",
+        );
+      }
+      setPatients(response.data.data);
+      setSelectedPatientId("");
+      if (!response.data.data.length) {
+        setError(
+          "Không tìm thấy hồ sơ phù hợp. Bạn có thể tạo hồ sơ bệnh nhân vãng lai mới.",
+        );
+      }
+    } catch (requestError) {
+      setError(
+        requestError.response?.data?.message ||
+          requestError.message ||
+          "Không thể tra cứu bệnh nhân",
+      );
+    } finally {
+      setSearchingPatients(false);
+    }
+  };
 
   const createPatient = async (event) => {
     event.preventDefault();
@@ -345,7 +393,20 @@ export default function PatientBooking() {
     setSuccess("");
     setSavingPatient(true);
     try {
-      const response = await api.post("/patients", patientForm);
+      const payload = isWalkIn
+        ? patientForm
+        : {
+            full_name: patientForm.full_name,
+            dob: patientForm.dob,
+            gender: patientForm.gender,
+            address: patientForm.address,
+            identity_card: patientForm.identity_card,
+            insurance_number: patientForm.insurance_number,
+          };
+      const response = await api.post(
+        isWalkIn ? "/reception/patients" : "/patients",
+        payload,
+      );
       if (!response.data?.success || !response.data?.data?.patient_id) {
         throw new Error(
           response.data?.message || "Không tạo được hồ sơ bệnh nhân",
@@ -391,19 +452,36 @@ export default function PatientBooking() {
 
     setBooking(true);
     try {
-      const response = await api.post("/patients/appointments", {
-        patient_id: selectedPatient.patient_id,
-        doctor_id: selectedSlot.doctor_id,
-        room_id: selectedSlot.room_id,
-        appointment_date: appointmentDate,
-        appointment_time: selectedSlot.time,
-        patient_reason: patientReason.trim(),
-      });
+      const response = await api.post(
+        isWalkIn
+          ? "/reception/walk-in"
+          : "/patients/appointments",
+        isWalkIn
+          ? {
+              patient_id: selectedPatient.patient_id,
+              department_id: selectedOption.department_id,
+              doctor_id: selectedSlot.doctor_id,
+              room_id: selectedSlot.room_id,
+              appointment_date: appointmentDate,
+              appointment_time: selectedSlot.time,
+              reason: patientReason.trim(),
+            }
+          : {
+              patient_id: selectedPatient.patient_id,
+              doctor_id: selectedSlot.doctor_id,
+              room_id: selectedSlot.room_id,
+              appointment_date: appointmentDate,
+              appointment_time: selectedSlot.time,
+              patient_reason: patientReason.trim(),
+            },
+      );
       if (!response.data?.success || !response.data?.data?.appointment_id) {
         throw new Error(response.data?.message || "Không tạo được lịch hẹn");
       }
       setSuccess(
-        `Đặt lịch thành công. Mã lịch hẹn: ${response.data.data.appointment_id}.${response.data.data.queue_number ? ` Số thứ tự dự kiến: #${response.data.data.queue_number}.` : ""}`,
+        isWalkIn
+          ? `Tạo lượt khám vãng lai thành công. Mã lịch hẹn: ${response.data.data.appointment_id}.${response.data.data.queue_number ? ` Số thứ tự: #${response.data.data.queue_number}.` : ""}`
+          : `Đặt lịch thành công. Mã lịch hẹn: ${response.data.data.appointment_id}.${response.data.data.queue_number ? ` Số thứ tự dự kiến: #${response.data.data.queue_number}.` : ""}`,
       );
     } catch (requestError) {
       setError(
@@ -451,12 +529,22 @@ export default function PatientBooking() {
   };
 
   if (!user) {
-    return <Navigate to="/login?role=patient&redirect=/patient/booking" replace />;
+    return (
+      <Navigate
+        to={
+          isWalkIn
+            ? "/login?role=receptionist&redirect=/receptionist"
+            : "/login?role=patient&redirect=/patient/booking"
+        }
+        replace
+      />
+    );
   }
-  if (!isPatientUser) {
+  if (isWalkIn ? !isReceptionistUser : !isPatientUser) {
     return (
       <div className="mx-auto max-w-2xl p-8 text-amber-800">
-        Chức năng này dành cho tài khoản bệnh nhân.
+        Chức năng này dành cho tài khoản{" "}
+        {isWalkIn ? "tiếp tân" : "bệnh nhân"}.
       </div>
     );
   }
@@ -480,7 +568,7 @@ export default function PatientBooking() {
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Link
-              to="/patient"
+              to={isWalkIn ? "/receptionist" : "/patient"}
               className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100"
             >
               Thoát
@@ -578,12 +666,15 @@ export default function PatientBooking() {
                         1
                       </span>
                       <h2 className="text-lg font-bold text-slate-900">
-                        Chọn người cần khám
+                        {isWalkIn
+                          ? "Thông tin bệnh nhân"
+                          : "Chọn người cần khám"}
                       </h2>
                     </div>
                     <p className="mt-1 pl-8 text-sm text-slate-500">
-                      Chọn hồ sơ bản thân hoặc người thân đã được liên kết với
-                      tài khoản.
+                      {isWalkIn
+                        ? "Tra cứu hồ sơ bằng SĐT hoặc CCCD, hoặc tạo hồ sơ bệnh nhân vãng lai mới."
+                        : "Chọn hồ sơ bản thân hoặc người thân đã được liên kết với tài khoản."}
                     </p>
                   </div>
                   <button
@@ -596,9 +687,44 @@ export default function PatientBooking() {
                     className="inline-flex items-center gap-2 rounded-lg bg-[#004282] px-3 py-2 text-sm font-semibold text-white hover:bg-[#003466]"
                   >
                     <UserPlus size={16} />
-                    {showPatientForm ? "Đóng" : "Thêm thành viên"}
+                    {showPatientForm
+                      ? "Đóng"
+                      : isWalkIn
+                        ? "Tạo hồ sơ mới"
+                        : "Thêm thành viên"}
                   </button>
                 </div>
+
+                {isWalkIn && !showPatientForm && (
+                  <form
+                    onSubmit={searchWalkInPatients}
+                    className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:flex-row"
+                  >
+                    <label className="relative flex-1">
+                      <Search
+                        size={16}
+                        className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+                      />
+                      <input
+                        required
+                        minLength={2}
+                        value={walkInSearch}
+                        onChange={(event) =>
+                          setWalkInSearch(event.target.value)
+                        }
+                        placeholder="Nhập SĐT hoặc CCCD..."
+                        className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm"
+                      />
+                    </label>
+                    <button
+                      type="submit"
+                      disabled={searchingPatients}
+                      className="rounded-lg bg-[#004282] px-4 py-2 text-sm font-semibold text-white hover:bg-[#003466] disabled:opacity-60"
+                    >
+                      {searchingPatients ? "Đang tìm..." : "Tra cứu"}
+                    </button>
+                  </form>
+                )}
 
                 {loadingPatients ? (
                   <p className="rounded-lg bg-slate-50 p-4 text-sm text-slate-500">
@@ -653,6 +779,11 @@ export default function PatientBooking() {
                       );
                     })}
                   </div>
+                ) : isWalkIn && !patients.length ? (
+                  <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+                    Nhập SĐT hoặc CCCD để tra cứu hồ sơ, hoặc tạo hồ sơ
+                    bệnh nhân vãng lai mới.
+                  </div>
                 ) : (
                   <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
                     Tài khoản chưa có hồ sơ bệnh nhân. Hãy thêm hồ sơ để tiếp
@@ -680,6 +811,25 @@ export default function PatientBooking() {
                         className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2"
                       />
                     </label>
+                    {isWalkIn && (
+                      <label className="text-sm font-medium text-slate-700">
+                        Số điện thoại *
+                        <input
+                          required
+                          pattern="[0-9]{9,11}"
+                          inputMode="tel"
+                          maxLength={11}
+                          value={patientForm.phone}
+                          onChange={(event) =>
+                            setPatientForm({
+                              ...patientForm,
+                              phone: event.target.value,
+                            })
+                          }
+                          className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2"
+                        />
+                      </label>
+                    )}
                     <label className="text-sm font-medium text-slate-700">
                       Ngày sinh *
                       <input

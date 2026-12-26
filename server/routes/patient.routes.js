@@ -17,7 +17,7 @@ router.get(
 router.get(
   "/availability",
   authenticate,
-  authorization(ROLES.PATIENT),
+  authorization(ROLES.PATIENT, ROLES.RECEPTIONIST),
   appointmentController.getAvailability,
 );
 router.get(

@@ -151,6 +151,35 @@ describe("Reception API", () => {
       department_id: 3,
       doctor_id: 8,
       room_id: 9,
+      appointment_date: null,
+      appointment_time: null,
+      reason: "Sốt cao, ho",
+      receptionist_id: 15,
+    });
+  });
+
+  it("tạo lượt vãng lai theo ngày và giờ đã chọn", async () => {
+    const response = await request(app)
+      .post("/api/reception/walk-in")
+      .set("Authorization", authHeader)
+      .send({
+        patient_id: 501,
+        department_id: 3,
+        doctor_id: 8,
+        room_id: 9,
+        appointment_date: "2026-12-27",
+        appointment_time: "09:15",
+        reason: "Sốt cao, ho",
+      });
+
+    expect(response.status).toBe(201);
+    expect(modelMocks.createWalkIn).toHaveBeenCalledWith({
+      patient_id: 501,
+      department_id: 3,
+      doctor_id: 8,
+      room_id: 9,
+      appointment_date: "2026-12-27",
+      appointment_time: "09:15:00",
       reason: "Sốt cao, ho",
       receptionist_id: 15,
     });

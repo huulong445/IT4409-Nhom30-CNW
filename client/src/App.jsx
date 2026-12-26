@@ -23,7 +23,6 @@ import ParaclinicalDashboard from './pages/paraclinical/ParaclinicalDashboard';
 import ParaclinicalSchedule from './pages/paraclinical/ParaclinicalSchedule';
 
 // Receptionist pages
-import ReceptionistDashboard from './pages/receptionist/ReceptionistDashboard';
 import ReceptionistSchedule from './pages/receptionist/ReceptionistSchedule';
 
 // Admin pages
@@ -72,7 +71,7 @@ function App() {
 
           {/* Giao diện Tiếp tân (Receptionist Portal) */}
           <Route path="/receptionist" element={<DashboardLayout />}>
-            <Route index element={<ReceptionistDashboard />} />
+            <Route index element={<PatientBooking mode="walkin" />} />
             <Route path="schedule" element={<ReceptionistSchedule />} />
             <Route path="profile" element={<Profile />} />
           </Route>
