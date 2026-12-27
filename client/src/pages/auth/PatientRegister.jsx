@@ -74,9 +74,11 @@ export default function PatientRegister() {
         setError(response.data?.message || "Đăng ký không thành công.");
       }
     } catch (apiErr) {
+      const serverMessage = apiErr.response?.data?.message;
       setError(
-        apiErr.response?.data?.message ||
-          "Không thể đăng ký tài khoản. Vui lòng thử lại.",
+        typeof serverMessage === "string"
+          ? serverMessage
+          : "Không thể đăng ký tài khoản. Vui lòng thử lại.",
       );
     }
   };

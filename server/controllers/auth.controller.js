@@ -2,6 +2,10 @@ const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const authModel = require("../models/auth.model");
 const AdminUserModel = require("../models/admin_model/AdminUser.model");
+
+const DUPLICATE_ACCOUNT_MESSAGE =
+  "Số điện thoại này đã được đăng ký tài khoản.";
+
 const login = async (req, res) => {
   try {
     const { identifier, username, password } = req.body || {};
@@ -117,7 +121,7 @@ const register = async (req, res) => {
     if (existing) {
       return res.status(409).json({
         success: false,
-        message: "Username, Email hoặc Số điện thoại đã được sử dụng!",
+        message: DUPLICATE_ACCOUNT_MESSAGE,
       });
     }
 
@@ -145,7 +149,7 @@ const register = async (req, res) => {
     if (error.code === "ER_DUP_ENTRY") {
       return res.status(409).json({
         success: false,
-        message: "Username, Email hoặc Số điện thoại đã tồn tại!",
+        message: DUPLICATE_ACCOUNT_MESSAGE,
       });
     }
 

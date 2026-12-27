@@ -398,7 +398,7 @@ describe("Auth API", () => {
         expect(response.status).toBe(409);
         expect(response.body).toEqual({
           success: false,
-          message: "Username, Email hoặc Số điện thoại đã được sử dụng!",
+          message: "Số điện thoại này đã được đăng ký tài khoản.",
         });
       },
     );
@@ -418,7 +418,7 @@ describe("Auth API", () => {
       expect(response.status).toBe(409);
       expect(response.body).toEqual({
         success: false,
-        message: "Username, Email hoặc Số điện thoại đã tồn tại!",
+        message: "Số điện thoại này đã được đăng ký tài khoản.",
       });
     });
 
