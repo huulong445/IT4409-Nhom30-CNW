@@ -35,6 +35,65 @@ const localDate = () => {
   ].join("-");
 };
 
+const validateForm = (form) => {
+  const errors = {};
+  const fullName = form.full_name.trim();
+  const address = form.address.trim();
+  const identityCard = form.identity_card.trim();
+
+  if (!fullName) {
+    errors.full_name = "Vui lòng nhập họ tên.";
+  } else if (fullName.length > 100) {
+    errors.full_name = "Họ tên không được vượt quá 100 ký tự.";
+  }
+
+  const parsedDob =
+    /^\d{4}-\d{2}-\d{2}$/.test(form.dob)
+      ? new Date(`${form.dob}T00:00:00.000Z`)
+      : null;
+
+  if (!form.dob) {
+    errors.dob = "Vui lòng nhập ngày sinh.";
+  } else if (
+    !parsedDob ||
+    Number.isNaN(parsedDob.getTime()) ||
+    parsedDob.toISOString().slice(0, 10) !== form.dob ||
+    form.dob > localDate()
+  ) {
+    errors.dob = "Ngày sinh không hợp lệ.";
+  }
+
+  if (!["MALE", "FEMALE", "OTHER"].includes(form.gender)) {
+    errors.gender = "Vui lòng chọn giới tính.";
+  }
+
+  if (!address) {
+    errors.address = "Vui lòng nhập địa chỉ.";
+  } else if (address.length > 500) {
+    errors.address = "Địa chỉ không được vượt quá 500 ký tự.";
+  }
+
+  if (!identityCard) {
+    errors.identity_card = "Vui lòng nhập CCCD/VNeID.";
+  } else if (!/^\d{12}$/.test(identityCard)) {
+    errors.identity_card = "CCCD/VNeID phải gồm đúng 12 chữ số.";
+  }
+
+  return errors;
+};
+
+const inputClass = (hasError) =>
+  `mt-1 w-full rounded-lg border px-3 py-2 ${
+    hasError ? "border-red-400 bg-red-50" : "border-slate-300"
+  }`;
+
+const FieldError = ({ id, message }) =>
+  message ? (
+    <span id={id} className="mt-1 block text-xs text-red-600">
+      {message}
+    </span>
+  ) : null;
+
 export default function PatientFamily() {
   const [patients, setPatients] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -43,6 +102,7 @@ export default function PatientFamily() {
   const [showForm, setShowForm] = useState(false);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState(initialForm);
+  const [fieldErrors, setFieldErrors] = useState({});
 
   useEffect(() => {
     let cancelled = false;
@@ -85,17 +145,39 @@ export default function PatientFamily() {
   const openForm = () => {
     setError("");
     setSuccess("");
+    setFieldErrors({});
     setShowForm(true);
   };
 
   const closeForm = () => {
-    if (!saving) setShowForm(false);
+    if (!saving) {
+      setFieldErrors({});
+      setShowForm(false);
+    }
+  };
+
+  const updateField = (field, value) => {
+    setForm((current) => ({ ...current, [field]: value }));
+    setFieldErrors((current) => {
+      if (!current[field]) return current;
+      const next = { ...current };
+      delete next[field];
+      return next;
+    });
   };
 
   const createPatient = async (event) => {
     event.preventDefault();
     setError("");
     setSuccess("");
+
+    const errors = validateForm(form);
+    if (Object.keys(errors).length > 0) {
+      setFieldErrors(errors);
+      return;
+    }
+
+    setFieldErrors({});
     setSaving(true);
     try {
       const response = await api.post("/patients", form);
@@ -297,53 +379,120 @@ export default function PatientFamily() {
                 <X size={20} />
               </button>
             </div>
-            <form onSubmit={createPatient} className="grid gap-4 p-5 sm:grid-cols-2">
-              <label className="text-sm font-medium text-slate-700">
-                Họ tên *
+            <form
+              onSubmit={createPatient}
+              noValidate
+              className="grid gap-4 p-5 sm:grid-cols-2"
+            >
+              <label
+                htmlFor="family-full-name"
+                className="text-sm font-medium text-slate-700"
+              >
+                Họ tên <span className="text-red-500">*</span>
                 <input
+                  id="family-full-name"
+                  name="full_name"
                   required
                   maxLength={100}
                   value={form.full_name}
-                  onChange={(event) => setForm({ ...form, full_name: event.target.value })}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"
+                  onChange={(event) =>
+                    updateField("full_name", event.target.value)
+                  }
+                  aria-invalid={Boolean(fieldErrors.full_name)}
+                  aria-describedby={
+                    fieldErrors.full_name ? "family-full-name-error" : undefined
+                  }
+                  className={inputClass(fieldErrors.full_name)}
+                />
+                <FieldError
+                  id="family-full-name-error"
+                  message={fieldErrors.full_name}
                 />
               </label>
-              <label className="text-sm font-medium text-slate-700">
-                Ngày sinh *
+              <label
+                htmlFor="family-dob"
+                className="text-sm font-medium text-slate-700"
+              >
+                Ngày sinh <span className="text-red-500">*</span>
                 <input
+                  id="family-dob"
+                  name="dob"
                   required
                   type="date"
                   max={localDate()}
                   value={form.dob}
-                  onChange={(event) => setForm({ ...form, dob: event.target.value })}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"
+                  onChange={(event) => updateField("dob", event.target.value)}
+                  aria-invalid={Boolean(fieldErrors.dob)}
+                  aria-describedby={
+                    fieldErrors.dob ? "family-dob-error" : undefined
+                  }
+                  className={inputClass(fieldErrors.dob)}
+                />
+                <FieldError
+                  id="family-dob-error"
+                  message={fieldErrors.dob}
                 />
               </label>
-              <label className="text-sm font-medium text-slate-700">
-                Giới tính *
+              <label
+                htmlFor="family-gender"
+                className="text-sm font-medium text-slate-700"
+              >
+                Giới tính <span className="text-red-500">*</span>
                 <select
+                  id="family-gender"
+                  name="gender"
                   value={form.gender}
-                  onChange={(event) => setForm({ ...form, gender: event.target.value })}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"
+                  onChange={(event) =>
+                    updateField("gender", event.target.value)
+                  }
+                  aria-invalid={Boolean(fieldErrors.gender)}
+                  aria-describedby={
+                    fieldErrors.gender ? "family-gender-error" : undefined
+                  }
+                  className={inputClass(fieldErrors.gender)}
                 >
                   <option value="MALE">Nam</option>
                   <option value="FEMALE">Nữ</option>
                   <option value="OTHER">Khác</option>
                 </select>
+                <FieldError
+                  id="family-gender-error"
+                  message={fieldErrors.gender}
+                />
               </label>
-              <label className="text-sm font-medium text-slate-700">
-                Địa chỉ *
+              <label
+                htmlFor="family-address"
+                className="text-sm font-medium text-slate-700"
+              >
+                Địa chỉ <span className="text-red-500">*</span>
                 <input
+                  id="family-address"
+                  name="address"
                   maxLength={500}
                   required
                   value={form.address}
-                  onChange={(event) => setForm({ ...form, address: event.target.value })}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"
+                  onChange={(event) =>
+                    updateField("address", event.target.value)
+                  }
+                  aria-invalid={Boolean(fieldErrors.address)}
+                  aria-describedby={
+                    fieldErrors.address ? "family-address-error" : undefined
+                  }
+                  className={inputClass(fieldErrors.address)}
+                />
+                <FieldError
+                  id="family-address-error"
+                  message={fieldErrors.address}
                 />
               </label>
-              <label className="text-sm font-medium text-slate-700">
-                CCCD/VNeID *
+              <label
+                htmlFor="family-identity-card"
+                className="text-sm font-medium text-slate-700"
+              >
+                CCCD/VNeID <span className="text-red-500">*</span>
                 <input
+                  id="family-identity-card"
+                  name="identity_card"
                   required
                   inputMode="numeric"
                   pattern="[0-9]{12}"
@@ -351,8 +500,20 @@ export default function PatientFamily() {
                   maxLength={12}
                   title="CCCD phải gồm đúng 12 chữ số"
                   value={form.identity_card}
-                  onChange={(event) => setForm({ ...form, identity_card: event.target.value })}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"
+                  onChange={(event) =>
+                    updateField("identity_card", event.target.value)
+                  }
+                  aria-invalid={Boolean(fieldErrors.identity_card)}
+                  aria-describedby={
+                    fieldErrors.identity_card
+                      ? "family-identity-card-error"
+                      : undefined
+                  }
+                  className={inputClass(fieldErrors.identity_card)}
+                />
+                <FieldError
+                  id="family-identity-card-error"
+                  message={fieldErrors.identity_card}
                 />
               </label>
               <div className="flex justify-end gap-2 sm:col-span-2">
