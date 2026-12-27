@@ -10,6 +10,8 @@ import AuthLayout from './layouts/AuthLayout';
 // Patient pages
 import PatientLayout from './layouts/PatientLayout';
 import PatientHome from './pages/patient/PatientHome';
+import PatientFamily from './pages/patient/PatientFamily';
+import PatientResults from './pages/patient/PatientResults';
 
 // Doctor pages
 import DoctorQueue from './pages/doctor/DoctorQueue';
@@ -92,7 +94,26 @@ function App() {
           {/* Giao diện bệnh nhân */}
           <Route path="/patient" element={<PatientLayout />}>
             <Route index element={<PatientHome />} />
+            <Route
+              path="appointments"
+              element={
+                <PatientHome key="appointments" initialTab="appointments" />
+              }
+            />
+            <Route
+              path="records"
+              element={<PatientHome key="records" initialTab="records" />}
+            />
+            <Route
+              path="lab-results"
+              element={
+                <PatientHome key="lab-results" initialTab="results" />
+              }
+            />
             <Route path="booking" element={<PatientBooking />} />
+            <Route path="family" element={<PatientFamily />} />
+            <Route path="results" element={<PatientResults />} />
+            <Route path="results/:recordId" element={<PatientResults />} />
             <Route path="profile" element={<Profile />} />
           </Route>
 

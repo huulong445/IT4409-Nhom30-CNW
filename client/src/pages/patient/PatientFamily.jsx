@@ -136,9 +136,29 @@ export default function PatientFamily() {
     };
   }, []);
 
-  const accountOwner = patients[0] || null;
+  const accountOwner = useMemo(() => {
+    if (!patients.length) return null;
+    return patients.reduce((oldest, patient) => {
+      const oldestTime = new Date(oldest.created_at || 0).getTime();
+      const patientTime = new Date(patient.created_at || 0).getTime();
+      if (patientTime < oldestTime) return patient;
+      if (
+        patientTime === oldestTime &&
+        Number(patient.patient_id) < Number(oldest.patient_id)
+      ) {
+        return patient;
+      }
+      return oldest;
+    });
+  }, [patients]);
   const relatives = useMemo(
-    () => (accountOwner ? patients.slice(1) : []),
+    () =>
+      accountOwner
+        ? patients.filter(
+            (patient) =>
+              String(patient.patient_id) !== String(accountOwner.patient_id),
+          )
+        : [],
     [accountOwner, patients],
   );
 
@@ -187,11 +207,7 @@ export default function PatientFamily() {
         );
       }
       const newPatient = response.data.data;
-      setPatients((current) =>
-        current.length
-          ? [current[0], newPatient, ...current.slice(1)]
-          : [newPatient],
-      );
+      setPatients((current) => [newPatient, ...current]);
       setForm(initialForm);
       setShowForm(false);
       setSuccess(`Đã thêm hồ sơ ${newPatient.full_name}.`);
