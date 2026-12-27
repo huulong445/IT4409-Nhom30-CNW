@@ -271,6 +271,63 @@ const createAppointment = async ({
   }
 };
 
+const cancelAppointment = async ({ appointment_id, user_id }) => {
+  const connection = await db.getConnection();
+  try {
+    await connection.beginTransaction();
+
+    const [appointments] = await connection.query(
+      `SELECT a.appointment_id, a.status
+       FROM appointments a
+       JOIN patients p ON p.patient_id = a.patient_id
+       WHERE a.appointment_id = ? AND p.user_id = ?
+       LIMIT 1
+       FOR UPDATE`,
+      [appointment_id, user_id],
+    );
+
+    if (appointments.length === 0) {
+      const error = new Error(
+        "Không tìm thấy lịch hẹn thuộc tài khoản này.",
+      );
+      error.code = "APPOINTMENT_NOT_FOUND";
+      throw error;
+    }
+
+    if (appointments[0].status !== "PENDING") {
+      const error = new Error(
+        `Không thể hủy lịch hẹn khi trạng thái là ${appointments[0].status}.`,
+      );
+      error.code = "INVALID_STATUS_TRANSITION";
+      throw error;
+    }
+
+    const [result] = await connection.query(
+      `UPDATE appointments
+       SET status = 'CANCELLED'
+       WHERE appointment_id = ?
+         AND status = 'PENDING'`,
+      [appointment_id],
+    );
+    if (result.affectedRows === 0) {
+      const error = new Error("Không thể hủy lịch hẹn.");
+      error.code = "INVALID_STATUS_TRANSITION";
+      throw error;
+    }
+
+    await connection.commit();
+    return {
+      appointment_id,
+      status: "CANCELLED",
+    };
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
+};
+
 const getDoctorAvailabilityByDate = async (appointment_date, filters = {}) => {
   const conditions = [];
   const values = [appointment_date];
@@ -443,6 +500,7 @@ const getDoctorAvailabilityByDate = async (appointment_date, filters = {}) => {
 
 module.exports = {
   createAppointment,
+  cancelAppointment,
   getBookingOptions,
   getDoctorAvailabilityByDate,
 };

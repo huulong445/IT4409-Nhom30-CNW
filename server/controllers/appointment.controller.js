@@ -262,4 +262,94 @@ const getBookingOptions = async (req, res) => {
   }
 };
 
-module.exports = { createAppointment, getAvailability, getBookingOptions };
+const cancelAppointment = async (req, res) => {
+  const appointment_id = parseId(req.params.appointment_id);
+  if (!appointment_id) {
+    return res.status(400).json({
+      success: false,
+      message: "appointment_id phải là số nguyên dương hợp lệ",
+    });
+  }
+
+  const body = req.body;
+  if (
+    body !== undefined &&
+    (body === null || typeof body !== "object" || Array.isArray(body))
+  ) {
+    return res.status(400).json({
+      success: false,
+      message: "Dữ liệu hủy lịch không hợp lệ",
+    });
+  }
+
+  const allowedFields = ["cancel_reason", "status"];
+  const unsupportedFields = Object.keys(body || {}).filter(
+    (field) => !allowedFields.includes(field),
+  );
+  if (unsupportedFields.length > 0) {
+    return res.status(400).json({
+      success: false,
+      message: `Không hỗ trợ các trường: ${unsupportedFields.join(", ")}`,
+    });
+  }
+
+  if (
+    body?.status !== undefined &&
+    String(body.status).toUpperCase() !== "CANCELLED"
+  ) {
+    return res.status(400).json({
+      success: false,
+      message: "Trạng thái hủy lịch phải là CANCELLED",
+    });
+  }
+
+  if (
+    body?.cancel_reason !== undefined &&
+    (typeof body.cancel_reason !== "string" ||
+      body.cancel_reason.trim().length > 500)
+  ) {
+    return res.status(400).json({
+      success: false,
+      message: "cancel_reason phải là chuỗi không vượt quá 500 ký tự",
+    });
+  }
+
+  try {
+    const appointment = await appointmentModel.cancelAppointment({
+      appointment_id,
+      user_id: req.user.user_id,
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: "Hủy lịch khám thành công",
+      data: appointment,
+    });
+  } catch (error) {
+    if (error.code === "APPOINTMENT_NOT_FOUND") {
+      return res.status(404).json({
+        success: false,
+        message: error.message,
+      });
+    }
+    if (error.code === "INVALID_STATUS_TRANSITION") {
+      return res.status(409).json({
+        success: false,
+        message: error.message,
+      });
+    }
+
+    console.error("cancelAppointment:", error.message);
+    return res.status(500).json({
+      success: false,
+      message: "Lỗi server khi hủy lịch khám",
+    });
+  }
+};
+
+module.exports = {
+  createAppointment,
+  getAvailability,
+  getBookingOptions,
+  cancelAppointment,
+};

@@ -62,6 +62,12 @@ router.post(
   authorization(ROLES.PATIENT),
   appointmentController.createAppointment,
 );
+router.patch(
+  "/appointments/:appointment_id/cancel",
+  authenticate,
+  authorization(ROLES.PATIENT),
+  appointmentController.cancelAppointment,
+);
 router.post(
   "/invoices/:id/payments",
   authenticate,

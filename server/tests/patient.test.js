@@ -37,6 +37,7 @@ const modelMocks = {
   getLabResultsByUserId: vi.spyOn(patientModel, "getLabResultsByUserId"),
   getPrescriptionsByUserId: vi.spyOn(patientModel, "getPrescriptionsByUserId"),
   createAppointment: vi.spyOn(appointmentModel, "createAppointment"),
+  cancelAppointment: vi.spyOn(appointmentModel, "cancelAppointment"),
   getBookingOptions: vi.spyOn(appointmentModel, "getBookingOptions"),
   getDoctorAvailabilityByDate: vi.spyOn(
     appointmentModel,
@@ -148,6 +149,10 @@ beforeEach(() => {
     },
   ]);
   modelMocks.createAppointment.mockResolvedValue(appointment);
+  modelMocks.cancelAppointment.mockResolvedValue({
+    appointment_id: 701,
+    status: "CANCELLED",
+  });
   modelMocks.getBookingOptions.mockResolvedValue({
     departments: [],
     doctors: [],
@@ -809,13 +814,51 @@ describe("Patient API", () => {
       expect(response.status).toBe(409);
     });
 
-    it("hủy lịch không có endpoint patient → 404", async () => {
+    it("bệnh nhân hủy lịch thuộc tài khoản của mình → 200", async () => {
       const response = await request(app)
         .patch("/api/v1/patients/appointments/701/cancel")
         .set("Authorization", `Bearer ${validToken()}`)
-        .send({ status: "CANCELLED" });
+        .send({ cancel_reason: "Bệnh nhân hủy lịch" });
+
+      expect(response.status).toBe(200);
+      expect(response.body.data).toEqual({
+        appointment_id: 701,
+        status: "CANCELLED",
+      });
+      expect(modelMocks.cancelAppointment).toHaveBeenCalledWith({
+        appointment_id: 701,
+        user_id: 101,
+      });
+    });
+
+    it("bệnh nhân không được hủy lịch của tài khoản khác → 404", async () => {
+      modelMocks.cancelAppointment.mockRejectedValue(
+        Object.assign(new Error("Không tìm thấy lịch hẹn thuộc tài khoản này."), {
+          code: "APPOINTMENT_NOT_FOUND",
+        }),
+      );
+
+      const response = await request(app)
+        .patch("/api/v1/patients/appointments/701/cancel")
+        .set("Authorization", `Bearer ${validToken()}`)
+        .send({ cancel_reason: "Bệnh nhân hủy lịch" });
 
       expect(response.status).toBe(404);
+    });
+
+    it("bệnh nhân không được hủy lịch đã xử lý → 409", async () => {
+      modelMocks.cancelAppointment.mockRejectedValue(
+        Object.assign(new Error("Không thể hủy lịch hẹn đã xử lý."), {
+          code: "INVALID_STATUS_TRANSITION",
+        }),
+      );
+
+      const response = await request(app)
+        .patch("/api/v1/patients/appointments/701/cancel")
+        .set("Authorization", `Bearer ${validToken()}`)
+        .send({ cancel_reason: "Bệnh nhân hủy lịch" });
+
+      expect(response.status).toBe(409);
     });
 
     it("trạng thái lịch khám không hợp lệ → 400", async () => {
