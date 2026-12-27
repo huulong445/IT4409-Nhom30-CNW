@@ -1,13 +1,31 @@
-import React, { useState, useEffect } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import React, { useState, useEffect } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import {
-  HeartPulse, PhoneCall, MapPin, Clock, Calendar, ShieldCheck,
-  Stethoscope, FlaskConical, Activity, User,
-  CheckCircle2, ArrowRight, Award, Building2,
-  FileText, ChevronDown, Shield, Microscope,
-  Heart, Check, LogOut, LogIn, UserPlus
-} from 'lucide-react';
-import { useAuth } from '../contexts/AuthContext';
+  HeartPulse,
+  PhoneCall,
+  MapPin,
+  Clock,
+  Calendar,
+  ShieldCheck,
+  Stethoscope,
+  FlaskConical,
+  Activity,
+  User,
+  CheckCircle2,
+  ArrowRight,
+  Award,
+  Building2,
+  FileText,
+  ChevronDown,
+  Shield,
+  Microscope,
+  Heart,
+  Check,
+  LogOut,
+  LogIn,
+  UserPlus,
+} from "lucide-react";
+import { useAuth } from "../contexts/AuthContext";
 
 export default function LandingPage() {
   const { user, logout } = useAuth();
@@ -24,30 +42,29 @@ export default function LandingPage() {
 
   const faqs = [
     {
-      q: 'Bệnh viện Bách Khoa có khám chữa bệnh Bảo hiểm Y tế (BHYT) không?',
-      a: 'Có. Bệnh viện Bách Khoa tiếp nhận khám chữa bệnh BHYT đúng tuyến và trái tuyến theo quy định của Bộ Y tế và Bảo hiểm Xã hội Việt Nam. Người bệnh có thẻ BHYT đăng ký ban đầu tại các cơ sở y tế tuyến quận/huyện đều được hưởng 100% quyền lợi thanh toán nội trú và hỗ trợ tối đa khi khám ngoại trú.'
+      q: "Bệnh viện Bách Khoa có khám chữa bệnh Bảo hiểm Y tế (BHYT) không?",
+      a: "Có. Bệnh viện Bách Khoa tiếp nhận khám chữa bệnh BHYT đúng tuyến và trái tuyến theo quy định của Bộ Y tế và Bảo hiểm Xã hội Việt Nam. Người bệnh có thẻ BHYT đăng ký ban đầu tại các cơ sở y tế tuyến quận/huyện đều được hưởng 100% quyền lợi thanh toán nội trú và hỗ trợ tối đa khi khám ngoại trú.",
     },
     {
-      q: 'Lợi ích khi đăng ký khám trực tuyến qua website hoặc ứng dụng?',
-      a: 'Bệnh nhân đăng ký trực tuyến sẽ được cấp mã số định danh và giờ khám dự kiến chính xác, không phải xếp hàng lấy số thứ tự giấy tại sảnh tiếp đón, được ưu tiên vào buồng khám theo khung giờ hẹn và nhận kết quả xét nghiệm, đơn thuốc điện tử trực tiếp trên cổng cá nhân.'
+      q: "Lợi ích khi đăng ký khám trực tuyến qua website hoặc ứng dụng?",
+      a: "Bệnh nhân đăng ký trực tuyến sẽ được cấp mã số định danh và giờ khám dự kiến chính xác, không phải xếp hàng lấy số thứ tự giấy tại sảnh tiếp đón, được ưu tiên vào buồng khám theo khung giờ hẹn và nhận kết quả xét nghiệm, đơn thuốc điện tử trực tiếp trên cổng cá nhân.",
     },
     {
-      q: 'Thời gian có kết quả xét nghiệm và chẩn đoán hình ảnh là bao lâu?',
-      a: 'Các xét nghiệm sinh hóa - huyết học thường quy trả kết quả sau 45 - 90 phút. Siêu âm và chụp X-quang kỹ thuật số có kết quả sau 15 - 30 phút. Chụp cắt lớp vi tính (CT Scanner) và cộng hưởng từ (MRI) được hội đồng bác sĩ chuyên khoa đọc và trả kết quả sau 2 - 3 giờ.'
+      q: "Thời gian có kết quả xét nghiệm và chẩn đoán hình ảnh là bao lâu?",
+      a: "Các xét nghiệm sinh hóa - huyết học thường quy trả kết quả sau 45 - 90 phút. Siêu âm và chụp X-quang kỹ thuật số có kết quả sau 15 - 30 phút. Chụp cắt lớp vi tính (CT Scanner) và cộng hưởng từ (MRI) được hội đồng bác sĩ chuyên khoa đọc và trả kết quả sau 2 - 3 giờ.",
     },
     {
-      q: 'Bệnh viện có dịch vụ khám cấp cứu và làm việc ngày cuối tuần không?',
-      a: 'Khoa Cấp cứu & Đơn nguyên Hồi sức tích cực (ICU) hoạt động 24/24 tất cả các ngày trong năm kể cả lễ, Tết. Các phòng khám chuyên khoa dịch vụ theo yêu cầu phục vụ liên tục từ 07:00 đến 17:30 thứ Bảy và Chủ Nhật.'
+      q: "Bệnh viện có dịch vụ khám cấp cứu và làm việc ngày cuối tuần không?",
+      a: "Khoa Cấp cứu & Đơn nguyên Hồi sức tích cực (ICU) hoạt động 24/24 tất cả các ngày trong năm kể cả lễ, Tết. Các phòng khám chuyên khoa dịch vụ theo yêu cầu phục vụ liên tục từ 07:00 đến 17:30 thứ Bảy và Chủ Nhật.",
     },
     {
-      q: 'Tôi cần chuẩn bị gì trước khi thực hiện xét nghiệm máu hoặc nội soi tiêu hóa?',
-      a: 'Đối với xét nghiệm sinh hóa máu (đường huyết, mỡ máu, chức năng gan thận), quý khách nên nhịn ăn ít nhất 6-8 tiếng (có thể uống nước lọc). Đối với nội soi dạ dày - đại tràng, quý khách cần nhịn ăn tối thiểu 6 tiếng và thực hiện làm sạch đường tiêu hóa theo hướng dẫn của điều dưỡng.'
-    }
+      q: "Tôi cần chuẩn bị gì trước khi thực hiện xét nghiệm máu hoặc nội soi tiêu hóa?",
+      a: "Đối với xét nghiệm sinh hóa máu (đường huyết, mỡ máu, chức năng gan thận), quý khách nên nhịn ăn ít nhất 6-8 tiếng (có thể uống nước lọc). Đối với nội soi dạ dày - đại tràng, quý khách cần nhịn ăn tối thiểu 6 tiếng và thực hiện làm sạch đường tiêu hóa theo hướng dẫn của điều dưỡng.",
+    },
   ];
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800 font-sans selection:bg-[#004282] selection:text-white">
-      <div role="status" className="bg-amber-100 px-4 py-2 text-center text-xs font-semibold text-amber-900">Website minh họa phục vụ học phần: danh sách bác sĩ, khoa/phòng, thông tin liên hệ, dịch vụ, BHYT và thời gian tiếp nhận chưa được hệ thống thực tế xác nhận. Không sử dụng để đặt khám hoặc liên hệ cấp cứu.</div>
       {/* =========================================================================
           1. TOP BAR - CẤP CỨU & LIÊN HỆ
       ========================================================================= */}
@@ -64,19 +81,22 @@ export default function LandingPage() {
             </span>
             <span className="flex items-center gap-1.5 bg-red-600/30 text-red-200 px-2 py-0.5 rounded font-semibold border border-red-500/30">
               <PhoneCall className="w-3.5 h-3.5 text-red-400 animate-pulse" />
-              Cấp cứu 24/7: <strong className="text-white ml-1">024 3869 2026</strong>
+              Cấp cứu 24/7:{" "}
+              <strong className="text-white ml-1">024 3869 2026</strong>
             </span>
           </div>
 
           <div className="flex items-center gap-3 ml-auto">
-            {user && user.role === 'PATIENT' ? (
+            {user && user.role === "PATIENT" ? (
               <div className="flex items-center gap-2">
-                <img 
-                  src={user.avatar} 
-                  alt={user.fullName} 
-                  className="w-5 h-5 rounded-full object-cover border border-white/50" 
+                <img
+                  src={user.avatar}
+                  alt={user.fullName}
+                  className="w-5 h-5 rounded-full object-cover border border-white/50"
                 />
-                <span className="text-white font-semibold hidden sm:inline">{user.fullName}</span>
+                <span className="text-white font-semibold hidden sm:inline">
+                  {user.fullName}
+                </span>
                 <span className="text-[10px] bg-emerald-500/40 text-emerald-200 px-1.5 py-0.5 rounded font-medium">
                   Bệnh nhân
                 </span>
@@ -145,17 +165,31 @@ export default function LandingPage() {
 
           {/* Navigation Links */}
           <nav className="hidden lg:flex items-center gap-6 text-sm font-semibold text-slate-700">
-            <a href="#about" className="hover:text-[#004282] transition">Giới thiệu</a>
-            <a href="#specialties" className="hover:text-[#004282] transition">Chuyên khoa</a>
-            <a href="#doctors" className="hover:text-[#004282] transition">Đội ngũ Bác sĩ</a>
-            <a href="#process" className="hover:text-[#004282] transition">Quy trình khám</a>
-            <a href="#faq" className="hover:text-[#004282] transition">Hỏi đáp</a>
+            <a href="#about" className="hover:text-[#004282] transition">
+              Giới thiệu
+            </a>
+            <a href="#specialties" className="hover:text-[#004282] transition">
+              Chuyên khoa
+            </a>
+            <a href="#doctors" className="hover:text-[#004282] transition">
+              Đội ngũ Bác sĩ
+            </a>
+            <a href="#process" className="hover:text-[#004282] transition">
+              Quy trình khám
+            </a>
+            <a href="#faq" className="hover:text-[#004282] transition">
+              Hỏi đáp
+            </a>
           </nav>
 
           {/* Action Buttons */}
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             <Link
-              to={user ? "/patient/booking" : "/login?role=patient&redirect=/patient/booking"}
+              to={
+                user
+                  ? "/patient/booking"
+                  : "/login?role=patient&redirect=/patient/booking"
+              }
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-xs md:text-sm font-semibold text-white bg-gradient-to-r from-[#004282] to-[#0060b8] hover:from-[#003466] hover:to-[#004e96] shadow-md shadow-blue-800/20 transition-all hover:shadow-lg hover:-translate-y-0.5"
             >
               <Calendar className="w-4 h-4" />
@@ -191,14 +225,20 @@ export default function LandingPage() {
               </h1>
 
               <p className="text-blue-100/90 text-sm sm:text-base md:text-lg max-w-2xl leading-relaxed font-light mx-auto lg:mx-0">
-                Hội tụ đội ngũ Giáo sư, Bác sĩ chuyên khoa đầu ngành Đại học Bách Khoa và các bệnh viện tuyến trung ương. 
-                Ứng dụng 100% bệnh án điện tử, hệ thống lưu trữ hình ảnh y khoa PACS và tự động hóa xét nghiệm thông minh.
+                Hội tụ đội ngũ Giáo sư, Bác sĩ chuyên khoa đầu ngành Đại học
+                Bách Khoa và các bệnh viện tuyến trung ương. Ứng dụng 100% bệnh
+                án điện tử, hệ thống lưu trữ hình ảnh y khoa PACS và tự động hóa
+                xét nghiệm thông minh.
               </p>
 
               {/* Action buttons */}
               <div className="flex flex-wrap items-center justify-center lg:justify-start gap-3 sm:gap-4 pt-2">
                 <Link
-                  to={user ? "/patient/booking" : "/login?role=patient&redirect=/patient/booking"}
+                  to={
+                    user
+                      ? "/patient/booking"
+                      : "/login?role=patient&redirect=/patient/booking"
+                  }
                   className="px-6 py-3.5 rounded-xl font-bold text-sm bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white shadow-lg shadow-emerald-900/30 transition-all flex items-center gap-2 hover:-translate-y-0.5"
                 >
                   <Calendar className="w-4 h-4" />
@@ -217,20 +257,36 @@ export default function LandingPage() {
               {/* Highlights badge stats */}
               <div className="pt-6 border-t border-white/15 grid grid-cols-2 sm:grid-cols-4 gap-4 text-center lg:text-left">
                 <div>
-                  <div className="text-2xl sm:text-3xl font-black text-cyan-300">35+</div>
-                  <div className="text-xs text-blue-200/80 font-medium mt-0.5">Năm kinh nghiệm y khoa</div>
+                  <div className="text-2xl sm:text-3xl font-black text-cyan-300">
+                    35+
+                  </div>
+                  <div className="text-xs text-blue-200/80 font-medium mt-0.5">
+                    Năm kinh nghiệm y khoa
+                  </div>
                 </div>
                 <div>
-                  <div className="text-2xl sm:text-3xl font-black text-cyan-300">120+</div>
-                  <div className="text-xs text-blue-200/80 font-medium mt-0.5">Bác sĩ & Chuyên gia</div>
+                  <div className="text-2xl sm:text-3xl font-black text-cyan-300">
+                    120+
+                  </div>
+                  <div className="text-xs text-blue-200/80 font-medium mt-0.5">
+                    Bác sĩ & Chuyên gia
+                  </div>
                 </div>
                 <div>
-                  <div className="text-2xl sm:text-3xl font-black text-cyan-300">500k+</div>
-                  <div className="text-xs text-blue-200/80 font-medium mt-0.5">Bệnh nhân tin cậy/năm</div>
+                  <div className="text-2xl sm:text-3xl font-black text-cyan-300">
+                    500k+
+                  </div>
+                  <div className="text-xs text-blue-200/80 font-medium mt-0.5">
+                    Bệnh nhân tin cậy/năm
+                  </div>
                 </div>
                 <div>
-                  <div className="text-2xl sm:text-3xl font-black text-cyan-300">99.2%</div>
-                  <div className="text-xs text-blue-200/80 font-medium mt-0.5">Tỷ lệ hài lòng điều trị</div>
+                  <div className="text-2xl sm:text-3xl font-black text-cyan-300">
+                    99.2%
+                  </div>
+                  <div className="text-xs text-blue-200/80 font-medium mt-0.5">
+                    Tỷ lệ hài lòng điều trị
+                  </div>
                 </div>
               </div>
             </div>
@@ -260,7 +316,9 @@ export default function LandingPage() {
                   </div>
                   <div className="text-xs text-slate-600 flex items-center justify-between">
                     <span>Hàng đợi tiếp nhận trực tuyến:</span>
-                    <strong className="text-blue-700 font-semibold">Ưu tiên số tự động QR</strong>
+                    <strong className="text-blue-700 font-semibold">
+                      Ưu tiên số tự động QR
+                    </strong>
                   </div>
                 </div>
               </div>
@@ -275,7 +333,11 @@ export default function LandingPage() {
       <section className="relative -mt-8 z-20 max-w-7xl mx-auto px-4">
         <div className="bg-white rounded-2xl shadow-xl shadow-slate-200/60 border border-slate-200/80 p-4 sm:p-6 grid grid-cols-2 md:grid-cols-4 gap-4">
           <Link
-            to={user ? "/patient/booking" : "/login?role=patient&redirect=/patient/booking"}
+            to={
+              user
+                ? "/patient/booking"
+                : "/login?role=patient&redirect=/patient/booking"
+            }
             className="flex items-center gap-3 p-3 rounded-xl hover:bg-blue-50 transition border border-transparent hover:border-blue-100 group"
           >
             <div className="w-12 h-12 rounded-xl bg-blue-100 text-[#004282] flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform">
@@ -285,7 +347,9 @@ export default function LandingPage() {
               <h4 className="font-bold text-slate-900 text-sm group-hover:text-[#004282] transition">
                 Đặt lịch hẹn khám
               </h4>
-              <p className="text-xs text-slate-500">Chủ động ngày giờ & chọn bác sĩ</p>
+              <p className="text-xs text-slate-500">
+                Chủ động ngày giờ & chọn bác sĩ
+              </p>
             </div>
           </Link>
 
@@ -300,7 +364,9 @@ export default function LandingPage() {
               <h4 className="font-bold text-slate-900 text-sm group-hover:text-emerald-700 transition">
                 Xét nghiệm & CDHA
               </h4>
-              <p className="text-xs text-slate-500">Xem kết quả cận lâm sàng số</p>
+              <p className="text-xs text-slate-500">
+                Xem kết quả cận lâm sàng số
+              </p>
             </div>
           </Link>
 
@@ -315,7 +381,9 @@ export default function LandingPage() {
               <h4 className="font-bold text-slate-900 text-sm group-hover:text-cyan-800 transition">
                 Đội ngũ Bác sĩ
               </h4>
-              <p className="text-xs text-slate-500">Giáo sư, Tiến sĩ chuyên khoa</p>
+              <p className="text-xs text-slate-500">
+                Giáo sư, Tiến sĩ chuyên khoa
+              </p>
             </div>
           </a>
 
@@ -327,10 +395,10 @@ export default function LandingPage() {
               <PhoneCall className="w-6 h-6 animate-bounce" />
             </div>
             <div>
-              <h4 className="font-bold text-red-700 text-sm">
-                Cấp cứu 24/7
-              </h4>
-              <p className="text-xs text-red-600 font-semibold">Hotline: 024 3869 2026</p>
+              <h4 className="font-bold text-red-700 text-sm">Cấp cứu 24/7</h4>
+              <p className="text-xs text-red-600 font-semibold">
+                Hotline: 024 3869 2026
+              </p>
             </div>
           </a>
         </div>
@@ -339,7 +407,10 @@ export default function LandingPage() {
       {/* =========================================================================
           5. VỀ BỆNH VIỆN BÁCH KHOA & GIỚI THIỆU (ABOUT US)
       ========================================================================= */}
-      <section id="about" className="py-16 bg-white border-y border-slate-200/70">
+      <section
+        id="about"
+        className="py-16 bg-white border-y border-slate-200/70"
+      >
         <div className="max-w-7xl mx-auto px-4">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
             <div className="lg:col-span-6 relative">
@@ -358,7 +429,8 @@ export default function LandingPage() {
                     Không gian khám chữa bệnh thân thiện, tiện nghi
                   </h3>
                   <p className="text-xs text-slate-200 mt-1">
-                    Hệ thống phòng khám vô khuẩn, điều hòa trung tâm và khu chờ đạt tiêu chuẩn bệnh viện khách sạn.
+                    Hệ thống phòng khám vô khuẩn, điều hòa trung tâm và khu chờ
+                    đạt tiêu chuẩn bệnh viện khách sạn.
                   </p>
                 </div>
               </div>
@@ -369,8 +441,12 @@ export default function LandingPage() {
                   <Building2 className="w-6 h-6" />
                 </div>
                 <div>
-                  <div className="text-lg font-black text-slate-900">4 Tòa Nhà Chức Năng</div>
-                  <div className="text-xs text-slate-500">Tòa A1, A2, B & Trung tâm Kỹ thuật C</div>
+                  <div className="text-lg font-black text-slate-900">
+                    4 Tòa Nhà Chức Năng
+                  </div>
+                  <div className="text-xs text-slate-500">
+                    Tòa A1, A2, B & Trung tâm Kỹ thuật C
+                  </div>
                 </div>
               </div>
             </div>
@@ -386,7 +462,11 @@ export default function LandingPage() {
               </div>
 
               <p className="text-slate-600 text-sm leading-relaxed">
-                Được thành lập với sứ mệnh mang đến dịch vụ chăm sóc sức khỏe chất lượng cao, <strong>Bệnh viện Bách Khoa</strong> (thuộc Đại học Bách Khoa Hà Nội) tự hào là cơ sở y tế đi đầu trong việc ứng dụng công nghệ thông tin y tế, trí tuệ nhân tạo (AI) trong chẩn đoán và chuyển đổi số toàn diện.
+                Được thành lập với sứ mệnh mang đến dịch vụ chăm sóc sức khỏe
+                chất lượng cao, <strong>Bệnh viện Bách Khoa</strong> (thuộc Đại
+                học Bách Khoa Hà Nội) tự hào là cơ sở y tế đi đầu trong việc ứng
+                dụng công nghệ thông tin y tế, trí tuệ nhân tạo (AI) trong chẩn
+                đoán và chuyển đổi số toàn diện.
               </p>
 
               <div className="space-y-3">
@@ -395,8 +475,13 @@ export default function LandingPage() {
                     <Check className="w-3.5 h-3.5" />
                   </div>
                   <div>
-                    <h4 className="font-bold text-slate-800 text-sm">Hệ thống bệnh án điện tử (EMR) không giấy tờ</h4>
-                    <p className="text-xs text-slate-500">Toàn bộ hồ sơ bệnh án, lịch sử dùng thuốc và kết quả xét nghiệm được số hóa trọn đời.</p>
+                    <h4 className="font-bold text-slate-800 text-sm">
+                      Hệ thống bệnh án điện tử (EMR) không giấy tờ
+                    </h4>
+                    <p className="text-xs text-slate-500">
+                      Toàn bộ hồ sơ bệnh án, lịch sử dùng thuốc và kết quả xét
+                      nghiệm được số hóa trọn đời.
+                    </p>
                   </div>
                 </div>
 
@@ -405,8 +490,13 @@ export default function LandingPage() {
                     <Check className="w-3.5 h-3.5" />
                   </div>
                   <div>
-                    <h4 className="font-bold text-slate-800 text-sm">Trang thiết bị chẩn đoán hình ảnh thế hệ mới</h4>
-                    <p className="text-xs text-slate-500">Trang bị máy MRI 3.0T, CT Scanner 128 lát cắt đa tầng, máy siêu âm 4D màu Doppler cao cấp.</p>
+                    <h4 className="font-bold text-slate-800 text-sm">
+                      Trang thiết bị chẩn đoán hình ảnh thế hệ mới
+                    </h4>
+                    <p className="text-xs text-slate-500">
+                      Trang bị máy MRI 3.0T, CT Scanner 128 lát cắt đa tầng, máy
+                      siêu âm 4D màu Doppler cao cấp.
+                    </p>
                   </div>
                 </div>
 
@@ -415,8 +505,13 @@ export default function LandingPage() {
                     <Check className="w-3.5 h-3.5" />
                   </div>
                   <div>
-                    <h4 className="font-bold text-slate-800 text-sm">Quy tụ chuyên gia đầu ngành trong nước và quốc tế</h4>
-                    <p className="text-xs text-slate-500">Các Giáo sư, Bác sĩ tu nghiệp tại Pháp, Nhật Bản, Hoa Kỳ với hơn 20 năm kinh nghiệm.</p>
+                    <h4 className="font-bold text-slate-800 text-sm">
+                      Quy tụ chuyên gia đầu ngành trong nước và quốc tế
+                    </h4>
+                    <p className="text-xs text-slate-500">
+                      Các Giáo sư, Bác sĩ tu nghiệp tại Pháp, Nhật Bản, Hoa Kỳ
+                      với hơn 20 năm kinh nghiệm.
+                    </p>
                   </div>
                 </div>
               </div>
@@ -446,7 +541,8 @@ export default function LandingPage() {
             Các Chuyên Khoa Trọng Điểm
           </h2>
           <p className="text-slate-500 text-sm mt-2">
-            Cung cấp đầy đủ các chuyên khoa lâm sàng và cận lâm sàng chuyên sâu, đáp ứng toàn diện nhu cầu khám chữa bệnh.
+            Cung cấp đầy đủ các chuyên khoa lâm sàng và cận lâm sàng chuyên sâu,
+            đáp ứng toàn diện nhu cầu khám chữa bệnh.
           </p>
         </div>
 
@@ -460,11 +556,17 @@ export default function LandingPage() {
               Khoa Nội Tim Mạch & Tăng Huyết Áp
             </h3>
             <p className="text-slate-500 text-xs mt-2 leading-relaxed">
-              Chẩn đoán và điều trị bệnh mạch vành, rối loạn nhịp tim, suy tim, bệnh lý van tim. Tích hợp máy đo Holter điện tâm đồ 24h và siêu âm tim Doppler màu.
+              Chẩn đoán và điều trị bệnh mạch vành, rối loạn nhịp tim, suy tim,
+              bệnh lý van tim. Tích hợp máy đo Holter điện tâm đồ 24h và siêu âm
+              tim Doppler màu.
             </p>
             <div className="mt-4 pt-4 border-t border-slate-100 flex items-center justify-between text-xs">
-              <span className="text-slate-500 font-medium">Trưởng khoa: PGS.TS Nguyễn Văn Trung</span>
-              <span className="text-blue-600 font-bold group-hover:translate-x-1 transition-transform">Tòa A1 - Tầng 3 &rarr;</span>
+              <span className="text-slate-500 font-medium">
+                Trưởng khoa: PGS.TS Nguyễn Văn Trung
+              </span>
+              <span className="text-blue-600 font-bold group-hover:translate-x-1 transition-transform">
+                Tòa A1 - Tầng 3 &rarr;
+              </span>
             </div>
           </div>
 
@@ -477,11 +579,17 @@ export default function LandingPage() {
               Khoa Tiêu Hóa - Gan Mật & Nội Soi
             </h3>
             <p className="text-slate-500 text-xs mt-2 leading-relaxed">
-              Nội soi dạ dày, đại tràng phóng đại NBI không đau (gây mê êm ái), tầm soát polyp và ung thư sớm đường tiêu hóa, điều trị viêm gan virus B, C và xơ gan.
+              Nội soi dạ dày, đại tràng phóng đại NBI không đau (gây mê êm ái),
+              tầm soát polyp và ung thư sớm đường tiêu hóa, điều trị viêm gan
+              virus B, C và xơ gan.
             </p>
             <div className="mt-4 pt-4 border-t border-slate-100 flex items-center justify-between text-xs">
-              <span className="text-slate-500 font-medium">Trưởng khoa: TS.BS Lê Lan Hương</span>
-              <span className="text-blue-600 font-bold group-hover:translate-x-1 transition-transform">Tòa A1 - Tầng 4 &rarr;</span>
+              <span className="text-slate-500 font-medium">
+                Trưởng khoa: TS.BS Lê Lan Hương
+              </span>
+              <span className="text-blue-600 font-bold group-hover:translate-x-1 transition-transform">
+                Tòa A1 - Tầng 4 &rarr;
+              </span>
             </div>
           </div>
 
@@ -494,11 +602,17 @@ export default function LandingPage() {
               Khoa Cơ Xương Khớp & Phục Hồi
             </h3>
             <p className="text-slate-500 text-xs mt-2 leading-relaxed">
-              Điều trị thoái hóa khớp, thoát vị đĩa đệm, gout, viêm khớp dạng thấp. Ứng dụng tiêm huyết tương giàu tiểu cầu (PRP) và vật lý trị liệu công nghệ cao.
+              Điều trị thoái hóa khớp, thoát vị đĩa đệm, gout, viêm khớp dạng
+              thấp. Ứng dụng tiêm huyết tương giàu tiểu cầu (PRP) và vật lý trị
+              liệu công nghệ cao.
             </p>
             <div className="mt-4 pt-4 border-t border-slate-100 flex items-center justify-between text-xs">
-              <span className="text-slate-500 font-medium">Bác sĩ phụ trách: BSCKII Trần Tuấn Anh</span>
-              <span className="text-blue-600 font-bold group-hover:translate-x-1 transition-transform">Tòa B - Tầng 2 &rarr;</span>
+              <span className="text-slate-500 font-medium">
+                Bác sĩ phụ trách: BSCKII Trần Tuấn Anh
+              </span>
+              <span className="text-blue-600 font-bold group-hover:translate-x-1 transition-transform">
+                Tòa B - Tầng 2 &rarr;
+              </span>
             </div>
           </div>
 
@@ -511,11 +625,17 @@ export default function LandingPage() {
               Trung Tâm Xét Nghiệm Tự Động Hóa
             </h3>
             <p className="text-slate-500 text-xs mt-2 leading-relaxed">
-              Hệ thống xét nghiệm Huyết học, Sinh hóa, Miễn dịch, Vi sinh đạt chứng nhận ISO 15189:2012. Liên kết dữ liệu LIS tự động trả kết quả lên hệ thống bệnh viện.
+              Hệ thống xét nghiệm Huyết học, Sinh hóa, Miễn dịch, Vi sinh đạt
+              chứng nhận ISO 15189:2012. Liên kết dữ liệu LIS tự động trả kết
+              quả lên hệ thống bệnh viện.
             </p>
             <div className="mt-4 pt-4 border-t border-slate-100 flex items-center justify-between text-xs">
-              <span className="text-slate-500 font-medium">Phụ trách: BSCKI Lê Thị Hải Hà</span>
-              <span className="text-blue-600 font-bold group-hover:translate-x-1 transition-transform">Tòa C - Tầng 1 &rarr;</span>
+              <span className="text-slate-500 font-medium">
+                Phụ trách: BSCKI Lê Thị Hải Hà
+              </span>
+              <span className="text-blue-600 font-bold group-hover:translate-x-1 transition-transform">
+                Tòa C - Tầng 1 &rarr;
+              </span>
             </div>
           </div>
 
@@ -528,11 +648,17 @@ export default function LandingPage() {
               Khoa Chẩn Đoán Hình Ảnh Kỹ Thuật Cao
             </h3>
             <p className="text-slate-500 text-xs mt-2 leading-relaxed">
-              Trang bị máy MRI 3.0T Silent Scan không tiếng ồn, CT-Scanner 128 lát cắt, hệ thống X-quang kỹ thuật số DR liều tia thấp tối đa và lưu trữ PACS số.
+              Trang bị máy MRI 3.0T Silent Scan không tiếng ồn, CT-Scanner 128
+              lát cắt, hệ thống X-quang kỹ thuật số DR liều tia thấp tối đa và
+              lưu trữ PACS số.
             </p>
             <div className="mt-4 pt-4 border-t border-slate-100 flex items-center justify-between text-xs">
-              <span className="text-slate-500 font-medium">Phụ trách: ThS.BS Đỗ Thị Thu Hiền</span>
-              <span className="text-blue-600 font-bold group-hover:translate-x-1 transition-transform">Tòa A2 - Tầng B1 &rarr;</span>
+              <span className="text-slate-500 font-medium">
+                Phụ trách: ThS.BS Đỗ Thị Thu Hiền
+              </span>
+              <span className="text-blue-600 font-bold group-hover:translate-x-1 transition-transform">
+                Tòa A2 - Tầng B1 &rarr;
+              </span>
             </div>
           </div>
 
@@ -545,11 +671,17 @@ export default function LandingPage() {
               Khoa Cấp Cứu & Hồi Sức Tích Cực 24/7
             </h3>
             <p className="text-slate-500 text-xs mt-2 leading-relaxed">
-              Trực cấp cứu liên tục 24 giờ. Đội xe cấp cứu chuyên dụng trang bị máy thở di động, sốc tim sẵn sàng hỗ trợ tại chỗ trong vòng 15 phút nội thành Hà Nội.
+              Trực cấp cứu liên tục 24 giờ. Đội xe cấp cứu chuyên dụng trang bị
+              máy thở di động, sốc tim sẵn sàng hỗ trợ tại chỗ trong vòng 15
+              phút nội thành Hà Nội.
             </p>
             <div className="mt-4 pt-4 border-t border-slate-100 flex items-center justify-between text-xs">
-              <span className="text-slate-500 font-medium">Trực 24/7: 024 3869 2026</span>
-              <span className="text-red-600 font-bold group-hover:translate-x-1 transition-transform">Sảnh Cấp cứu A2 &rarr;</span>
+              <span className="text-slate-500 font-medium">
+                Trực 24/7: 024 3869 2026
+              </span>
+              <span className="text-red-600 font-bold group-hover:translate-x-1 transition-transform">
+                Sảnh Cấp cứu A2 &rarr;
+              </span>
             </div>
           </div>
         </div>
@@ -568,7 +700,8 @@ export default function LandingPage() {
               Quy Trình Khám Chữa Bệnh 4 Bước Đơn Giản
             </h2>
             <p className="text-slate-500 text-sm mt-2">
-              Tối ưu hóa thời gian nhờ số hóa toàn diện từ khâu đặt hẹn đến lúc nhận kết quả và mua thuốc.
+              Tối ưu hóa thời gian nhờ số hóa toàn diện từ khâu đặt hẹn đến lúc
+              nhận kết quả và mua thuốc.
             </p>
           </div>
 
@@ -582,7 +715,8 @@ export default function LandingPage() {
                 1. Đặt Lịch Trực Tuyến
               </h3>
               <p className="text-xs text-slate-500 leading-relaxed">
-                Người bệnh đăng ký thông qua website hoặc tổng đài, chọn chuyên khoa, bác sĩ và khung giờ mong muốn.
+                Người bệnh đăng ký thông qua website hoặc tổng đài, chọn chuyên
+                khoa, bác sĩ và khung giờ mong muốn.
               </p>
             </div>
 
@@ -595,7 +729,8 @@ export default function LandingPage() {
                 2. Check-in Kiosk Thông Minh
               </h3>
               <p className="text-xs text-slate-500 leading-relaxed">
-                Đến bệnh viện quét mã QR tại Kiosk tự động tại sảnh A để nhận số thứ tự ưu tiên và chỉ dẫn buồng khám.
+                Đến bệnh viện quét mã QR tại Kiosk tự động tại sảnh A để nhận số
+                thứ tự ưu tiên và chỉ dẫn buồng khám.
               </p>
             </div>
 
@@ -608,7 +743,8 @@ export default function LandingPage() {
                 3. Khám & Cận Lâm Sàng
               </h3>
               <p className="text-xs text-slate-500 leading-relaxed">
-                Bác sĩ thăm khám lâm sàng. Nếu có chỉ định xét nghiệm/chụp chiếu, dữ liệu tự đồng bộ ngay lập tức.
+                Bác sĩ thăm khám lâm sàng. Nếu có chỉ định xét nghiệm/chụp
+                chiếu, dữ liệu tự đồng bộ ngay lập tức.
               </p>
             </div>
 
@@ -621,7 +757,8 @@ export default function LandingPage() {
                 4. Kết Luận & Đơn Thuốc Số
               </h3>
               <p className="text-xs text-slate-500 leading-relaxed">
-                Bác sĩ tư vấn phác đồ điều trị, kê đơn thuốc điện tử. Bệnh nhân dễ dàng tra cứu lịch sử trên cổng cá nhân.
+                Bác sĩ tư vấn phác đồ điều trị, kê đơn thuốc điện tử. Bệnh nhân
+                dễ dàng tra cứu lịch sử trên cổng cá nhân.
               </p>
             </div>
           </div>
@@ -640,7 +777,8 @@ export default function LandingPage() {
             Câu Hỏi Thường Gặp Của Người Bệnh
           </h2>
           <p className="text-slate-500 text-sm mt-1">
-            Những thông tin cần biết trước khi đến thăm khám tại Bệnh viện Bách Khoa
+            Những thông tin cần biết trước khi đến thăm khám tại Bệnh viện Bách
+            Khoa
           </p>
         </div>
 
@@ -657,7 +795,7 @@ export default function LandingPage() {
                 <span>{faq.q}</span>
                 <ChevronDown
                   className={`w-5 h-5 text-slate-400 shrink-0 transition-transform duration-200 ${
-                    openFaq === idx ? 'transform rotate-180 text-[#004282]' : ''
+                    openFaq === idx ? "transform rotate-180 text-[#004282]" : ""
                   }`}
                 />
               </button>
@@ -686,7 +824,8 @@ export default function LandingPage() {
                 Cần Hỗ Trợ Y Tế Khẩn Cấp?
               </h3>
               <p className="text-red-100 text-xs sm:text-sm mt-1">
-                Đội ngũ cấp cứu lưu động và hồi sức tích cực 24/7 luôn sẵn sàng hỗ trợ bệnh nhân trên toàn địa bàn.
+                Đội ngũ cấp cứu lưu động và hồi sức tích cực 24/7 luôn sẵn sàng
+                hỗ trợ bệnh nhân trên toàn địa bàn.
               </p>
             </div>
           </div>
@@ -725,12 +864,16 @@ export default function LandingPage() {
               </span>
             </div>
             <p className="text-slate-400 text-xs leading-relaxed max-w-sm">
-              Cơ sở khám chữa bệnh công nghệ cao trực thuộc Đại học Bách Khoa Hà Nội. Tiên phong ứng dụng giải pháp bệnh viện thông minh, hồ sơ bệnh án điện tử và trí tuệ nhân tạo trong y tế.
+              Cơ sở khám chữa bệnh công nghệ cao trực thuộc Đại học Bách Khoa Hà
+              Nội. Tiên phong ứng dụng giải pháp bệnh viện thông minh, hồ sơ
+              bệnh án điện tử và trí tuệ nhân tạo trong y tế.
             </p>
             <div className="space-y-1.5 text-slate-300">
               <div className="flex items-start gap-2">
                 <MapPin className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
-                <span>Số 1 Đại Cồ Việt, P. Bách Khoa, Q. Hai Bà Trưng, TP. Hà Nội</span>
+                <span>
+                  Số 1 Đại Cồ Việt, P. Bách Khoa, Q. Hai Bà Trưng, TP. Hà Nội
+                </span>
               </div>
               <div className="flex items-center gap-2">
                 <PhoneCall className="w-4 h-4 text-emerald-400 shrink-0" />
@@ -747,24 +890,80 @@ export default function LandingPage() {
           <div className="space-y-3">
             <h4 className="text-white font-bold text-sm">Chuyên Khoa Chính</h4>
             <ul className="space-y-2 text-slate-400">
-              <li><a href="#specialties" className="hover:text-white transition">Khoa Tim Mạch</a></li>
-              <li><a href="#specialties" className="hover:text-white transition">Khoa Tiêu Hóa - Gan Mật</a></li>
-              <li><a href="#specialties" className="hover:text-white transition">Khoa Cơ Xương Khớp</a></li>
-              <li><a href="#specialties" className="hover:text-white transition">Trung Tâm Xét Nghiệm LIS</a></li>
-              <li><a href="#specialties" className="hover:text-white transition">Khoa Chẩn Đoán Hình Ảnh</a></li>
-              <li><a href="#specialties" className="hover:text-white transition">Khoa Cấp Cứu 24/7</a></li>
+              <li>
+                <a href="#specialties" className="hover:text-white transition">
+                  Khoa Tim Mạch
+                </a>
+              </li>
+              <li>
+                <a href="#specialties" className="hover:text-white transition">
+                  Khoa Tiêu Hóa - Gan Mật
+                </a>
+              </li>
+              <li>
+                <a href="#specialties" className="hover:text-white transition">
+                  Khoa Cơ Xương Khớp
+                </a>
+              </li>
+              <li>
+                <a href="#specialties" className="hover:text-white transition">
+                  Trung Tâm Xét Nghiệm LIS
+                </a>
+              </li>
+              <li>
+                <a href="#specialties" className="hover:text-white transition">
+                  Khoa Chẩn Đoán Hình Ảnh
+                </a>
+              </li>
+              <li>
+                <a href="#specialties" className="hover:text-white transition">
+                  Khoa Cấp Cứu 24/7
+                </a>
+              </li>
             </ul>
           </div>
 
           {/* Cột 3: Người bệnh cần biết */}
           <div className="space-y-3">
-            <h4 className="text-white font-bold text-sm">Hướng Dẫn Người Bệnh</h4>
+            <h4 className="text-white font-bold text-sm">
+              Hướng Dẫn Người Bệnh
+            </h4>
             <ul className="space-y-2 text-slate-400">
-              <li><Link to={user ? "/patient/booking" : "/login?role=patient&redirect=/patient/booking"} className="hover:text-white transition">Đặt lịch khám trước</Link></li>
-              <li><a href="#process" className="hover:text-white transition">Quy trình khám chữa bệnh</a></li>
-              <li><a href="#faq" className="hover:text-white transition">Chính sách BHYT & Câu hỏi thường gặp</a></li>
-              <li><Link to="/patient" className="hover:text-white transition">Tra cứu kết quả xét nghiệm</Link></li>
-              <li><Link to="/patient/register" className="hover:text-white transition">Đăng ký tài khoản bệnh nhân</Link></li>
+              <li>
+                <Link
+                  to={
+                    user
+                      ? "/patient/booking"
+                      : "/login?role=patient&redirect=/patient/booking"
+                  }
+                  className="hover:text-white transition"
+                >
+                  Đặt lịch khám trước
+                </Link>
+              </li>
+              <li>
+                <a href="#process" className="hover:text-white transition">
+                  Quy trình khám chữa bệnh
+                </a>
+              </li>
+              <li>
+                <a href="#faq" className="hover:text-white transition">
+                  Chính sách BHYT & Câu hỏi thường gặp
+                </a>
+              </li>
+              <li>
+                <Link to="/patient" className="hover:text-white transition">
+                  Tra cứu kết quả xét nghiệm
+                </Link>
+              </li>
+              <li>
+                <Link
+                  to="/patient/register"
+                  className="hover:text-white transition"
+                >
+                  Đăng ký tài khoản bệnh nhân
+                </Link>
+              </li>
             </ul>
           </div>
 
@@ -772,11 +971,43 @@ export default function LandingPage() {
           <div className="space-y-3">
             <h4 className="text-white font-bold text-sm">Cổng Phần Mềm</h4>
             <ul className="space-y-2 text-slate-400">
-              <li><Link to="/doctor" className="hover:text-emerald-400 transition">Cổng Bác Sĩ Khám Bệnh</Link></li>
-              <li><Link to="/paraclinical" className="hover:text-purple-400 transition">Cổng Bác Sĩ Cận Lâm Sàng</Link></li>
-              <li><Link to="/admin" className="hover:text-amber-400 transition">Cổng Quản Trị Hệ Thống</Link></li>
-              <li><Link to="/login?role=staff" className="hover:text-white transition">Đăng Nhập Cán Bộ Y Tế</Link></li>
-              <li><Link to="/login?role=patient" className="hover:text-cyan-400 transition">Đăng Nhập Người Bệnh</Link></li>
+              <li>
+                <Link
+                  to="/doctor"
+                  className="hover:text-emerald-400 transition"
+                >
+                  Cổng Bác Sĩ Khám Bệnh
+                </Link>
+              </li>
+              <li>
+                <Link
+                  to="/paraclinical"
+                  className="hover:text-purple-400 transition"
+                >
+                  Cổng Bác Sĩ Cận Lâm Sàng
+                </Link>
+              </li>
+              <li>
+                <Link to="/admin" className="hover:text-amber-400 transition">
+                  Cổng Quản Trị Hệ Thống
+                </Link>
+              </li>
+              <li>
+                <Link
+                  to="/login?role=staff"
+                  className="hover:text-white transition"
+                >
+                  Đăng Nhập Cán Bộ Y Tế
+                </Link>
+              </li>
+              <li>
+                <Link
+                  to="/login?role=patient"
+                  className="hover:text-cyan-400 transition"
+                >
+                  Đăng Nhập Người Bệnh
+                </Link>
+              </li>
             </ul>
           </div>
         </div>
@@ -784,7 +1015,9 @@ export default function LandingPage() {
         {/* Bản quyền */}
         <div className="max-w-7xl mx-auto px-4 pt-6 border-t border-slate-800 text-slate-500 flex flex-col sm:flex-row items-center justify-between gap-3 text-center sm:text-left">
           <div>
-            © {new Date().getFullYear()} <strong>Bệnh viện Bách Khoa</strong> (Đại học Bách Khoa Hà Nội). Bản quyền thuộc về Nhóm 30 - IT4409 Công Nghệ Web.
+            © {new Date().getFullYear()} <strong>Bệnh viện Bách Khoa</strong>{" "}
+            (Đại học Bách Khoa Hà Nội). Bản quyền thuộc về Nhóm 30 - IT4409 Công
+            Nghệ Web.
           </div>
           <div className="flex items-center gap-4 text-slate-400">
             <span>Tiêu chuẩn HIS/LIS/PACS Bộ Y Tế</span>
