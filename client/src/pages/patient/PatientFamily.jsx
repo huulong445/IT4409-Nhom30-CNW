@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import {
   CalendarDays,
   CreditCard,
+  MapPin,
+  Phone,
   Plus,
   UserRound,
   UsersRound,
@@ -94,6 +96,82 @@ const FieldError = ({ id, message }) =>
     </span>
   ) : null;
 
+const InfoValue = ({ value }) =>
+  value ? (
+    <span className="font-semibold text-slate-800">{value}</span>
+  ) : (
+    <span className="font-medium text-slate-400">Chưa cập nhật</span>
+  );
+
+const PatientProfileCard = ({
+  patient,
+  label,
+  subtitle,
+  accountPhone,
+}) => (
+  <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+    <div className="mb-5 flex items-center gap-3">
+      <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 text-[#004282]">
+        <UserRound size={23} />
+      </div>
+      <div>
+        <h2 className="text-lg font-bold text-slate-900">{label}</h2>
+        <p className="text-xs text-slate-500">{subtitle}</p>
+      </div>
+    </div>
+    <div className="space-y-4">
+      <div>
+        <p className="text-xl font-bold text-slate-900">{patient.full_name}</p>
+        <p className="mt-1 text-xs text-slate-500">
+          Mã hồ sơ: {patient.patient_id}
+        </p>
+      </div>
+      <dl className="grid gap-3 sm:grid-cols-2">
+        <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+          <dt className="flex items-center gap-1 text-xs text-slate-500">
+            <CalendarDays size={14} /> Ngày sinh
+          </dt>
+          <dd className="mt-1">
+            <InfoValue value={patient.dob ? formatDate(patient.dob) : null} />
+          </dd>
+        </div>
+        <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+          <dt className="text-xs text-slate-500">Giới tính</dt>
+          <dd className="mt-1">
+            <InfoValue
+              value={patient.gender ? genderLabel(patient.gender) : null}
+            />
+          </dd>
+        </div>
+        <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 sm:col-span-2">
+          <dt className="flex items-center gap-1 text-xs text-slate-500">
+            <CreditCard size={14} /> CCCD/VNeID
+          </dt>
+          <dd className="mt-1">
+            <InfoValue value={patient.identity_card} />
+          </dd>
+        </div>
+        <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 sm:col-span-2">
+          <dt className="flex items-center gap-1 text-xs text-slate-500">
+            <MapPin size={14} /> Địa chỉ
+          </dt>
+          <dd className="mt-1">
+            <InfoValue value={patient.address} />
+          </dd>
+        </div>
+        <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 sm:col-span-2">
+          <dt className="flex items-center gap-1 text-xs text-slate-500">
+            <Phone size={14} /> Số điện thoại
+          </dt>
+          <dd className="mt-1">
+            <InfoValue value={patient.phone || accountPhone} />
+          </dd>
+        </div>
+      </dl>
+    </div>
+  </article>
+);
+
 export default function PatientFamily() {
   const [patients, setPatients] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -103,6 +181,8 @@ export default function PatientFamily() {
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState(initialForm);
   const [fieldErrors, setFieldErrors] = useState({});
+  const [accountPhone, setAccountPhone] = useState("");
+  const [phoneError, setPhoneError] = useState("");
 
   useEffect(() => {
     let cancelled = false;
@@ -117,6 +197,30 @@ export default function PatientFamily() {
           );
         }
         if (!cancelled) setPatients(response.data.data);
+        try {
+          const profileResponse = await api.get("/users/profile");
+          if (
+            profileResponse.data?.success &&
+            profileResponse.data?.data
+          ) {
+            if (!cancelled) {
+              setAccountPhone(profileResponse.data.data.phone || "");
+            }
+          } else {
+            throw new Error(
+              profileResponse.data?.message ||
+                "Không thể tải số điện thoại tài khoản.",
+            );
+          }
+        } catch (profileError) {
+          if (!cancelled) {
+            setPhoneError(
+              profileError.response?.data?.message ||
+                profileError.message ||
+                "Không thể tải số điện thoại tài khoản.",
+            );
+          }
+        }
       } catch (requestError) {
         if (!cancelled) {
           setError(
@@ -256,121 +360,59 @@ export default function PatientFamily() {
           {success}
         </div>
       )}
+      {phoneError && (
+        <div
+          role="alert"
+          className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800"
+        >
+          {phoneError}
+        </div>
+      )}
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <div className="mb-5 flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 text-[#004282]">
-              <UserRound size={23} />
-            </div>
-            <div>
-              <h2 className="text-lg font-bold text-slate-900">Chủ tài khoản</h2>
-              <p className="text-xs text-slate-500">Hồ sơ chính của tài khoản</p>
-            </div>
+      <div className="grid grid-cols-1 gap-6 items-start lg:grid-cols-2">
+        {loading ? (
+          <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-500">
+            Đang tải hồ sơ chủ tài khoản...
+          </p>
+        ) : accountOwner ? (
+          <PatientProfileCard
+            patient={accountOwner}
+            label="Chủ tài khoản"
+            subtitle="Hồ sơ chính của tài khoản"
+            accountPhone={accountPhone}
+          />
+        ) : (
+          <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+            Chưa có hồ sơ chủ tài khoản. Hãy thêm hồ sơ đầu tiên.
           </div>
+        )}
 
-          {loading ? (
-            <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-500">
-              Đang tải hồ sơ chủ tài khoản...
-            </p>
-          ) : accountOwner ? (
-            <div className="space-y-4">
-              <div>
-                <p className="text-xl font-bold text-slate-900">
-                  {accountOwner.full_name}
-                </p>
-                <p className="mt-1 text-xs text-slate-500">
-                  Mã hồ sơ: {accountOwner.patient_id}
-                </p>
-              </div>
-              <dl className="grid gap-3 sm:grid-cols-2">
-                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                  <dt className="flex items-center gap-1 text-xs text-slate-500">
-                    <CalendarDays size={14} /> Ngày sinh
-                  </dt>
-                  <dd className="mt-1 font-semibold text-slate-800">
-                    {formatDate(accountOwner.dob)}
-                  </dd>
-                </div>
-                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                  <dt className="text-xs text-slate-500">Giới tính</dt>
-                  <dd className="mt-1 font-semibold text-slate-800">
-                    {genderLabel(accountOwner.gender)}
-                  </dd>
-                </div>
-                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 sm:col-span-2">
-                  <dt className="flex items-center gap-1 text-xs text-slate-500">
-                    <CreditCard size={14} /> CCCD/VNeID
-                  </dt>
-                  <dd className="mt-1 font-semibold text-slate-800">
-                    {accountOwner.identity_card || "Chưa cập nhật"}
-                  </dd>
-                </div>
-              </dl>
-            </div>
-          ) : (
-            <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
-              Chưa có hồ sơ chủ tài khoản. Hãy thêm hồ sơ đầu tiên.
-            </div>
-          )}
-        </section>
-
-        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <div className="mb-5 flex items-center justify-between gap-3">
-            <div>
-              <h2 className="text-lg font-bold text-slate-900">Người thân</h2>
-              <p className="text-xs text-slate-500">
-                {relatives.length} hồ sơ người thân
-              </p>
-            </div>
+        {loading ? (
+          <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-500">
+            Đang tải danh sách người thân...
+          </p>
+        ) : relatives.length ? (
+          relatives.map((patient) => (
+            <PatientProfileCard
+              key={patient.patient_id}
+              patient={patient}
+              label="Người thân"
+              subtitle="Hồ sơ người thân"
+              accountPhone={accountPhone}
+            />
+          ))
+        ) : (
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-5 text-center">
+            <p className="text-sm text-slate-600">Chưa có người thân nào</p>
             <button
               type="button"
               onClick={openForm}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 px-3 py-2 text-xs font-semibold text-[#004282] hover:bg-blue-50"
+              className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-[#004282] px-4 py-2 text-sm font-semibold text-white"
             >
-              <Plus size={15} /> Thêm thành viên
+              <Plus size={16} /> Thêm người thân đầu tiên
             </button>
           </div>
-
-          {loading ? (
-            <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-500">
-              Đang tải danh sách người thân...
-            </p>
-          ) : relatives.length ? (
-            <div className="space-y-3">
-              {relatives.map((patient) => (
-                <div
-                  key={patient.patient_id}
-                  className="flex items-start gap-3 rounded-xl border border-slate-200 p-4"
-                >
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-50 text-[#004282]">
-                    <UserRound size={18} />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="font-semibold text-slate-900">{patient.full_name}</p>
-                    <p className="mt-1 text-xs text-slate-500">
-                      Mã hồ sơ: {patient.patient_id} · {genderLabel(patient.gender)}
-                    </p>
-                    <p className="mt-1 text-xs text-slate-500">
-                      Ngày sinh: {formatDate(patient.dob)}
-                    </p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="rounded-xl border border-slate-200 bg-slate-50 p-5 text-center">
-              <p className="text-sm text-slate-600">Chưa có người thân nào</p>
-              <button
-                type="button"
-                onClick={openForm}
-                className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-[#004282] px-4 py-2 text-sm font-semibold text-white"
-              >
-                <Plus size={16} /> Thêm người thân đầu tiên
-              </button>
-            </div>
-          )}
-        </section>
+        )}
       </div>
 
       {showForm && (
