@@ -29,6 +29,8 @@ const modelMocks = {
   getUserById: vi.spyOn(adminUserModel, "getUserById"),
   getPatientsByUserId: vi.spyOn(patientModel, "getPatientsByUserId"),
   createPatient: vi.spyOn(patientModel, "createPatient"),
+  updatePatientByUserId: vi.spyOn(patientModel, "updatePatientByUserId"),
+  deletePatientByUserId: vi.spyOn(patientModel, "deletePatientByUserId"),
   getAppointmentsByUserId: vi.spyOn(patientModel, "getAppointmentsByUserId"),
   getMedicalRecordsByUserId: vi.spyOn(
     patientModel,
@@ -124,6 +126,8 @@ beforeEach(() => {
   modelMocks.getUserById.mockResolvedValue(patientAuth());
   modelMocks.getPatientsByUserId.mockResolvedValue([patient]);
   modelMocks.createPatient.mockResolvedValue(patient);
+  modelMocks.updatePatientByUserId.mockResolvedValue(patient);
+  modelMocks.deletePatientByUserId.mockResolvedValue(true);
   modelMocks.getAppointmentsByUserId.mockResolvedValue([appointment]);
   modelMocks.getMedicalRecordsByUserId.mockResolvedValue([
     { record_id: 801, patient_id: 501, diagnosis_icd10: "J00" },
@@ -210,6 +214,85 @@ describe("Patient API", () => {
       expect(modelMocks.createPatient).toHaveBeenCalledWith(
         expect.objectContaining({ user_id: 101, full_name: "Nguyễn Văn A" }),
       );
+    });
+
+    it("cập nhật hồ sơ bệnh nhân thuộc user hiện tại", async () => {
+      const response = await request(app)
+        .patch("/api/v1/patients/501")
+        .set("Authorization", `Bearer ${validToken()}`)
+        .send({
+          full_name: "Nguyễn Văn A",
+          dob: "2000-01-01",
+          gender: "MALE",
+          address: "Hà Nội",
+          identity_card: "001200000001",
+        });
+
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({
+        success: true,
+        message: "Cập nhật hồ sơ bệnh nhân thành công",
+        data: patient,
+      });
+      expect(modelMocks.updatePatientByUserId).toHaveBeenCalledWith(
+        101,
+        501,
+        expect.objectContaining({ full_name: "Nguyễn Văn A" }),
+      );
+    });
+
+    it("trả 400 khi cập nhật thiếu trường bắt buộc", async () => {
+      const response = await request(app)
+        .patch("/api/v1/patients/501")
+        .set("Authorization", `Bearer ${validToken()}`)
+        .send({
+          full_name: "Nguyễn Văn A",
+          dob: "2000-01-01",
+          gender: "MALE",
+          identity_card: "001200000001",
+        });
+
+      expect(response.status).toBe(400);
+      expect(response.body).toEqual({
+        success: false,
+        message: "Địa chỉ là bắt buộc",
+      });
+      expect(modelMocks.updatePatientByUserId).not.toHaveBeenCalled();
+    });
+
+    it("không cho cập nhật hồ sơ không thuộc tài khoản", async () => {
+      modelMocks.updatePatientByUserId.mockResolvedValue(null);
+
+      const response = await request(app)
+        .patch("/api/v1/patients/999")
+        .set("Authorization", `Bearer ${validToken()}`)
+        .send({
+          full_name: "Nguyễn Văn A",
+          dob: "2000-01-01",
+          gender: "MALE",
+          address: "Hà Nội",
+          identity_card: "001200000001",
+        });
+
+      expect(response.status).toBe(404);
+      expect(modelMocks.updatePatientByUserId).toHaveBeenCalledWith(
+        101,
+        999,
+        expect.any(Object),
+      );
+    });
+
+    it("xóa hồ sơ bệnh nhân thuộc user hiện tại", async () => {
+      const response = await request(app)
+        .delete("/api/v1/patients/501")
+        .set("Authorization", `Bearer ${validToken()}`);
+
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({
+        success: true,
+        message: "Xóa hồ sơ bệnh nhân thành công",
+      });
+      expect(modelMocks.deletePatientByUserId).toHaveBeenCalledWith(101, 501);
     });
 
     it("lấy lịch khám của user hiện tại", async () => {
@@ -425,7 +508,7 @@ describe("Patient API", () => {
       expect(response.status).toBe(400);
     });
 
-    it("trường phone không được hỗ trợ → 400", async () => {
+    it("phone hợp lệ được hỗ trợ", async () => {
       const response = await request(app)
         .post("/api/v1/patients")
         .set("Authorization", `Bearer ${validToken()}`)
@@ -433,11 +516,35 @@ describe("Patient API", () => {
           full_name: "A",
           dob: "2000-01-01",
           gender: "MALE",
+          address: "Hà Nội",
+          identity_card: "001200000001",
           phone: "0900000001",
         });
 
+      expect(response.status).toBe(201);
+      expect(modelMocks.createPatient).toHaveBeenCalledWith(
+        expect.objectContaining({ phone: "0900000001" }),
+      );
+    });
+
+    it("phone sai định dạng → 400", async () => {
+      const response = await request(app)
+        .post("/api/v1/patients")
+        .set("Authorization", `Bearer ${validToken()}`)
+        .send({
+          full_name: "A",
+          dob: "2000-01-01",
+          gender: "MALE",
+          address: "Hà Nội",
+          identity_card: "001200000001",
+          phone: "0900",
+        });
+
       expect(response.status).toBe(400);
-      expect(response.body.message).toContain("phone");
+      expect(response.body.message).toBe(
+        "Số điện thoại phải gồm 9-11 chữ số",
+      );
+      expect(modelMocks.createPatient).not.toHaveBeenCalled();
     });
 
     it.each([
@@ -697,21 +804,21 @@ describe("Patient API", () => {
       );
     });
 
-    it("sửa hồ sơ bệnh nhân không có endpoint → 404", async () => {
+    it("cập nhật hồ sơ thiếu trường bắt buộc → 400", async () => {
       const response = await request(app)
         .put("/api/v1/patients/501")
         .set("Authorization", `Bearer ${validToken()}`)
         .send({ full_name: "Tên khác" });
 
-      expect(response.status).toBe(404);
+      expect(response.status).toBe(400);
     });
 
-    it("xóa hồ sơ bệnh nhân không có endpoint → 404", async () => {
+    it("xóa hồ sơ bệnh nhân thuộc user hiện tại", async () => {
       const response = await request(app)
         .delete("/api/v1/patients/501")
         .set("Authorization", `Bearer ${validToken()}`);
 
-      expect(response.status).toBe(404);
+      expect(response.status).toBe(200);
     });
   });
 

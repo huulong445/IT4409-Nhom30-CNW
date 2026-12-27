@@ -56,6 +56,24 @@ router.post(
   authorization(ROLES.PATIENT),
   patientController.createPatient,
 );
+router.put(
+  "/:patient_id",
+  authenticate,
+  authorization(ROLES.PATIENT),
+  patientController.updatePatient,
+);
+router.patch(
+  "/:patient_id",
+  authenticate,
+  authorization(ROLES.PATIENT),
+  patientController.updatePatient,
+);
+router.delete(
+  "/:patient_id",
+  authenticate,
+  authorization(ROLES.PATIENT),
+  patientController.deletePatient,
+);
 router.post(
   "/appointments",
   authenticate,

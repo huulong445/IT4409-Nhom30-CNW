@@ -19,6 +19,7 @@ const createPatient = async ({
   gender,
   address,
   identity_card,
+  phone,
 }) => {
   const [existing] = await db.query(
     `SELECT patient_id
@@ -35,14 +36,15 @@ const createPatient = async ({
 
   const [result] = await db.query(
     `INSERT INTO patients
-      (user_id, full_name, dob, gender, address, identity_card, insurance_number)
-     VALUES (?, ?, ?, ?, ?, ?, NULL)`,
-    [user_id, full_name, dob, gender, address, identity_card],
+      (user_id, full_name, dob, gender, address, identity_card, phone,
+       insurance_number)
+     VALUES (?, ?, ?, ?, ?, ?, ?, NULL)`,
+    [user_id, full_name, dob, gender, address, identity_card, phone],
   );
 
   const [rows] = await db.query(
     `SELECT patient_id, user_id, full_name, dob, gender, address,
-            identity_card, insurance_number, created_at
+            identity_card, phone, insurance_number, created_at
      FROM patients
      WHERE patient_id = ?`,
     [result.insertId],
@@ -51,10 +53,72 @@ const createPatient = async ({
   return rows[0] || null;
 };
 
+const updatePatientByUserId = async (userId, patientId, patientData) => {
+  const [owned] = await db.query(
+    `SELECT patient_id
+     FROM patients
+     WHERE patient_id = ? AND user_id = ?
+     LIMIT 1`,
+    [patientId, userId],
+  );
+  if (owned.length === 0) return null;
+
+  const [existing] = await db.query(
+    `SELECT patient_id
+     FROM patients
+     WHERE identity_card = ? AND patient_id <> ?
+     LIMIT 1`,
+    [patientData.identity_card, patientId],
+  );
+  if (existing.length > 0) {
+    const error = new Error("Hồ sơ bệnh nhân với CCCD này đã tồn tại");
+    error.code = "PATIENT_IDENTITY_EXISTS";
+    throw error;
+  }
+
+  const [result] = await db.query(
+    `UPDATE patients
+     SET full_name = ?, dob = ?, gender = ?, address = ?, identity_card = ?,
+         phone = ?
+     WHERE patient_id = ? AND user_id = ?`,
+    [
+      patientData.full_name,
+      patientData.dob,
+      patientData.gender,
+      patientData.address,
+      patientData.identity_card,
+      patientData.phone,
+      patientId,
+      userId,
+    ],
+  );
+
+  if (result.affectedRows === 0) return null;
+
+  const [rows] = await db.query(
+    `SELECT patient_id, user_id, full_name, dob, gender, address,
+            identity_card, phone, insurance_number, created_at
+     FROM patients
+     WHERE patient_id = ? AND user_id = ?`,
+    [patientId, userId],
+  );
+
+  return rows[0] || null;
+};
+
+const deletePatientByUserId = async (userId, patientId) => {
+  const [result] = await db.query(
+    "DELETE FROM patients WHERE patient_id = ? AND user_id = ?",
+    [patientId, userId],
+  );
+
+  return result.affectedRows > 0;
+};
+
 const getPatientsByUserId = async (user_id) => {
   const [rows] = await db.query(
     `SELECT patient_id, user_id, full_name, dob, gender, address,
-            identity_card, insurance_number, created_at
+            identity_card, phone, insurance_number, created_at
      FROM patients
      WHERE user_id = ?
      ORDER BY created_at DESC, patient_id DESC`,
@@ -194,6 +258,8 @@ const getPrescriptionsByUserId = async (userId, patientId) => {
 
 module.exports = {
   createPatient,
+  updatePatientByUserId,
+  deletePatientByUserId,
   getPatientsByUserId,
   getAppointmentsByUserId,
   getMedicalRecordsByUserId,

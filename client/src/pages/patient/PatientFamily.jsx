@@ -3,6 +3,7 @@ import {
   CalendarDays,
   CreditCard,
   MapPin,
+  Pencil,
   Phone,
   Plus,
   UserRound,
@@ -17,6 +18,7 @@ const initialForm = {
   gender: "OTHER",
   address: "",
   identity_card: "",
+  phone: "",
 };
 
 const formatDate = (value) => {
@@ -42,6 +44,7 @@ const validateForm = (form) => {
   const fullName = form.full_name.trim();
   const address = form.address.trim();
   const identityCard = form.identity_card.trim();
+  const phone = form.phone.trim();
 
   if (!fullName) {
     errors.full_name = "Vui lòng nhập họ tên.";
@@ -81,6 +84,10 @@ const validateForm = (form) => {
     errors.identity_card = "CCCD/VNeID phải gồm đúng 12 chữ số.";
   }
 
+  if (phone && !/^\d{9,11}$/.test(phone)) {
+    errors.phone = "Số điện thoại phải gồm 9-11 chữ số.";
+  }
+
   return errors;
 };
 
@@ -108,8 +115,19 @@ const PatientProfileCard = ({
   label,
   subtitle,
   accountPhone,
+  onEdit,
 }) => (
-  <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+  <article className="relative rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+    {onEdit && (
+      <button
+        type="button"
+        onClick={() => onEdit(patient)}
+        className="absolute right-4 top-4 inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-[#004282] shadow-sm hover:bg-blue-50"
+        aria-label={`Chỉnh sửa hồ sơ ${patient.full_name}`}
+      >
+        <Pencil size={14} /> Chỉnh sửa
+      </button>
+    )}
     <div className="mb-5 flex items-center gap-3">
       <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 text-[#004282]">
         <UserRound size={23} />
@@ -178,6 +196,7 @@ export default function PatientFamily() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [showForm, setShowForm] = useState(false);
+  const [editingPatient, setEditingPatient] = useState(null);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState(initialForm);
   const [fieldErrors, setFieldErrors] = useState({});
@@ -270,6 +289,24 @@ export default function PatientFamily() {
     setError("");
     setSuccess("");
     setFieldErrors({});
+    setEditingPatient(null);
+    setForm(initialForm);
+    setShowForm(true);
+  };
+
+  const openEditForm = (patient) => {
+    setError("");
+    setSuccess("");
+    setFieldErrors({});
+    setEditingPatient(patient);
+    setForm({
+      full_name: patient.full_name || "",
+      dob: patient.dob ? String(patient.dob).slice(0, 10) : "",
+      gender: patient.gender || "OTHER",
+      address: patient.address || "",
+      identity_card: patient.identity_card || "",
+      phone: patient.phone || "",
+    });
     setShowForm(true);
   };
 
@@ -290,7 +327,7 @@ export default function PatientFamily() {
     });
   };
 
-  const createPatient = async (event) => {
+  const savePatient = async (event) => {
     event.preventDefault();
     setError("");
     setSuccess("");
@@ -304,22 +341,43 @@ export default function PatientFamily() {
     setFieldErrors({});
     setSaving(true);
     try {
-      const response = await api.post("/patients", form);
+      const response = editingPatient
+        ? await api.patch(`/patients/${editingPatient.patient_id}`, form)
+        : await api.post("/patients", form);
       if (!response.data?.success || !response.data?.data?.patient_id) {
         throw new Error(
-          response.data?.message || "Không thể tạo hồ sơ người thân.",
+          response.data?.message ||
+            (editingPatient
+              ? "Không thể cập nhật hồ sơ người thân."
+              : "Không thể tạo hồ sơ người thân."),
         );
       }
-      const newPatient = response.data.data;
-      setPatients((current) => [newPatient, ...current]);
+      const savedPatient = response.data.data;
+      setPatients((current) =>
+        editingPatient
+          ? current.map((patient) =>
+              String(patient.patient_id) ===
+              String(savedPatient.patient_id)
+                ? savedPatient
+                : patient,
+            )
+          : [savedPatient, ...current],
+      );
       setForm(initialForm);
+      setEditingPatient(null);
       setShowForm(false);
-      setSuccess(`Đã thêm hồ sơ ${newPatient.full_name}.`);
+      setSuccess(
+        editingPatient
+          ? `Đã cập nhật hồ sơ ${savedPatient.full_name}.`
+          : `Đã thêm hồ sơ ${savedPatient.full_name}.`,
+      );
     } catch (requestError) {
       setError(
         requestError.response?.data?.message ||
           requestError.message ||
-          "Không thể tạo hồ sơ người thân.",
+          (editingPatient
+            ? "Không thể cập nhật hồ sơ người thân."
+            : "Không thể tạo hồ sơ người thân."),
       );
     } finally {
       setSaving(false);
@@ -380,6 +438,7 @@ export default function PatientFamily() {
             label="Chủ tài khoản"
             subtitle="Hồ sơ chính của tài khoản"
             accountPhone={accountPhone}
+            onEdit={openEditForm}
           />
         ) : (
           <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
@@ -399,6 +458,7 @@ export default function PatientFamily() {
               label="Người thân"
               subtitle="Hồ sơ người thân"
               accountPhone={accountPhone}
+              onEdit={openEditForm}
             />
           ))
         ) : (
@@ -425,7 +485,7 @@ export default function PatientFamily() {
           <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white shadow-xl">
             <div className="flex items-center justify-between border-b border-slate-200 p-5">
               <h2 id="family-form-title" className="text-lg font-bold text-slate-900">
-                Thêm người thân
+                {editingPatient ? "Chỉnh sửa người thân" : "Thêm người thân"}
               </h2>
               <button
                 type="button"
@@ -438,7 +498,7 @@ export default function PatientFamily() {
               </button>
             </div>
             <form
-              onSubmit={createPatient}
+              onSubmit={savePatient}
               noValidate
               className="grid gap-4 p-5 sm:grid-cols-2"
             >
@@ -572,6 +632,30 @@ export default function PatientFamily() {
                 <FieldError
                   id="family-identity-card-error"
                   message={fieldErrors.identity_card}
+                />
+              </label>
+              <label
+                htmlFor="family-phone"
+                className="text-sm font-medium text-slate-700"
+              >
+                Số điện thoại
+                <input
+                  id="family-phone"
+                  name="phone"
+                  inputMode="tel"
+                  minLength={9}
+                  maxLength={11}
+                  value={form.phone}
+                  onChange={(event) => updateField("phone", event.target.value)}
+                  aria-invalid={Boolean(fieldErrors.phone)}
+                  aria-describedby={
+                    fieldErrors.phone ? "family-phone-error" : undefined
+                  }
+                  className={inputClass(fieldErrors.phone)}
+                />
+                <FieldError
+                  id="family-phone-error"
+                  message={fieldErrors.phone}
                 />
               </label>
               <div className="flex justify-end gap-2 sm:col-span-2">
