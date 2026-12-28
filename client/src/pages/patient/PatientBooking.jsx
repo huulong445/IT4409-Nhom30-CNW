@@ -1,4 +1,3 @@
-import { localDate, isPastSlot, hasOpenSlot, sessionLabel, getDateChoices } from "./bookingTime";
 import { useEffect, useMemo, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
 import {
@@ -23,6 +22,30 @@ import { useAuth } from "../../contexts/AuthContext";
 import api from "../../services/api";
 
 const MAX_REASON_LENGTH = 500;
+const localDate = (date = new Date()) => {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Ho_Chi_Minh",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    })
+      .formatToParts(date)
+      .filter((part) => part.type !== "literal")
+      .map((part) => [part.type, part.value]),
+  );
+  return `${parts.year}-${parts.month}-${parts.day}`;
+};
+
+const isPastSlot = (appointmentDate, time) => {
+  if (appointmentDate !== localDate()) return false;
+  const [hours, minutes] = String(time).slice(0, 5).split(":").map(Number);
+  const now = new Date();
+  return (
+    hours * 60 + minutes <= now.getHours() * 60 + now.getMinutes()
+  );
+};
+
 const initialPatientForm = {
   full_name: "",
   dob: "",
@@ -66,6 +89,16 @@ const formatDate = (value, options = {}) => {
 };
 
 const formatTime = (value) => (value ? String(value).slice(0, 5) : "—");
+
+const getDateChoices = () => {
+  const today = new Date();
+  today.setHours(12, 0, 0, 0);
+  return Array.from({ length: 7 }, (_, index) => {
+    const date = new Date(today);
+    date.setDate(today.getDate() + index);
+    return localDate(date);
+  });
+};
 
 const getRoomLocation = (room) => {
   const location = [room.building_name];
@@ -176,32 +209,7 @@ export default function PatientBooking({ mode = "patient" }) {
     );
   }, [method, optionList, search]);
 
-  const [now, setNow] = useState(() => new Date());
-  const [findNext, setFindNext] = useState(false);
-  const [notice, setNotice] = useState("");
-  const [retry, setRetry] = useState(0);
-  const today = localDate(now);
-  const dateChoices = useMemo(() => getDateChoices(today), [today]);
-
-  useEffect(() => {
-    const tick = () => setNow(new Date());
-    const id = setInterval(tick, 10000);
-    window.addEventListener("focus", tick);
-    return () => {
-      clearInterval(id);
-      window.removeEventListener("focus", tick);
-    };
-  }, []);
-
-  useEffect(() => {
-    if (booking || success) return;
-    if (appointmentDate < today || (selectedSlot && isPastSlot(appointmentDate, selectedSlot.time, now))) {
-      if (appointmentDate < today) setAppointmentDate(today);
-      setSelectedSlot(null);
-      if (step === 4) setStep(3);
-      if (step >= 3) setError("Khung giờ đã qua. Vui lòng chọn lại giờ khám.");
-    }
-  }, [appointmentDate, today, selectedSlot, now, step, booking, success]);
+  const [dateChoices] = useState(getDateChoices);
 
   const groupedAvailability = useMemo(() => {
     const groups = new Map();
@@ -315,7 +323,6 @@ export default function PatientBooking({ mode = "patient" }) {
   }, [canLoadBooking, isWalkIn]);
 
   useEffect(() => {
-    if (step !== 3) setFindNext(false);
     if (step !== 3 || !canLoadBooking || !method || !selectedOption) {
       return undefined;
     }
@@ -330,32 +337,14 @@ export default function PatientBooking({ mode = "patient" }) {
     }
 
     const loadAvailability = async () => {
-      setLoadingAvailability(true);
-      setNotice("");
       try {
-        const dates = findNext ? dateChoices.filter(d => d > appointmentDate) : [appointmentDate];
-        for (const date of dates) {
-          const response = await api.get("/patients/availability", {
-            params: { ...params, date },
-          });
-          if (cancelled) return;
-          const shifts = response.data?.data;
-          if (!response.data?.success || !Array.isArray(shifts)) {
-            throw new Error("Phản hồi lịch trống không hợp lệ");
-          }
-          if (!findNext) {
-            setAvailability(shifts);
-            return;
-          }
-          if (hasOpenSlot(shifts, date)) {
-            setSelectedSlot(null);
-            setAvailability([]);
-            setAppointmentDate(date);
-            setFindNext(false);
-            return;
-          }
+        const response = await api.get("/patients/availability", { params });
+        if (!response.data?.success || !Array.isArray(response.data.data)) {
+          throw new Error(
+            response.data?.message || "Phản hồi lịch trống không hợp lệ",
+          );
         }
-        setNotice("Không còn giờ trống trong các ngày tiếp theo đang hiển thị.");
+        if (!cancelled) setAvailability(response.data.data);
       } catch (requestError) {
         if (!cancelled) {
           setError(
@@ -372,7 +361,7 @@ export default function PatientBooking({ mode = "patient" }) {
     return () => {
       cancelled = true;
     };
-  }, [appointmentDate, canLoadBooking, method, selectedOption, step, dateChoices, findNext, retry]);
+  }, [appointmentDate, canLoadBooking, method, selectedOption, step]);
 
   const searchWalkInPatients = async (event) => {
     event.preventDefault();
@@ -450,12 +439,6 @@ export default function PatientBooking({ mode = "patient" }) {
   };
 
   const createAppointment = async () => {
-    if (selectedSlot && isPastSlot(appointmentDate, selectedSlot.time)) {
-      setSelectedSlot(null);
-      setStep(3);
-      setError("Khung giờ đã qua. Vui lòng chọn lại giờ khám.");
-      return;
-    }
     setError("");
     setSuccess("");
     if (
@@ -1167,8 +1150,6 @@ export default function PatientBooking({ mode = "patient" }) {
                           type="button"
                           aria-pressed={active}
                           onClick={() => {
-                            setFindNext(false);
-                            setRetry(n => n + 1);
                             setAppointmentDate(date);
                             setSelectedSlot(null);
                             setAvailability([]);
@@ -1227,28 +1208,18 @@ export default function PatientBooking({ mode = "patient" }) {
                     <div className="rounded-xl border border-slate-200 bg-slate-50 p-8 text-center text-sm text-slate-500">
                       Đang tìm khung giờ còn trống...
                     </div>
-                  ) : !hasOpenSlot(availability, appointmentDate, now) ? (
+                  ) : !availability.length ? (
                     <div className="rounded-xl border border-dashed border-slate-300 p-8 text-center">
                       <CalendarDays
                         className="mx-auto text-slate-400"
                         size={24}
                       />
                       <p className="mt-2 text-sm font-medium text-slate-700">
-                        {error ? "Vui lòng tải lại lịch khám." : notice ||
-                          (!availability.length ? "Chưa có ca khám trong ngày này" :
-                          "Không còn khung giờ có thể đặt trong ngày này")}
+                        Chưa có ca khám trong ngày này
                       </p>
-                      {!isWalkIn && appointmentDate < dateChoices[6] && !notice && !error && (
-                        <button type="button" className="mt-3 rounded-lg bg-[#004282] px-4 py-2 text-sm text-white"
-                          onClick={() => {
-                            setSelectedSlot(null);
-                            setError("");
-                            setRetry(n => n + 1);
-                            setFindNext(true);
-                          }}>
-                          Tìm ngày gần nhất còn giờ trống
-                        </button>
-                      )}
+                      <p className="mt-1 text-xs text-slate-500">
+                        Vui lòng chọn ngày khác để xem lịch còn trống.
+                      </p>
                     </div>
                   ) : (
                     <div className="max-h-[460px] space-y-3 overflow-y-auto pr-1">
@@ -1288,9 +1259,16 @@ export default function PatientBooking({ mode = "patient" }) {
                               </p>
                             </div>
                             <div className="space-y-4 p-4">
-                              {["Buổi sáng", "Buổi chiều", "Buổi tối"].map((period) => {
+                              {["morning", "afternoon"].map((period) => {
                                 const periodShifts = group.shifts.filter(
-                                  shift => sessionLabel(shift.start_time) === period,
+                                  (shift) => {
+                                    const hour = Number(
+                                      String(shift.start_time).slice(0, 2),
+                                    );
+                                    return period === "morning"
+                                      ? hour < 12
+                                      : hour >= 12;
+                                  },
                                 );
                                 if (!periodShifts.length) return null;
                                 const slots = periodShifts.flatMap((shift) =>
@@ -1327,7 +1305,9 @@ export default function PatientBooking({ mode = "patient" }) {
                                         size={14}
                                         className="text-emerald-700"
                                       />
-                                      {period}
+                                      {period === "morning"
+                                        ? "Buổi sáng"
+                                        : "Buổi chiều"}
                                     </h4>
                                     {slots.length ? (
                                       <div className="flex flex-wrap gap-2">
