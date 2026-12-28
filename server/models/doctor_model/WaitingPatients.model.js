@@ -70,9 +70,9 @@ const getWaitingPatientsByDoctorAndDate = async (doctor_id, date) => {
 
 const updateAppointmentStatus = async (appointment_id, doctor_id, status) => {
     const allowedPreviousStatusesByNextStatus = {
-        IN_PROGRESS: ["WAITING"],
+        IN_PROGRESS: ["IN_PROGRESS"],
         COMPLETED: ["IN_PROGRESS"],
-        CANCELLED: ["WAITING", "IN_PROGRESS"],
+        CANCELLED: ["IN_PROGRESS"],
     };
     const allowedPreviousStatuses = allowedPreviousStatusesByNextStatus[status];
     if (!allowedPreviousStatuses) {
