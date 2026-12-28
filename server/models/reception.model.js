@@ -186,14 +186,13 @@ const createWalkIn = async ({
     }
 
     const [shifts] = await connection.query(
-      `SELECT sh.start_time, sh.end_time
+      `SELECT ss.room_id, sh.start_time, sh.end_time
        FROM staff_shifts ss
        JOIN shifts sh ON sh.shift_id = ss.shift_id
        WHERE ss.staff_id = ?
-         AND ss.room_id = ?
          AND ss.work_date = ?
        FOR UPDATE`,
-      [doctor_id, selectedRoomId, appointmentDate],
+      [doctor_id, appointmentDate],
     );
     if (shifts.length === 0) {
       const error = new Error("Bác sĩ không có ca trực trong ngày.");
@@ -214,6 +213,18 @@ const createWalkIn = async ({
       if (end <= start) return;
       for (let minute = start; minute + 15 <= end; minute += 15) {
         uniqueDailyMinutes.add(minute);
+      }
+    });
+    const selectedRoomShifts = shifts.filter(
+      (shift) => Number(shift.room_id) === Number(selectedRoomId),
+    );
+    const selectedRoomMinutes = new Set();
+    selectedRoomShifts.forEach((shift) => {
+      const start = timeToMinutes(shift.start_time);
+      const end = timeToMinutes(shift.end_time);
+      if (end <= start) return;
+      for (let minute = start; minute + 15 <= end; minute += 15) {
+        selectedRoomMinutes.add(minute);
         if (
           isToday &&
           minute >= currentMinute &&
@@ -225,7 +236,7 @@ const createWalkIn = async ({
     });
 
     if (requestedMinute !== null) {
-      if (!uniqueDailyMinutes.has(requestedMinute)) {
+      if (!selectedRoomMinutes.has(requestedMinute)) {
         const error = new Error(
           "Khung giờ không thuộc ca trực của bác sĩ.",
         );
