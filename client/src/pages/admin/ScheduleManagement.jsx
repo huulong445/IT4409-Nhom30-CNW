@@ -1178,6 +1178,7 @@ export default function ScheduleManagement() {
                   const dayItems = schedulesByDate.get(cell.ymd) || [];
                   const isToday = cell.ymd === todayYmd;
                   const isPast = cell.ymd < todayYmd;
+                  const isPastOrToday = cell.ymd <= todayYmd;
                   const dayNoteText = dayNotes[getDayNoteKey(cell.ymd)] || "";
                   const approvedLeaves =
                     calendarScope === "STAFF" && selectedStaffObj
