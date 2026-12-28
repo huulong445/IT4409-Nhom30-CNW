@@ -47,7 +47,7 @@ const hasPendingLabs = (item) =>
 const DoctorQueue = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const [selectedDate, setSelectedDate] = useState(localDateStr);
+  const selectedDate = localDateStr();
   const [queue, setQueue] = useState([]);
   const [queueLoading, setQueueLoading] = useState(true);
   const [queueError, setQueueError] = useState("");
@@ -403,15 +403,6 @@ const DoctorQueue = () => {
           </h2>
         </div>
         <div className="flex items-center gap-2">
-          <label className="text-xs text-slate-600 bg-white px-3 py-1.5 rounded-lg border border-slate-200 shadow-sm flex items-center gap-2">
-            <Clock className="w-3.5 h-3.5 text-blue-600" />
-            <input
-              type="date"
-              value={selectedDate}
-              onChange={(e) => setSelectedDate(e.target.value)}
-              className="font-semibold text-slate-800 outline-none"
-            />
-          </label>
           <button
             type="button"
             onClick={() => setRefreshKey((k) => k + 1)}
