@@ -47,7 +47,7 @@ const hasPendingLabs = (item) =>
 const DoctorQueue = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const [selectedDate, setSelectedDate] = useState(localDateStr);
+  const selectedDate = localDateStr();
   const [queue, setQueue] = useState([]);
   const [queueLoading, setQueueLoading] = useState(true);
   const [queueError, setQueueError] = useState("");
@@ -243,7 +243,7 @@ const DoctorQueue = () => {
 
     try {
       let nextStatus = patient.rawStatus;
-      if (patient.rawStatus === "CHECKED_IN") {
+      if (["CHECKED_IN", "WAITING"].includes(patient.rawStatus)) {
         const res = await api.put("/doctor/appointment/status", {
           appointment_id: patient.appointmentId,
           status: "IN_PROGRESS",
@@ -333,6 +333,12 @@ const DoctorQueue = () => {
             Đã check-in
           </span>
         );
+      case "WAITING":
+        return (
+          <span className="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+            Chờ khám
+          </span>
+        );
       case "WAITING_LAB":
         return (
           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-semibold bg-purple-50 text-purple-700 border border-purple-200">
@@ -397,15 +403,6 @@ const DoctorQueue = () => {
           </h2>
         </div>
         <div className="flex items-center gap-2">
-          <label className="text-xs text-slate-600 bg-white px-3 py-1.5 rounded-lg border border-slate-200 shadow-sm flex items-center gap-2">
-            <Clock className="w-3.5 h-3.5 text-blue-600" />
-            <input
-              type="date"
-              value={selectedDate}
-              onChange={(e) => setSelectedDate(e.target.value)}
-              className="font-semibold text-slate-800 outline-none"
-            />
-          </label>
           <button
             type="button"
             onClick={() => setRefreshKey((k) => k + 1)}

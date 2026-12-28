@@ -342,6 +342,13 @@ const createWalkIn = async ({
       ],
     );
 
+    await connection.query(
+      `INSERT INTO medical_records
+        (appointment_id, patient_id, doctor_id, patient_notes)
+       VALUES (?, ?, ?, ?)`,
+      [result.insertId, patient_id, doctor_id, reason || null],
+    );
+
     const [appointments] = await connection.query(
       `SELECT a.appointment_id, a.patient_id, p.full_name AS patient_name,
               a.doctor_id, s.full_name AS doctor_name,
