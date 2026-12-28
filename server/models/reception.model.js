@@ -2,10 +2,7 @@ const db = require("../config/db.config");
 const { getVietnamDateTime } = require("../utils/vietnamTime");
 const WALK_IN_SLOT_CAPACITY = 3;
 
-const timeToMinutes = (value) => {
-  const [hours, minutes] = String(value).slice(0, 5).split(":").map(Number);
-  return hours * 60 + minutes;
-};
+const { shiftDateCondition, timeToMinutes, dailySlots } = require("../utils/shiftSlots");
 
 const searchPatients = async (query) => {
   const pattern = `%${query}%`;
@@ -186,13 +183,14 @@ const createWalkIn = async ({
     }
 
     const [shifts] = await connection.query(
-      `SELECT ss.room_id, sh.start_time, sh.end_time
+      `SELECT ss.room_id, sh.start_time, sh.end_time,
+            DATE_FORMAT(ss.work_date, '%Y-%m-%d') AS shift_date
        FROM staff_shifts ss
        JOIN shifts sh ON sh.shift_id = ss.shift_id
        WHERE ss.staff_id = ?
-         AND ss.work_date = ?
+         AND ${shiftDateCondition}
        FOR UPDATE`,
-      [doctor_id, appointmentDate],
+      [doctor_id, appointmentDate, appointmentDate],
     );
     if (shifts.length === 0) {
       const error = new Error("Bác sĩ không có ca trực trong ngày.");
@@ -206,34 +204,17 @@ const createWalkIn = async ({
       ? timeToMinutes(appointment_time)
       : null;
     let nextMinute = null;
-    const uniqueDailyMinutes = new Set();
-    shifts.forEach((shift) => {
-      const start = timeToMinutes(shift.start_time);
-      const end = timeToMinutes(shift.end_time);
-      if (end <= start) return;
-      for (let minute = start; minute + 15 <= end; minute += 15) {
-        uniqueDailyMinutes.add(minute);
-      }
-    });
+    const uniqueDailyMinutes = dailySlots(shifts, appointmentDate);
     const selectedRoomShifts = shifts.filter(
       (shift) => Number(shift.room_id) === Number(selectedRoomId),
     );
-    const selectedRoomMinutes = new Set();
-    selectedRoomShifts.forEach((shift) => {
-      const start = timeToMinutes(shift.start_time);
-      const end = timeToMinutes(shift.end_time);
-      if (end <= start) return;
-      for (let minute = start; minute + 15 <= end; minute += 15) {
-        selectedRoomMinutes.add(minute);
-        if (
-          isToday &&
-          minute >= currentMinute &&
-          (nextMinute === null || minute < nextMinute)
-        ) {
-          nextMinute = minute;
-        }
+    const selectedRoomMinutes = dailySlots(selectedRoomShifts, appointmentDate);
+    for (const minute of selectedRoomMinutes) {
+      if (isToday && minute >= currentMinute &&
+          (nextMinute === null || minute < nextMinute)) {
+        nextMinute = minute;
       }
-    });
+    }
 
     if (requestedMinute !== null) {
       if (!selectedRoomMinutes.has(requestedMinute)) {
