@@ -1016,7 +1016,7 @@ const ExaminationRoom = () => {
         setRecordId(newId);
       }
 
-      const hasDrafts = prescriptions.length > 0 || labRequests.length > 0;
+      const hasDrafts = prescriptions.length > 0 || labOrders.length > 0;
       setToastMessage(
         hasDrafts
           ? "Đã lưu bệnh án thành công. Lưu ý: vẫn còn bản nháp đơn thuốc / chỉ định CLS chưa gửi."
