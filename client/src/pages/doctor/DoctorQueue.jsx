@@ -243,7 +243,7 @@ const DoctorQueue = () => {
 
     try {
       let nextStatus = patient.rawStatus;
-      if (patient.rawStatus === "CHECKED_IN") {
+      if (["CHECKED_IN", "WAITING"].includes(patient.rawStatus)) {
         const res = await api.put("/doctor/appointment/status", {
           appointment_id: patient.appointmentId,
           status: "IN_PROGRESS",
@@ -331,6 +331,12 @@ const DoctorQueue = () => {
         return (
           <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-semibold bg-sky-50 text-sky-800 border border-sky-200">
             Đã check-in
+          </span>
+        );
+      case "WAITING":
+        return (
+          <span className="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+            Chờ khám
           </span>
         );
       case "WAITING_LAB":
