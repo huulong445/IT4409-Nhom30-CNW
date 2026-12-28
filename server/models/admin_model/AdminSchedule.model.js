@@ -52,6 +52,16 @@ const exists = async (table, id) => {
   return rows.length > 0;
 };
 
+const isDoctor = async (staffId) => {
+  const [rows] = await db.query(
+    `SELECT 1 FROM staff s
+     JOIN users u ON u.user_id = s.user_id
+     WHERE s.staff_id = ? AND u.role = 'DOCTOR'`,
+    [staffId]
+  );
+  return rows.length > 0;
+};
+
 const hasConflict = async ({ staff_id, shift_id, work_date, excludeId }) => {
   const [rows] = await db.query(
     `SELECT ss.staff_shift_id FROM staff_shifts ss
@@ -82,4 +92,4 @@ const remove = async (id) => {
   return result.affectedRows > 0;
 };
 
-module.exports = { getAll, getById, getShifts, getRooms, exists, hasConflict, create, update, remove };
+module.exports = { getAll, getById, getShifts, getRooms, exists, isDoctor, hasConflict, create, update, remove };

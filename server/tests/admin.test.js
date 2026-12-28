@@ -11,6 +11,7 @@ const adminUserModel = require("../models/admin_model/AdminUser.model");
 const adminStaffModel = require("../models/admin_model/AdminStaff.model");
 const adminDepartmentModel = require("../models/admin_model/AdminDepartment.model");
 const adminStatisticsModel = require("../models/admin_model/AdminStatistics.model");
+const adminScheduleModel = require("../models/admin_model/AdminSchedule.model");
 const notificationModel = require("../models/notification.model");
 
 const modelMocks = {
@@ -38,6 +39,10 @@ const modelMocks = {
   getMedicineSummary: vi.spyOn(adminStatisticsModel, "getMedicineSummary"),
   getVisitsByDoctor: vi.spyOn(adminStatisticsModel, "getVisitsByDoctor"),
   getLowStockMedicines: vi.spyOn(adminStatisticsModel, "getLowStockMedicines"),
+  scheduleExists: vi.spyOn(adminScheduleModel, "exists"),
+  scheduleIsDoctor: vi.spyOn(adminScheduleModel, "isDoctor"),
+  scheduleHasConflict: vi.spyOn(adminScheduleModel, "hasConflict"),
+  createSchedule: vi.spyOn(adminScheduleModel, "create"),
   getNotificationsByUserId: vi.spyOn(
     notificationModel,
     "getNotificationsByUserId",
@@ -198,6 +203,24 @@ beforeEach(() => {
       stock_status: "LOW_STOCK",
     },
   ]);
+  modelMocks.scheduleExists.mockResolvedValue(true);
+  modelMocks.scheduleIsDoctor.mockResolvedValue(true);
+  modelMocks.scheduleHasConflict.mockResolvedValue(false);
+  modelMocks.createSchedule.mockResolvedValue({
+    staff_shift_id: 15,
+    staff_id: 9,
+    full_name: "Bác sĩ Test",
+    department_id: 4,
+    department_name: "Khoa Nội",
+    shift_id: 1,
+    shift_name: "Ca sáng",
+    start_time: "07:00:00",
+    end_time: "11:00:00",
+    room_id: 3,
+    room_number: "P301",
+    room_name: "Phòng khám 1",
+    work_date: "2026-12-29",
+  });
   modelMocks.getNotificationsByUserId.mockResolvedValue([
     {
       notification_id: "medical:11",
@@ -322,6 +345,30 @@ describe("Admin API", () => {
         success: true,
         message: "Tạo hồ sơ nhân viên thành công",
         data: staffRow,
+      });
+    });
+
+    it("admin phân ca cho bác sĩ trong một ngày", async () => {
+      const response = await request(app)
+        .post("/api/v1/admin/schedules")
+        .set("Authorization", `Bearer ${adminToken()}`)
+        .send({
+          staff_id: 9,
+          shift_id: 1,
+          room_id: 3,
+          work_date: "2026-12-29",
+        });
+
+      expect(response.status).toBe(201);
+      expect(response.body.success).toBe(true);
+      expect(response.body.data.staff_id).toBe(9);
+      expect(response.body.data.work_date).toBe("2026-12-29");
+      expect(modelMocks.scheduleIsDoctor).toHaveBeenCalledWith(9);
+      expect(modelMocks.createSchedule).toHaveBeenCalledWith({
+        staff_id: 9,
+        shift_id: 1,
+        room_id: 3,
+        work_date: "2026-12-29",
       });
     });
 
@@ -465,6 +512,27 @@ describe("Admin API", () => {
       expect(response.body.message).toBe(
         "Vui lòng chọn Khoa/Phòng (department_id) cho nhân viên!",
       );
+    });
+
+    it("không phân ca cho nhân viên không phải bác sĩ", async () => {
+      modelMocks.scheduleIsDoctor.mockResolvedValue(false);
+
+      const response = await request(app)
+        .post("/api/v1/admin/schedules")
+        .set("Authorization", `Bearer ${adminToken()}`)
+        .send({
+          staff_id: 12,
+          shift_id: 1,
+          room_id: 3,
+          work_date: "2026-12-29",
+        });
+
+      expect(response.status).toBe(400);
+      expect(response.body).toEqual({
+        success: false,
+        message: "Nhân viên được chọn không phải bác sĩ",
+      });
+      expect(modelMocks.createSchedule).not.toHaveBeenCalled();
     });
 
     it("department_id không tồn tại khi tạo hồ sơ nhân viên → 404", async () => {

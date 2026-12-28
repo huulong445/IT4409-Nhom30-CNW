@@ -127,7 +127,6 @@ export default function ScheduleManagement() {
   const [editingId, setEditingId] = useState(null);
   const [editingOriginalDate, setEditingOriginalDate] = useState("");
   const [form, setForm] = useState(createDefaultForm);
-  const [showAllStaffInModal, setShowAllStaffInModal] = useState(false);
   const [formError, setFormError] = useState("");
   const [batchReport, setBatchReport] = useState(null);
 
@@ -177,7 +176,7 @@ export default function ScheduleManagement() {
   );
 
   const todayYmd = useMemo(() => getTodayYmd(), []);
-  const minAssignableDate = useMemo(() => addDaysYmd(todayYmd, 1), [todayYmd]);
+  const minAssignableDate = todayYmd;
   const isEditingLocked =
     editingId !== null && Boolean(editingOriginalDate) && editingOriginalDate <= todayYmd;
 
@@ -261,6 +260,11 @@ export default function ScheduleManagement() {
     if (!selectedDeptId) return staffList;
     return staffList.filter((s) => String(s.department_id) === String(selectedDeptId));
   }, [staffList, selectedDeptId]);
+
+  const doctorList = useMemo(
+    () => staffList.filter((staff) => staff.role === "DOCTOR"),
+    [staffList]
+  );
 
   // Ensure selectedRoomId belongs to selectedDeptId in ROOM mode
   const handleSelectDept = (deptId) => {
@@ -416,12 +420,25 @@ export default function ScheduleManagement() {
   }, [rooms, form.department_id]);
 
   const modalStaff = useMemo(() => {
-    if (showAllStaffInModal || !form.department_id) return staffList;
-    const deptStaff = staffList.filter(
+    const deptStaff = doctorList.filter(
       (s) => String(s.department_id) === String(form.department_id)
     );
-    return deptStaff.length > 0 ? deptStaff : staffList;
-  }, [staffList, form.department_id, showAllStaffInModal]);
+    if (!form.department_id) return doctorList;
+    if (editingId !== null && form.staff_id) {
+      const currentStaff = staffList.find(
+        (staff) => String(staff.staff_id) === String(form.staff_id)
+      );
+      if (
+        currentStaff &&
+        !deptStaff.some(
+          (staff) => String(staff.staff_id) === String(currentStaff.staff_id)
+        )
+      ) {
+        return [...deptStaff, currentStaff];
+      }
+    }
+    return deptStaff;
+  }, [doctorList, staffList, form.department_id, form.staff_id, editingId]);
 
   const previewDates = useMemo(() => {
     if (editingId !== null) return form.work_date ? [form.work_date] : [];
@@ -445,11 +462,11 @@ export default function ScheduleManagement() {
   ]);
 
   const openCreateModal = (prefillDate = "") => {
-    if (prefillDate && prefillDate <= todayYmd) {
-      setError("Không thể phân ca cho ngày hiện tại hoặc các ngày trong quá khứ.");
+    if (prefillDate && prefillDate < todayYmd) {
+      setError("Không thể phân ca cho các ngày trong quá khứ.");
       return;
     }
-    const baseDate = prefillDate && prefillDate > todayYmd ? prefillDate : minAssignableDate;
+    const baseDate = prefillDate && prefillDate >= todayYmd ? prefillDate : minAssignableDate;
     const activeDeptId =
       selectedDeptId ||
       (calendarScope === "STAFF"
@@ -468,11 +485,16 @@ export default function ScheduleManagement() {
           );
 
     const defaultStaff =
-      calendarScope === "STAFF" && selectedStaffId ? selectedStaffId : "";
+      calendarScope === "STAFF" &&
+      selectedStaffId &&
+      doctorList.some(
+        (staff) => String(staff.staff_id) === String(selectedStaffId)
+      )
+        ? selectedStaffId
+        : "";
 
     setEditingId(null);
     setEditingOriginalDate("");
-    setShowAllStaffInModal(false);
     setFormError("");
     setBatchReport(null);
     setForm({
@@ -505,7 +527,6 @@ export default function ScheduleManagement() {
 
       setEditingId(item.staff_shift_id);
       setEditingOriginalDate(workDate);
-      setShowAllStaffInModal(true);
       setForm({
         ...createDefaultForm(),
         department_id: String(deptId),
@@ -525,6 +546,9 @@ export default function ScheduleManagement() {
 
   const handleModalDeptChange = (deptId) => {
     const firstRoom = rooms.find((r) => !deptId || String(r.department_id) === String(deptId));
+    const matchingDoctors = doctorList.filter(
+      (staff) => !deptId || String(staff.department_id) === String(deptId)
+    );
     setForm((prev) => {
       const keepRoom = rooms.some(
         (r) =>
@@ -535,6 +559,11 @@ export default function ScheduleManagement() {
         ...prev,
         department_id: deptId,
         room_id: keepRoom ? prev.room_id : firstRoom ? String(firstRoom.room_id) : "",
+        staff_id: matchingDoctors.some(
+          (staff) => String(staff.staff_id) === String(prev.staff_id)
+        )
+          ? prev.staff_id
+          : "",
       };
     });
   };
@@ -612,9 +641,9 @@ export default function ScheduleManagement() {
       );
       return;
     }
-    if (previewDates.some((d) => d <= todayYmd)) {
+    if (previewDates.some((d) => d < todayYmd)) {
       setFormError(
-        "Không được phân ca cho ngày hiện tại hoặc các ngày trong quá khứ. Vui lòng chọn từ ngày mai trở đi."
+        "Không được phân ca cho các ngày trong quá khứ. Vui lòng chọn từ ngày hiện tại trở đi."
       );
       return;
     }
@@ -1148,7 +1177,7 @@ export default function ScheduleManagement() {
                 {monthCells.map((cell) => {
                   const dayItems = schedulesByDate.get(cell.ymd) || [];
                   const isToday = cell.ymd === todayYmd;
-                  const isPastOrToday = cell.ymd <= todayYmd;
+                  const isPast = cell.ymd < todayYmd;
                   const dayNoteText = dayNotes[getDayNoteKey(cell.ymd)] || "";
                   const approvedLeaves =
                     calendarScope === "STAFF" && selectedStaffObj
@@ -1168,7 +1197,7 @@ export default function ScheduleManagement() {
                           ? "bg-slate-50/70"
                           : isToday
                             ? "bg-blue-50/35"
-                            : isPastOrToday
+                            : isPast
                               ? "bg-slate-50/50"
                               : "bg-white"
                       }`}
@@ -1181,7 +1210,7 @@ export default function ScheduleManagement() {
                               isToday
                                 ? "bg-[#004282] text-white"
                                 : cell.inCurrentMonth
-                                  ? isPastOrToday
+                                  ? isPast
                                     ? "text-slate-500"
                                     : "text-slate-800"
                                   : "text-slate-400"
@@ -1196,9 +1225,9 @@ export default function ScheduleManagement() {
                           )}
                         </div>
 
-                        {isPastOrToday ? (
+                        {isPast ? (
                           <span
-                            title="Ngày hiện tại và quá khứ đã khóa phân ca"
+                            title="Ngày quá khứ đã khóa phân ca"
                             className="p-1 text-slate-300"
                           >
                             <Lock size={12} />
@@ -1889,16 +1918,7 @@ export default function ScheduleManagement() {
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
                   <div className="flex items-center justify-between">
-                    <label className="font-medium text-slate-700">Nhân viên y tế *</label>
-                    {form.department_id && !isEditingLocked && (
-                      <button
-                        type="button"
-                        onClick={() => setShowAllStaffInModal((v) => !v)}
-                        className="text-[11px] font-semibold text-[#004282] hover:underline"
-                      >
-                        {showAllStaffInModal ? "Chỉ hiện nhân viên khoa này" : "Hiện toàn viện"}
-                      </button>
-                    )}
+                    <label className="font-medium text-slate-700">Bác sĩ *</label>
                   </div>
                   <select
                     required
@@ -1907,7 +1927,7 @@ export default function ScheduleManagement() {
                     onChange={(e) => setForm((p) => ({ ...p, staff_id: e.target.value }))}
                     className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 disabled:bg-slate-100 disabled:text-slate-500"
                   >
-                    <option value="">Chọn nhân viên</option>
+                    <option value="">Chọn bác sĩ</option>
                     {modalStaff.map((s) => (
                       <option key={s.staff_id} value={s.staff_id}>
                         {s.full_name} ({s.department_name})
