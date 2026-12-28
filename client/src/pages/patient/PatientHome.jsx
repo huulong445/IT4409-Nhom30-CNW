@@ -1,6 +1,6 @@
 import LabResultView from "../../components/LabResultView";
 import Barcode from "../../components/Barcode";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import {
@@ -25,9 +25,9 @@ const PATIENT_DATA_ENDPOINTS = {
 };
 
 const FEATURE_ROUTES = {
-  appointments: '/patient/appointments',
-  records: '/patient/records',
-  results: '/patient/lab-results',
+  appointments: "/patient/appointments",
+  records: "/patient/records",
+  results: "/patient/lab-results",
 };
 
 const features = [
@@ -135,11 +135,10 @@ export default function PatientHome({ initialTab = "overview" }) {
   const [dataLoading, setDataLoading] = useState(false);
   const [dataError, setDataError] = useState("");
   const [dataRefresh, setDataRefresh] = useState(0);
-  const [printAppointment, setPrintAppointment] = useState(null);
+  const [previewAppointment, setPreviewAppointment] = useState(null);
   const [actionNotice, setActionNotice] = useState("");
   const [cancellingId, setCancellingId] = useState(null);
   const [pendingCancellation, setPendingCancellation] = useState(null);
-  const ticketPrintTriggered = useRef(false);
 
   const confirmCancelAppointment = async () => {
     if (!pendingCancellation || cancellingId) return;
@@ -167,22 +166,14 @@ export default function PatientHome({ initialTab = "overview" }) {
   const isPatientDataTab = Object.hasOwn(PATIENT_DATA_ENDPOINTS, activeTab);
 
   useEffect(() => {
-    if (!printAppointment) {
+    if (!previewAppointment) {
       document.body.classList.remove("printing-appointment-ticket");
-      ticketPrintTriggered.current = false;
       return;
     }
 
     document.body.classList.add("printing-appointment-ticket");
     return () => document.body.classList.remove("printing-appointment-ticket");
-  }, [printAppointment]);
-
-  useEffect(() => {
-    if (!printAppointment || ticketPrintTriggered.current) return;
-
-    ticketPrintTriggered.current = true;
-    window.print();
-  }, [printAppointment]);
+  }, [previewAppointment]);
 
   const loadProfile = useCallback(async () => {
     setProfile(null);
@@ -485,7 +476,7 @@ export default function PatientHome({ initialTab = "overview" }) {
                           <button
                             type="button"
                             onClick={() =>
-                              setPrintAppointment({
+                              setPreviewAppointment({
                                 ...appointment,
                                 printed_on: new Date().toLocaleDateString(
                                   "vi-VN",
@@ -494,7 +485,7 @@ export default function PatientHome({ initialTab = "overview" }) {
                             }
                             className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 px-2.5 py-1.5 text-xs font-semibold text-[#004282] hover:bg-blue-50"
                           >
-                            <Printer size={14} /> In phiếu khám
+                            <Printer size={14} /> Xem phiếu khám
                           </button>
                         </div>
                       </div>
@@ -732,13 +723,13 @@ export default function PatientHome({ initialTab = "overview" }) {
           document.body,
         )}
 
-      {printAppointment &&
+      {previewAppointment &&
         createPortal(
           <div className="appointment-ticket-preview min-h-screen bg-slate-100 p-4 sm:p-8">
             <div className="no-print mx-auto mb-4 flex max-w-3xl justify-between gap-3">
               <button
                 type="button"
-                onClick={() => setPrintAppointment(null)}
+                onClick={() => setPreviewAppointment(null)}
                 className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700"
               >
                 Quay lại lịch khám
@@ -755,11 +746,11 @@ export default function PatientHome({ initialTab = "overview" }) {
               <header className="grid grid-cols-[1fr_2fr_1fr] items-start gap-3 border-b border-slate-500 pb-4">
                 <div className="text-center">
                   <Barcode
-                    value={`APT-${printAppointment.appointment_id}`}
-                    label={`Mã vạch lịch hẹn ${printAppointment.appointment_id}`}
+                    value={`APT-${previewAppointment.appointment_id}`}
+                    label={`Mã vạch lịch hẹn ${previewAppointment.appointment_id}`}
                   />
                   <p className="mt-1 text-xs font-semibold">
-                    Mã lịch hẹn #{printAppointment.appointment_id}
+                    Mã lịch hẹn #{previewAppointment.appointment_id}
                   </p>
                 </div>
                 <div className="text-center">
@@ -767,7 +758,7 @@ export default function PatientHome({ initialTab = "overview" }) {
                     Bệnh viện Bách Khoa
                   </p>
                   <p className="mt-1 text-xs font-semibold uppercase">
-                    {printAppointment.department_name || "Khoa khám bệnh"}
+                    {previewAppointment.department_name || "Khoa khám bệnh"}
                   </p>
                   <h1 className="mt-2 text-2xl font-bold uppercase text-slate-900">
                     Phiếu khám bệnh
@@ -779,11 +770,11 @@ export default function PatientHome({ initialTab = "overview" }) {
                 <div className="text-center">
                   <p className="text-xs font-semibold">Mã y tế</p>
                   <p className="text-sm font-bold">
-                    #{printAppointment.patient_id}
+                    #{previewAppointment.patient_id}
                   </p>
                   <Barcode
-                    value={`PAT-${printAppointment.patient_id}`}
-                    label={`Mã vạch hồ sơ bệnh nhân ${printAppointment.patient_id}`}
+                    value={`PAT-${previewAppointment.patient_id}`}
+                    label={`Mã vạch hồ sơ bệnh nhân ${previewAppointment.patient_id}`}
                   />
                 </div>
               </header>
@@ -793,70 +784,70 @@ export default function PatientHome({ initialTab = "overview" }) {
                   <p className="sm:col-span-2">
                     <strong>Họ và tên:</strong>{" "}
                     <span className="text-base font-bold uppercase">
-                      {printAppointment.patient_name}
+                      {previewAppointment.patient_name}
                     </span>
                   </p>
                   <p>
                     <strong>Giới tính:</strong>{" "}
-                    {printAppointment.patient_gender === "MALE"
+                    {previewAppointment.patient_gender === "MALE"
                       ? "Nam"
-                      : printAppointment.patient_gender === "FEMALE"
+                      : previewAppointment.patient_gender === "FEMALE"
                         ? "Nữ"
                         : "Khác"}
                   </p>
                   <p>
                     <strong>Ngày sinh:</strong>{" "}
-                    {formatDate(printAppointment.patient_dob)}
+                    {formatDate(previewAppointment.patient_dob)}
                   </p>
-                  {printAppointment.patient_address && (
+                  {previewAppointment.patient_address && (
                     <p className="sm:col-span-2">
                       <strong>Địa chỉ:</strong>{" "}
-                      {printAppointment.patient_address}
+                      {previewAppointment.patient_address}
                     </p>
                   )}
-                  {printAppointment.patient_phone && (
+                  {previewAppointment.patient_phone && (
                     <p>
                       <strong>Điện thoại:</strong>{" "}
-                      {printAppointment.patient_phone}
+                      {previewAppointment.patient_phone}
                     </p>
                   )}
                   <p>
                     <strong>Thời gian khám:</strong>{" "}
-                    {formatTime(printAppointment.appointment_time)} ·{" "}
-                    {formatDate(printAppointment.appointment_date)}
+                    {formatTime(previewAppointment.appointment_time)} ·{" "}
+                    {formatDate(previewAppointment.appointment_date)}
                   </p>
                 </div>
 
                 <p className="border-t border-slate-300 pt-2">
                   <strong>Triệu chứng:</strong>{" "}
                   <span className="font-semibold">
-                    {printAppointment.patient_reason ||
+                    {previewAppointment.patient_reason ||
                       "Không có yêu cầu khám được ghi nhận."}
                   </span>
                 </p>
                 <p>
                   <strong>Khám tại:</strong>{" "}
                   <span className="text-base font-bold">
-                    {printAppointment.department_name
-                      ? `${printAppointment.department_name} · `
+                    {previewAppointment.department_name
+                      ? `${previewAppointment.department_name} · `
                       : ""}
-                    {printAppointment.room_name || "—"}
-                    {printAppointment.room_number
-                      ? ` - ${printAppointment.room_number}`
+                    {previewAppointment.room_name || "—"}
+                    {previewAppointment.room_number
+                      ? ` - ${previewAppointment.room_number}`
                       : ""}
                   </span>
                 </p>
                 <p>
                   <strong>Bác sĩ khám:</strong>{" "}
-                  {printAppointment.doctor_title
-                    ? `${printAppointment.doctor_title} `
-                    : ""}
-                  {printAppointment.doctor_name}
+                  {/* {previewAppointment.doctor_title
+                    ? `${previewAppointment.doctor_title} `
+                    : ""} */}
+                  <strong>{previewAppointment.doctor_name}</strong>
                 </p>
                 <p className="text-base">
                   <strong>Tiền khám:</strong>{" "}
                   <span className="font-bold">
-                    {formatCurrency(printAppointment.consultation_fee)}
+                    {formatCurrency(previewAppointment.consultation_fee)}
                   </span>
                 </p>
               </section>
@@ -872,7 +863,7 @@ export default function PatientHome({ initialTab = "overview" }) {
                   </p>
                 </div>
                 <div className="text-center">
-                  <p>Hà Nội, ngày {printAppointment.printed_on}</p>
+                  <p>Hà Nội, ngày {previewAppointment.printed_on}</p>
                   <p className="mt-1 font-bold uppercase">Người tiếp đón</p>
                   <p className="mt-1 italic">(Ký, ghi rõ họ tên)</p>
                   <div className="h-10" />

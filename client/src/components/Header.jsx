@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { useAuth } from "../contexts/AuthContext";
 import { Link, useNavigate } from "react-router-dom";
 import {
@@ -12,10 +12,13 @@ import {
   LogOut,
   ChevronDown,
 } from "lucide-react";
+import PatientNotificationModal from "./PatientNotificationModal";
 
 const Header = () => {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const [notificationOpen, setNotificationOpen] = useState(false);
+  const isPatient = String(user?.role || "").toUpperCase() === "PATIENT";
   const isStaff = [
     "DOCTOR",
     "ADMIN",
@@ -105,9 +108,24 @@ const Header = () => {
         {/* User Profile & Actions */}
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
           {/* Notification Button */}
-          <span className="p-2 text-blue-200" title="Thông báo hệ thống: chưa tích hợp API">
-            <Bell className="w-5 h-5" />
-          </span>
+          {isPatient ? (
+            <button
+              type="button"
+              onClick={() => setNotificationOpen(true)}
+              className="min-h-[44px] min-w-[44px] rounded-lg p-2 text-blue-200 hover:bg-blue-800 hover:text-white"
+              title="Thông báo của tôi"
+              aria-label="Mở thông báo của tôi"
+            >
+              <Bell className="mx-auto h-5 w-5" />
+            </button>
+          ) : (
+            <span
+              className="p-2 text-blue-200"
+              title="Thông báo hệ thống"
+            >
+              <Bell className="w-5 h-5" />
+            </span>
+          )}
 
           {/* User info card */}
           <div className="flex items-center gap-1.5 sm:gap-3 pl-2 sm:pl-3 border-l border-blue-700/60">
@@ -158,6 +176,12 @@ const Header = () => {
           </div>
         </div>
       </div>
+      {isPatient && (
+        <PatientNotificationModal
+          isOpen={notificationOpen}
+          onClose={() => setNotificationOpen(false)}
+        />
+      )}
     </header>
   );
 };

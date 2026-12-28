@@ -1,5 +1,7 @@
+import { useState } from "react";
 import { Outlet, Link, useLocation, useNavigate } from "react-router-dom";
 import {
+  Bell,
   HeartPulse,
   Phone,
   MapPin,
@@ -9,11 +11,22 @@ import {
 } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
 import PatientTabs from "../components/PatientTabs";
+import PatientNotificationModal from "../components/PatientNotificationModal";
+import usePatientNotifications from "../hooks/usePatientNotifications";
 
 export default function PatientLayout() {
   const { user, logout, authChecking } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+  const [notificationOpen, setNotificationOpen] = useState(false);
+  const isPatient = String(user?.role || "").toUpperCase() === "PATIENT";
+  const {
+    events,
+    loading: notificationsLoading,
+    error: notificationsError,
+    hasUnread,
+    markAsSeen,
+  } = usePatientNotifications(isPatient ? user?.user_id : null);
   const patientHomeRoutes = [
     "/patient",
     "/patient/appointments",
@@ -68,6 +81,26 @@ export default function PatientLayout() {
                 >
                   Trang chủ
                 </Link>
+                {isPatient && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNotificationOpen(true);
+                      markAsSeen();
+                    }}
+                    className="relative inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-blue-100 transition hover:bg-white/10 hover:text-white"
+                    title="Thông báo của tôi"
+                    aria-label="Mở thông báo của tôi"
+                  >
+                    <Bell size={20} />
+                    {hasUnread && (
+                      <span
+                        aria-label="Có thông báo mới"
+                        className="absolute right-1.5 top-1.5 h-2.5 w-2.5 rounded-full border-2 border-[#004282] bg-red-500"
+                      />
+                    )}
+                  </button>
+                )}
                 <Link
                   to="/patient/profile"
                   className="flex items-center gap-2 bg-white/15 px-3 py-1.5 rounded-xl border border-white/20 hover:bg-white/20 transition"
@@ -137,6 +170,16 @@ export default function PatientLayout() {
       <main className="flex-1 w-full">
         <Outlet />
       </main>
+
+      {isPatient && (
+        <PatientNotificationModal
+          isOpen={notificationOpen}
+          onClose={() => setNotificationOpen(false)}
+          events={events}
+          loading={notificationsLoading}
+          error={notificationsError}
+        />
+      )}
 
       <footer className="bg-white border-t border-slate-200">
         <div className="max-w-7xl mx-auto px-4 py-6 text-sm text-slate-500 flex flex-col md:flex-row justify-between gap-3">
