@@ -116,6 +116,7 @@ const validToken = (subject, role) =>
     },
   );
 
+const currentDate = new Date().toISOString().slice(0, 10);
 const adminToken = () => validToken(1, "ADMIN");
 const patientToken = () => validToken(2, "PATIENT");
 const doctorToken = () => validToken(3, "DOCTOR");
@@ -219,7 +220,7 @@ beforeEach(() => {
     room_id: 3,
     room_number: "P301",
     room_name: "Phòng khám 1",
-    work_date: "2026-12-29",
+    work_date: currentDate,
   });
   modelMocks.getNotificationsByUserId.mockResolvedValue([
     {
@@ -348,7 +349,7 @@ describe("Admin API", () => {
       });
     });
 
-    it("admin phân ca cho bác sĩ trong một ngày", async () => {
+    it("admin phân ca cho bác sĩ trong ngày hiện tại", async () => {
       const response = await request(app)
         .post("/api/v1/admin/schedules")
         .set("Authorization", `Bearer ${adminToken()}`)
@@ -356,19 +357,19 @@ describe("Admin API", () => {
           staff_id: 9,
           shift_id: 1,
           room_id: 3,
-          work_date: "2026-12-29",
+          work_date: currentDate,
         });
 
       expect(response.status).toBe(201);
       expect(response.body.success).toBe(true);
       expect(response.body.data.staff_id).toBe(9);
-      expect(response.body.data.work_date).toBe("2026-12-29");
+      expect(response.body.data.work_date).toBe(currentDate);
       expect(modelMocks.scheduleIsDoctor).toHaveBeenCalledWith(9);
       expect(modelMocks.createSchedule).toHaveBeenCalledWith({
         staff_id: 9,
         shift_id: 1,
         room_id: 3,
-        work_date: "2026-12-29",
+        work_date: currentDate,
       });
     });
 

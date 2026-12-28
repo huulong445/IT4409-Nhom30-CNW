@@ -413,6 +413,7 @@ const getDoctorAvailabilityByDate = async (appointment_date, filters = {}) => {
       .map(Number);
     const start = startHour * 60 + startMinute;
     const end = endHour * 60 + endMinute;
+    const slotEnd = end > start ? end : 1440;
     const available_slots = [];
     const doctorShifts = shifts.filter(
       (item) => Number(item.doctor_id) === Number(shift.doctor_id),
@@ -421,8 +422,13 @@ const getDoctorAvailabilityByDate = async (appointment_date, filters = {}) => {
     doctorShifts.forEach((item) => {
       const itemStart = timeToMinutes(item.start_time);
       const itemEnd = timeToMinutes(item.end_time);
-      if (itemEnd > itemStart) {
-        for (let minute = itemStart; minute + 15 <= itemEnd; minute += 15) {
+      const itemSlotEnd = itemEnd > itemStart ? itemEnd : 1440;
+      if (itemSlotEnd > itemStart) {
+        for (
+          let minute = itemStart;
+          minute + 15 <= itemSlotEnd;
+          minute += 15
+        ) {
           uniqueDailyMinutes.add(minute);
         }
       }
@@ -447,7 +453,11 @@ const getDoctorAvailabilityByDate = async (appointment_date, filters = {}) => {
       };
     }
 
-    for (let minute = start; minute + 15 <= end && minute < 1440; minute += 15) {
+    for (
+      let minute = start;
+      minute + 15 <= slotEnd && minute < 1440;
+      minute += 15
+    ) {
       const isPast =
         appointment_date === today && minute <= currentMinute;
       const time = `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(
