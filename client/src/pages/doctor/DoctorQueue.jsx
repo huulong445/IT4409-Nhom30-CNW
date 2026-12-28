@@ -152,14 +152,17 @@ const DoctorQueue = () => {
     const refreshQueue = () => setRefreshKey((value) => value + 1);
     const intervalId = window.setInterval(refreshQueue, 15000);
     const handleFocus = () => refreshQueue();
+    const handleLabOrdersChanged = () => refreshQueue();
 
     window.addEventListener("focus", handleFocus);
     document.addEventListener("visibilitychange", handleFocus);
+    window.addEventListener("doctor-lab-orders-changed", handleLabOrdersChanged);
 
     return () => {
       window.clearInterval(intervalId);
       window.removeEventListener("focus", handleFocus);
       document.removeEventListener("visibilitychange", handleFocus);
+      window.removeEventListener("doctor-lab-orders-changed", handleLabOrdersChanged);
     };
   }, []);
 

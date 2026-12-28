@@ -889,11 +889,17 @@ const ExaminationRoom = () => {
         ]);
         setLabOrders((current) => current.filter((item) => item.id !== lab.id));
       }
+      setLabRefreshKey((value) => value + 1);
+      window.dispatchEvent(new CustomEvent("doctor-lab-orders-changed"));
       setToastMessage(`Đã gửi thành công ${sentCount} chỉ định CLS.`);
       setSaveSuccess(true);
     } catch (err) {
       // Kết nối có thể đứt sau khi server đã nhận lệnh; cần tải lại trước khi thử lại.
       setLabListStatus("error");
+      if (sentCount > 0) {
+        setLabRefreshKey((value) => value + 1);
+        window.dispatchEvent(new CustomEvent("doctor-lab-orders-changed"));
+      }
       setSaveError(
         `Đã xác nhận ${sentCount} chỉ định được gửi. ` +
           `Chỉ định tiếp theo chưa xác định kết quả: ${err.response?.data?.message || err.message}. ` +
