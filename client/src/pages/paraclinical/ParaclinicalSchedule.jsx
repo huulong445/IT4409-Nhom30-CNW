@@ -1,19 +1,19 @@
-import React, { useState } from 'react';
-import { 
-  Calendar, 
-  Printer, 
-  ArrowRightLeft, 
-  CheckCircle2, 
+import React, { useState } from "react";
+import {
+  Calendar,
+  Printer,
+  ArrowRightLeft,
+  CheckCircle2,
   Search,
   Check,
-  X
-} from 'lucide-react';
-import { useAuth } from '../../contexts/AuthContext';
-import StaffLeavePanel from '../../components/StaffLeavePanel';
+  X,
+} from "lucide-react";
+import { useAuth } from "../../contexts/AuthContext";
+import StaffLeavePanel from "../../components/StaffLeavePanel";
 
 const ParaclinicalSchedule = () => {
   const { user } = useAuth();
-  const [filterType, setFilterType] = useState('ALL'); // 'ALL', 'TODAY', 'NIGHT'
+  const [filterType, setFilterType] = useState("ALL"); // 'ALL', 'TODAY', 'NIGHT'
   const [exchangeModalOpen, setExchangeModalOpen] = useState(false);
   const [selectedShift, setSelectedShift] = useState(null);
   const [exchangeSuccess, setExchangeSuccess] = useState(false);
@@ -111,14 +111,16 @@ const ParaclinicalSchedule = () => {
     },
   ];
 
-  const filteredSchedule = scheduleList.filter(item => {
-    if (filterType === 'TODAY') return item.isToday;
-    if (filterType === 'NIGHT') return item.shiftType === 'NIGHT';
+  const filteredSchedule = scheduleList.filter((item) => {
+    if (filterType === "TODAY") return item.isToday;
+    if (filterType === "NIGHT") return item.shiftType === "NIGHT";
     return true;
   });
 
   const handleOpenExchange = (shift) => {
-    window.alert("Chỉ là lịch minh họa. Backend chưa có API gửi yêu cầu đổi ca.");
+    window.alert(
+      "Chỉ là lịch minh họa. Backend chưa có API gửi yêu cầu đổi ca.",
+    );
   };
 
   const handleSubmitExchange = (e) => {
@@ -130,19 +132,19 @@ const ParaclinicalSchedule = () => {
 
   const getStatusBadge = (status) => {
     switch (status) {
-      case 'IN_PROGRESS':
+      case "IN_PROGRESS":
         return (
           <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-blue-50 text-blue-800 border border-blue-200">
             Đang trực
           </span>
         );
-      case 'COMPLETED':
+      case "COMPLETED":
         return (
           <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-slate-100 text-slate-600 border border-slate-200">
             Đã hoàn thành
           </span>
         );
-      case 'UPCOMING':
+      case "UPCOMING":
       default:
         return (
           <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200">
@@ -154,7 +156,7 @@ const ParaclinicalSchedule = () => {
 
   return (
     <div className="space-y-4 max-w-7xl mx-auto">
-      <div role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900">Lịch trực dưới đây là dữ liệu minh họa từ tháng 10/2026, không phải lịch trực hiện tại. Chưa có API lịch trực/đổi ca; thao tác đổi ca chưa được ghi lên hệ thống.</div>
+      {/* <div role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900">Lịch trực dưới đây là dữ liệu minh họa từ tháng 10/2026, không phải lịch trực hiện tại. Chưa có API lịch trực/đổi ca; thao tác đổi ca chưa được ghi lên hệ thống.</div> */}
       {/* Toast thông báo */}
       {exchangeSuccess && (
         <div className="fixed top-4 right-4 z-50 bg-slate-900 text-white text-xs px-4 py-3 rounded border border-slate-700 shadow-md flex items-center gap-2">
@@ -175,13 +177,25 @@ const ParaclinicalSchedule = () => {
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-1">
-            Bác sĩ: <strong className="text-slate-700">{user?.fullName || "BS CKI. Lê Thị Hải Hà"}</strong> • Khoa: <span className="text-slate-700">{user?.departmentName || "Trung tâm Cận lâm sàng & Chẩn đoán hình ảnh"}</span>
+            Bác sĩ:{" "}
+            <strong className="text-slate-700">
+              {user?.fullName || "BS CKI. Lê Thị Hải Hà"}
+            </strong>{" "}
+            • Khoa:{" "}
+            <span className="text-slate-700">
+              {user?.departmentName ||
+                "Trung tâm Cận lâm sàng & Chẩn đoán hình ảnh"}
+            </span>
           </p>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
           <button
-            onClick={() => window.alert("Chưa thể in lịch trực thật: đây là dữ liệu minh họa, chưa kết nối API lịch trực.")}
+            onClick={() =>
+              window.alert(
+                "Chưa thể in lịch trực thật: đây là dữ liệu minh họa, chưa kết nối API lịch trực.",
+              )
+            }
             className="px-3 py-1.5 bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 rounded text-xs font-medium flex items-center gap-1.5 transition"
           >
             <Printer className="w-3.5 h-3.5" />
@@ -195,34 +209,35 @@ const ParaclinicalSchedule = () => {
         <div className="flex items-center gap-1.5">
           <span className="text-slate-500 font-medium mr-1">Bộ lọc:</span>
           <button
-            onClick={() => setFilterType('ALL')}
+            onClick={() => setFilterType("ALL")}
             className={`px-3 py-1 rounded border transition ${
-              filterType === 'ALL'
-                ? 'bg-slate-800 text-white border-slate-800 font-medium'
-                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+              filterType === "ALL"
+                ? "bg-slate-800 text-white border-slate-800 font-medium"
+                : "bg-white text-slate-700 border-slate-300 hover:bg-slate-50"
             }`}
           >
             Tất cả ({scheduleList.length})
           </button>
           <button
-            onClick={() => setFilterType('TODAY')}
+            onClick={() => setFilterType("TODAY")}
             className={`px-3 py-1 rounded border transition ${
-              filterType === 'TODAY'
-                ? 'bg-slate-800 text-white border-slate-800 font-medium'
-                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+              filterType === "TODAY"
+                ? "bg-slate-800 text-white border-slate-800 font-medium"
+                : "bg-white text-slate-700 border-slate-300 hover:bg-slate-50"
             }`}
           >
-            Ca hôm nay ({scheduleList.filter(s => s.isToday).length})
+            Ca hôm nay ({scheduleList.filter((s) => s.isToday).length})
           </button>
           <button
-            onClick={() => setFilterType('NIGHT')}
+            onClick={() => setFilterType("NIGHT")}
             className={`px-3 py-1 rounded border transition ${
-              filterType === 'NIGHT'
-                ? 'bg-slate-800 text-white border-slate-800 font-medium'
-                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+              filterType === "NIGHT"
+                ? "bg-slate-800 text-white border-slate-800 font-medium"
+                : "bg-white text-slate-700 border-slate-300 hover:bg-slate-50"
             }`}
           >
-            Trực đêm cấp cứu ({scheduleList.filter(s => s.shiftType === 'NIGHT').length})
+            Trực đêm cấp cứu (
+            {scheduleList.filter((s) => s.shiftType === "NIGHT").length})
           </button>
         </div>
 
@@ -240,7 +255,9 @@ const ParaclinicalSchedule = () => {
                 <th className="py-2.5 px-3 w-32">Thứ / Ngày</th>
                 <th className="py-2.5 px-3 w-36">Ca trực / Giờ</th>
                 <th className="py-2.5 px-3 w-56">Phòng kỹ thuật & Khoa</th>
-                <th className="py-2.5 px-3 min-w-[240px]">Nhiệm vụ phân công</th>
+                <th className="py-2.5 px-3 min-w-[240px]">
+                  Nhiệm vụ phân công
+                </th>
                 <th className="py-2.5 px-3 w-48">Kỹ thuật viên phối hợp</th>
                 <th className="py-2.5 px-3 w-28 text-center">Trạng thái</th>
                 <th className="py-2.5 px-3 w-24 text-right">Thao tác</th>
@@ -248,35 +265,47 @@ const ParaclinicalSchedule = () => {
             </thead>
             <tbody className="divide-y divide-slate-100">
               {filteredSchedule.map((item) => (
-                <tr 
-                  key={item.id} 
+                <tr
+                  key={item.id}
                   className={`hover:bg-slate-50/80 transition ${
-                    item.isToday ? 'bg-blue-50/30' : ''
+                    item.isToday ? "bg-blue-50/30" : ""
                   }`}
                 >
                   {/* Thứ / Ngày */}
                   <td className="py-3 px-3 align-top font-medium">
                     <div className="flex items-center gap-1.5">
-                      <span className="text-slate-900 font-semibold">{item.dayOfWeek}</span>
+                      <span className="text-slate-900 font-semibold">
+                        {item.dayOfWeek}
+                      </span>
                       {item.isToday && (
                         <span className="text-[10px] bg-blue-600 text-white px-1.5 py-0.2 rounded font-bold">
                           HÔM NAY
                         </span>
                       )}
                     </div>
-                    <div className="text-slate-500 text-[11px] mt-0.5">{item.dateStr}</div>
+                    <div className="text-slate-500 text-[11px] mt-0.5">
+                      {item.dateStr}
+                    </div>
                   </td>
 
                   {/* Ca trực / Giờ */}
                   <td className="py-3 px-3 align-top">
-                    <div className="font-semibold text-slate-800">{item.shiftName}</div>
-                    <div className="text-slate-500 text-[11px] mt-0.5">{item.time}</div>
+                    <div className="font-semibold text-slate-800">
+                      {item.shiftName}
+                    </div>
+                    <div className="text-slate-500 text-[11px] mt-0.5">
+                      {item.time}
+                    </div>
                   </td>
 
                   {/* Phòng kỹ thuật & Khoa */}
                   <td className="py-3 px-3 align-top">
-                    <div className="font-medium text-slate-900">{item.room}</div>
-                    <div className="text-slate-500 text-[11px] mt-0.5">{item.department}</div>
+                    <div className="font-medium text-slate-900">
+                      {item.room}
+                    </div>
+                    <div className="text-slate-500 text-[11px] mt-0.5">
+                      {item.department}
+                    </div>
                   </td>
 
                   {/* Nhiệm vụ phân công */}
@@ -296,7 +325,7 @@ const ParaclinicalSchedule = () => {
 
                   {/* Thao tác */}
                   <td className="py-3 px-3 align-top text-right">
-                    {item.status === 'UPCOMING' ? (
+                    {item.status === "UPCOMING" ? (
                       <button
                         onClick={() => handleOpenExchange(item)}
                         className="text-xs font-medium text-slate-700 hover:text-blue-700 hover:underline inline-flex items-center gap-1"
@@ -325,7 +354,7 @@ const ParaclinicalSchedule = () => {
                 <ArrowRightLeft className="w-4 h-4 text-slate-600" />
                 Đề xuất đổi ca trực
               </h3>
-              <button 
+              <button
                 onClick={() => setExchangeModalOpen(false)}
                 className="text-slate-500 hover:text-slate-800 text-sm font-bold p-1"
               >
@@ -333,12 +362,18 @@ const ParaclinicalSchedule = () => {
               </button>
             </div>
 
-            <form onSubmit={handleSubmitExchange} className="p-4 space-y-3 text-xs">
+            <form
+              onSubmit={handleSubmitExchange}
+              className="p-4 space-y-3 text-xs"
+            >
               <div className="bg-slate-50 p-2.5 rounded border border-slate-200">
                 <div className="font-semibold text-slate-800">
-                  {selectedShift.dayOfWeek} ({selectedShift.dateStr}) — {selectedShift.shiftName} ({selectedShift.time})
+                  {selectedShift.dayOfWeek} ({selectedShift.dateStr}) —{" "}
+                  {selectedShift.shiftName} ({selectedShift.time})
                 </div>
-                <div className="text-slate-500 text-[11px] mt-0.5">{selectedShift.room}</div>
+                <div className="text-slate-500 text-[11px] mt-0.5">
+                  {selectedShift.room}
+                </div>
               </div>
 
               <div>
@@ -346,7 +381,9 @@ const ParaclinicalSchedule = () => {
                   Bác sĩ nhận đổi ca:
                 </label>
                 <select className="w-full border border-slate-300 rounded p-2 bg-white text-slate-800 focus:outline-none focus:border-slate-500">
-                  <option>BS CKI. Nguyễn Văn Hoàng (Trung tâm Xét nghiệm)</option>
+                  <option>
+                    BS CKI. Nguyễn Văn Hoàng (Trung tâm Xét nghiệm)
+                  </option>
                   <option>ThS.BS. Đỗ Thị Thu Hiền (Khoa CĐHA)</option>
                   <option>BS. Vũ Tiến Đạt (Khoa Thăm dò chức năng)</option>
                 </select>
@@ -356,10 +393,10 @@ const ParaclinicalSchedule = () => {
                 <label className="block font-semibold text-slate-700 mb-1">
                   Lý do xin đổi ca:
                 </label>
-                <textarea 
-                  rows={3} 
+                <textarea
+                  rows={3}
                   required
-                  placeholder="Nhập lý do đổi ca (công tác, lịch hội chẩn...)" 
+                  placeholder="Nhập lý do đổi ca (công tác, lịch hội chẩn...)"
                   className="w-full border border-slate-300 rounded p-2 text-slate-800 focus:outline-none focus:border-slate-500"
                 />
               </div>

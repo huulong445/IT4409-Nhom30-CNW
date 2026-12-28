@@ -91,7 +91,7 @@ export default function PatientLayout() {
                     <div className="text-[10px] text-blue-200">
                       {user.role === "PATIENT"
                         ? user.patientId || "Bệnh nhân"
-                        : user.specialty || user.role}
+                        : user.departmentName || user.role}
                     </div>
                   </div>
                 </Link>

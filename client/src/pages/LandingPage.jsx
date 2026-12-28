@@ -153,12 +153,12 @@ export default function LandingPage() {
                 <span className="text-xl font-extrabold tracking-tight text-[#003870] whitespace-nowrap">
                   BỆNH VIỆN BÁCH KHOA
                 </span>
-                <span className="text-[10px] uppercase font-bold tracking-widest bg-blue-100 text-[#004282] px-1.5 py-0.5 rounded whitespace-nowrap">
+                {/* <span className="text-[10px] uppercase font-bold tracking-widest bg-blue-100 text-[#004282] px-1.5 py-0.5 rounded whitespace-nowrap">
                   HUST HOSPITAL
-                </span>
+                </span> */}
               </div>
               <p className="text-xs text-slate-500 font-medium hidden sm:block whitespace-nowrap">
-                Hệ thống Y tế Chất lượng cao & Bệnh án Điện tử Thông minh
+                Hệ thống Y tế Chất lượng cao
               </p>
             </div>
           </Link>

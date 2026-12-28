@@ -53,6 +53,8 @@ export const AuthProvider = ({ children }) => {
           role: p.role,
           fullName: p.full_name || p.username,
           staff_id: p.staff_id ?? undefined,
+          departmentName:
+            p.department_name || p.departmentName || undefined,
         };
         setUser(fresh);
         sessionStorage.setItem(USER_KEY, JSON.stringify(fresh));
@@ -104,6 +106,8 @@ export const AuthProvider = ({ children }) => {
         id: beUser.user_id,
         fullName: beUser.full_name || beUser.username,
         role: normalizedRole,
+        departmentName:
+          beUser.department_name || beUser.departmentName || undefined,
       };
       clearSessionStorage();
       sessionStorage.setItem("token", data.token);

@@ -16,6 +16,13 @@ import {
 const Header = () => {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const isStaff = [
+    "DOCTOR",
+    "ADMIN",
+    "LAB_TECH",
+    "PARACLINICAL",
+    "RECEPTIONIST",
+  ].includes(String(user?.role).toUpperCase());
 
   const handleLogout = async () => {
     const result = await logout();
@@ -30,28 +37,30 @@ const Header = () => {
   return (
     <header className="w-full bg-[#004282] text-white shadow-md z-40 sticky top-0">
       {/* Top Bar - Thông tin liên hệ Bệnh Viện Bách Khoa */}
-      <div className="bg-[#002f5e] text-xs py-1.5 px-4 md:px-8 border-b border-blue-900/40">
-        <div className="max-w-7xl mx-auto flex flex-wrap justify-between items-center gap-2">
-          <div className="flex items-center gap-4 text-blue-200">
-            <span className="flex items-center gap-1.5">
-              <MapPin className="w-3.5 h-3.5 text-blue-300" />
-              Số 1 Đại Cồ Việt, Hai Bà Trưng, Hà Nội
-            </span>
-            <span className="hidden sm:inline-block text-blue-400">|</span>
-            <span className="hidden sm:flex items-center gap-1 text-red-300 font-medium">
-              Cấp cứu 24/7:{" "}
-              <strong className="text-white">024 3869 2026</strong>
-            </span>
-          </div>
+      {!isStaff && (
+        <div className="bg-[#002f5e] text-xs py-1.5 px-4 md:px-8 border-b border-blue-900/40">
+          <div className="max-w-7xl mx-auto flex flex-wrap justify-between items-center gap-2">
+            <div className="flex items-center gap-4 text-blue-200">
+              <span className="flex items-center gap-1.5">
+                <MapPin className="w-3.5 h-3.5 text-blue-300" />
+                Số 1 Đại Cồ Việt, Hai Bà Trưng, Hà Nội
+              </span>
+              <span className="hidden sm:inline-block text-blue-400">|</span>
+              <span className="hidden sm:flex items-center gap-1 text-red-300 font-medium">
+                Cấp cứu 24/7:{" "}
+                <strong className="text-white">024 3869 2026</strong>
+              </span>
+            </div>
 
-          <div className="flex items-center gap-4">
-            <div className="flex items-center gap-1.5 text-yellow-300 font-semibold bg-blue-950/60 px-2 py-0.5 rounded-full border border-yellow-500/30">
-              <PhoneCall className="w-3 h-3 text-yellow-400 animate-pulse" />
-              <span>Tổng đài Đặt khám: 1900 6868</span>
+            <div className="flex items-center gap-4">
+              <div className="flex items-center gap-1.5 text-yellow-300 font-semibold bg-blue-950/60 px-2 py-0.5 rounded-full border border-yellow-500/30">
+                <PhoneCall className="w-3 h-3 text-yellow-400 animate-pulse" />
+                <span>Tổng đài Đặt khám: 1900 6868</span>
+              </div>
             </div>
           </div>
         </div>
-      </div>
+      )}
 
       {/* Main Header */}
       <div className="max-w-7xl mx-auto px-3 sm:px-4 md:px-8 py-2.5 flex min-w-0 items-center justify-between gap-2">
@@ -85,10 +94,10 @@ const Header = () => {
               {user.role === "ADMIN"
                 ? "Hệ thống Quản trị & Điều hành Bệnh viện (Admin Portal)"
                 : (user.role === "PARACLINICAL" || user.role === "LAB_TECH")
-                  ? `Khu vực Cận lâm sàng • ${user.specialty}`
+                  ? `Khu vực Cận lâm sàng • ${user.departmentName || "Chưa có khoa"}`
                   : user.role === "RECEPTIONIST"
                     ? "Quầy Tiếp Đón & Điều Phối Bệnh Nhân (Receptionist Portal)"
-                    : `Phòng khám Bác sĩ Lâm sàng • ${user.specialty}`}
+                    : `Phòng khám Bác sĩ Lâm sàng • ${user.departmentName || "Chưa có khoa"}`}
             </p>
           </div>
         </Link>

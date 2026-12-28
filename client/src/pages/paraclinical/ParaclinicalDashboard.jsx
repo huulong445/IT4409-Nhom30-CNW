@@ -281,8 +281,7 @@ export default function ParaclinicalDashboard() {
               Danh sách chỉ định cận lâm sàng
             </h2>
             <p className="mt-1 text-xs text-slate-500">
-              {todayRequests.length} chỉ định trong ngày {selectedDate} (Ưu tiên
-              KHẨN lên đầu)
+              {todayRequests.length} chỉ định trong ngày {selectedDate}
             </p>
           </div>
           <div className="flex items-center gap-2">
