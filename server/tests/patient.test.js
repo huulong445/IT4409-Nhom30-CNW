@@ -1,7 +1,7 @@
 import jwt from "jsonwebtoken";
 import { createRequire } from "node:module";
 import request from "supertest";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const require = createRequire(import.meta.url);
 const db = require("../config/db.config");
@@ -157,6 +157,7 @@ beforeEach(() => {
     appointment_id: 701,
     status: "CANCELLED",
   });
+
   modelMocks.getBookingOptions.mockResolvedValue({
     departments: [],
     doctors: [],
@@ -174,6 +175,10 @@ beforeEach(() => {
   modelMocks.createPrescription.mockResolvedValue({ insertId: 1001 });
   modelMocks.updateAppointmentStatus.mockResolvedValue({ affectedRows: 1 });
   modelMocks.getNotificationsByUserId.mockResolvedValue([]);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe("Patient API", () => {
@@ -633,6 +638,27 @@ describe("Patient API", () => {
 
       expect(response.status).toBe(400);
       expect(response.body.message).toBe("Ngày khám không hợp lệ hoặc đã qua");
+    });
+
+    it("khung giờ đã qua trong ngày hôm nay → 400", async () => {
+      vi.setSystemTime(new Date("2026-12-28T10:00:00Z"));
+      const response = await request(app)
+        .post("/api/v1/patients/appointments")
+        .set("Authorization", `Bearer ${validToken()}`)
+        .send({
+          patient_id: 501,
+          doctor_id: 8,
+          room_id: 9,
+          appointment_date: "2026-12-28",
+          appointment_time: "17:00",
+          patient_reason: "Khám",
+        });
+
+      expect(response.status).toBe(400);
+      expect(response.body.message).toBe(
+        "Không thể đặt lịch cho khung giờ đã qua",
+      );
+      expect(modelMocks.createAppointment).not.toHaveBeenCalled();
     });
 
     it("giờ khám không trùng khung 15 phút → 400", async () => {

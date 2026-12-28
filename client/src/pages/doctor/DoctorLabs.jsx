@@ -154,12 +154,17 @@
 //   </div>;
 // }
 
-
-
 import { useState } from "react";
 import {
-  FlaskConical, Search, RefreshCw, Pencil, Trash2,
-  Save, X, RotateCcw, Eye
+  FlaskConical,
+  Search,
+  RefreshCw,
+  Pencil,
+  Trash2,
+  Save,
+  X,
+  RotateCcw,
+  Eye,
 } from "lucide-react";
 import api from "../../services/api";
 
@@ -177,23 +182,22 @@ const STATUS_STYLES = {
   CANCELLED: "bg-slate-100 text-slate-600",
 };
 
-const formatDate = value =>
+const formatDate = (value) =>
   value ? new Date(value).toLocaleString("vi-VN") : "—";
 
-const formatAppointmentDate = value => {
+const formatAppointmentDate = (value) => {
   if (!value) return "—";
   const date = String(value).slice(0, 10);
   const [year, month, day] = date.split("-");
   return `${day}/${month}/${year}`;
 };
 
-const validId = value =>
-  /^[1-9]\d*$/.test(String(value)) &&
-  Number.isSafeInteger(Number(value));
+const validId = (value) =>
+  /^[1-9]\d*$/.test(String(value)) && Number.isSafeInteger(Number(value));
 
-const errorMessage = err => {
+const errorMessage = (err) => {
   if ([401, 403].includes(err.response?.status))
-    return "Cần đăng nhập bằng tài khoản bác sĩ có quyền truy cập API.";
+    return "Cần đăng nhập bằng tài khoản bác sĩ có quyền truy cập";
 
   if (!err.response || [502, 503].includes(err.response.status))
     return "Chưa kết nối được backend hoặc database.";
@@ -225,14 +229,14 @@ export default function DoctorLabs() {
 
   // Thay đổi giá trị bộ lọc
   const handleFilterChange = (name, value) => {
-    setFilters(prev => ({
+    setFilters((prev) => ({
       ...prev,
       [name]: value,
     }));
   };
 
   // Kiểm tra và chuẩn hóa bộ lọc
-  const prepareFilters = values => {
+  const prepareFilters = (values) => {
     const result = {};
 
     for (const field of ["record_id", "patient_id", "doctor_id"]) {
@@ -291,7 +295,6 @@ export default function DoctorLabs() {
 
       setLabs(res.data.data);
       setSearchedFilters(searchParams);
-
     } catch (err) {
       setError(errorMessage(err));
       setLabs([]);
@@ -327,7 +330,7 @@ export default function DoctorLabs() {
   };
 
   // Bắt đầu chỉnh sửa
-  const beginEdit = lab => {
+  const beginEdit = (lab) => {
     setError("");
     setNotice("");
 
@@ -339,7 +342,7 @@ export default function DoctorLabs() {
   };
 
   // Xem kết quả xét nghiệm (GET /doctor/lab-results?lab_request_id=...)
-  const viewLabResult = async lab => {
+  const viewLabResult = async (lab) => {
     const id = String(lab.lab_request_id);
     setError("");
     setNotice("");
@@ -349,7 +352,9 @@ export default function DoctorLabs() {
         params: { lab_request_id: id },
       });
       if (!res.data?.success || !res.data?.data) {
-        throw new Error(res.data?.message || "Không lấy được kết quả xét nghiệm.");
+        throw new Error(
+          res.data?.message || "Không lấy được kết quả xét nghiệm.",
+        );
       }
       setLabResultDetail({
         is_completed: Boolean(res.data.is_completed),
@@ -364,14 +369,12 @@ export default function DoctorLabs() {
   };
 
   // Lưu chỉnh sửa
-  const saveEdit = async event => {
+  const saveEdit = async (event) => {
     event.preventDefault();
 
     if (!editing || busyId) return;
 
-    const item = labs.find(
-      lab => String(lab.lab_request_id) === editing.id
-    );
+    const item = labs.find((lab) => String(lab.lab_request_id) === editing.id);
 
     if (
       !item ||
@@ -399,18 +402,19 @@ export default function DoctorLabs() {
           test_type: editing.test_type.trim(),
           status: editing.status || "REQUESTED",
         },
-        { params: { lab_request_id: editing.id } }
+        { params: { lab_request_id: editing.id } },
       );
 
       if (!res.data?.success) {
-        throw new Error(res.data?.message || "Backend không xác nhận cập nhật.");
+        throw new Error(
+          res.data?.message || "Backend không xác nhận cập nhật.",
+        );
       }
 
       setEditing(null);
       setNotice(`Đã cập nhật chỉ định #${editing.id}.`);
 
       await reloadLabs();
-
     } catch (err) {
       setError(errorMessage(err) + " Hãy tra cứu lại trước khi thao tác tiếp.");
       setSearchedFilters(null);
@@ -421,7 +425,7 @@ export default function DoctorLabs() {
   };
 
   // Xóa chỉ định
-  const deleteLab = async lab => {
+  const deleteLab = async (lab) => {
     const id = String(lab.lab_request_id);
 
     if (
@@ -429,10 +433,11 @@ export default function DoctorLabs() {
       !searchedFilters ||
       busyId ||
       lab.status !== "REQUESTED"
-    ) return;
+    )
+      return;
 
     const confirmation = window.prompt(
-      `Xóa chỉ định #${id}? Nhập ${id} để xác nhận:`
+      `Xóa chỉ định #${id}? Nhập ${id} để xác nhận:`,
     );
 
     if (confirmation !== id) return;
@@ -453,9 +458,10 @@ export default function DoctorLabs() {
       setNotice(`Đã xóa chỉ định #${id}.`);
 
       await reloadLabs();
-
     } catch (err) {
-      setError(errorMessage(err) + " Hãy tra cứu lại để biết trạng thái thực tế.");
+      setError(
+        errorMessage(err) + " Hãy tra cứu lại để biết trạng thái thực tế.",
+      );
       setSearchedFilters(null);
       setLabs([]);
     } finally {
@@ -465,7 +471,6 @@ export default function DoctorLabs() {
 
   return (
     <div className="mx-auto max-w-7xl space-y-6">
-
       {/* Tiêu đề */}
       <div>
         <h1 className="flex items-center gap-2 text-2xl font-bold text-slate-800">
@@ -480,35 +485,30 @@ export default function DoctorLabs() {
 
       {/* Bộ lọc nâng cao */}
       <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-5">
-
         <div className="flex items-center justify-between">
           <h2 className="font-semibold text-slate-800">
             Bộ lọc tìm kiếm nâng cao
           </h2>
-
-          <span className="text-xs text-slate-400">
-            Có thể kết hợp nhiều điều kiện
-          </span>
         </div>
 
         <form
-          onSubmit={e => {
+          onSubmit={(e) => {
             e.preventDefault();
             if (!loading && !busyId) fetchLabs();
           }}
           className="space-y-4"
         >
-
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-
             {/* Record ID */}
             <label className="space-y-1 text-sm font-medium text-slate-700">
-              Mã bệnh án (record_id)
+              Mã bệnh án
               <input
                 type="number"
                 min="1"
                 value={filters.record_id}
-                onChange={e => handleFilterChange("record_id", e.target.value)}
+                onChange={(e) =>
+                  handleFilterChange("record_id", e.target.value)
+                }
                 placeholder="Nhập mã bệnh án"
                 disabled={loading || Boolean(busyId)}
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 font-normal outline-none focus:border-blue-500"
@@ -517,12 +517,14 @@ export default function DoctorLabs() {
 
             {/* Patient ID */}
             <label className="space-y-1 text-sm font-medium text-slate-700">
-              Mã bệnh nhân (patient_id)
+              Mã bệnh nhân
               <input
                 type="number"
                 min="1"
                 value={filters.patient_id}
-                onChange={e => handleFilterChange("patient_id", e.target.value)}
+                onChange={(e) =>
+                  handleFilterChange("patient_id", e.target.value)
+                }
                 placeholder="Nhập mã bệnh nhân"
                 disabled={loading || Boolean(busyId)}
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 font-normal outline-none focus:border-blue-500"
@@ -531,12 +533,14 @@ export default function DoctorLabs() {
 
             {/* Doctor ID */}
             <label className="space-y-1 text-sm font-medium text-slate-700">
-              Mã bác sĩ (doctor_id)
+              Mã bác sĩ
               <input
                 type="number"
                 min="1"
                 value={filters.doctor_id}
-                onChange={e => handleFilterChange("doctor_id", e.target.value)}
+                onChange={(e) =>
+                  handleFilterChange("doctor_id", e.target.value)
+                }
                 placeholder="Nhập mã bác sĩ"
                 disabled={loading || Boolean(busyId)}
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 font-normal outline-none focus:border-blue-500"
@@ -549,7 +553,9 @@ export default function DoctorLabs() {
               <input
                 type="text"
                 value={filters.full_name}
-                onChange={e => handleFilterChange("full_name", e.target.value)}
+                onChange={(e) =>
+                  handleFilterChange("full_name", e.target.value)
+                }
                 placeholder="Nhập tên bệnh nhân"
                 disabled={loading || Boolean(busyId)}
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 font-normal outline-none focus:border-blue-500"
@@ -561,7 +567,7 @@ export default function DoctorLabs() {
               Trạng thái chỉ định
               <select
                 value={filters.status}
-                onChange={e => handleFilterChange("status", e.target.value)}
+                onChange={(e) => handleFilterChange("status", e.target.value)}
                 disabled={loading || Boolean(busyId)}
                 className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-normal outline-none focus:border-blue-500"
               >
@@ -572,7 +578,6 @@ export default function DoctorLabs() {
                 <option value="CANCELLED">Đã hủy</option>
               </select>
             </label>
-
           </div>
 
           {/* Nút tìm kiếm */}
@@ -582,10 +587,11 @@ export default function DoctorLabs() {
               disabled={loading || Boolean(busyId)}
               className="inline-flex items-center gap-2 rounded-lg bg-[#004282] px-5 py-2 text-sm font-semibold text-white hover:bg-blue-900 disabled:opacity-50"
             >
-              {loading
-                ? <RefreshCw size={16} className="animate-spin" />
-                : <Search size={16} />
-              }
+              {loading ? (
+                <RefreshCw size={16} className="animate-spin" />
+              ) : (
+                <Search size={16} />
+              )}
               {loading ? "Đang tìm kiếm..." : "Tìm kiếm"}
             </button>
 
@@ -613,38 +619,39 @@ export default function DoctorLabs() {
       </div>
 
       {/* Thông báo */}
-      <p className="rounded-lg border border-blue-200 bg-blue-50 p-4 text-sm text-blue-800">
-        API trả về danh sách chỉ định cận lâm sàng, không phải kết quả xét nghiệm.
-        Chỉ định đã chuyển sang PROCESSING, COMPLETED hoặc CANCELLED chỉ được xem.
-      </p>
+      {/* <p className="rounded-lg border border-blue-200 bg-blue-50 p-4 text-sm text-blue-800">
+        API trả về danh sách chỉ định cận lâm sàng, không phải kết quả xét
+        nghiệm. Chỉ định đã chuyển sang PROCESSING, COMPLETED hoặc CANCELLED chỉ
+        được xem.
+      </p> */}
 
       {error && (
-        <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+        <p
+          role="alert"
+          className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800"
+        >
           {error}
         </p>
       )}
 
       {notice && !error && (
-        <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
+        <p
+          role="status"
+          className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800"
+        >
           {notice}
         </p>
       )}
 
       {/* Bảng dữ liệu */}
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
-
         <div className="flex items-center justify-between border-b px-4 py-3">
-          <h2 className="font-semibold text-slate-800">
-            Danh sách chỉ định
-          </h2>
+          <h2 className="font-semibold text-slate-800">Danh sách chỉ định</h2>
 
-          <span className="text-sm text-slate-500">
-            {labs.length} kết quả
-          </span>
+          <span className="text-sm text-slate-500">{labs.length} kết quả</span>
         </div>
 
         <table className="w-full min-w-[1250px] text-left text-sm">
-
           <thead className="border-b bg-slate-50 text-slate-700">
             <tr>
               <th className="px-4 py-3">Mã chỉ định</th>
@@ -661,13 +668,9 @@ export default function DoctorLabs() {
           </thead>
 
           <tbody className="divide-y divide-slate-100">
-
-            {labs.map(lab => (
+            {labs.map((lab) => (
               <tr key={lab.lab_request_id} className="hover:bg-slate-50">
-
-                <td className="px-4 py-3 font-mono">
-                  {lab.lab_request_id}
-                </td>
+                <td className="px-4 py-3 font-mono">{lab.lab_request_id}</td>
 
                 <td className="px-4 py-3">
                   <div className="font-medium text-slate-800">
@@ -685,13 +688,9 @@ export default function DoctorLabs() {
                   </div>
                 </td>
 
-                <td className="px-4 py-3 font-mono">
-                  {lab.record_id}
-                </td>
+                <td className="px-4 py-3 font-mono">{lab.record_id}</td>
 
-                <td className="px-4 py-3">
-                  {lab.test_type || "—"}
-                </td>
+                <td className="px-4 py-3">{lab.test_type || "—"}</td>
 
                 <td className="px-4 py-3">
                   <div>{formatAppointmentDate(lab.appointment_date)}</div>
@@ -700,18 +699,16 @@ export default function DoctorLabs() {
                   </div>
                 </td>
 
-                <td className="px-4 py-3">
-                  {lab.room_id || "—"}
-                </td>
+                <td className="px-4 py-3">{lab.room_id || "—"}</td>
+
+                <td className="px-4 py-3">{formatDate(lab.created_at)}</td>
 
                 <td className="px-4 py-3">
-                  {formatDate(lab.created_at)}
-                </td>
-
-                <td className="px-4 py-3">
-                  <span className={`whitespace-nowrap rounded-full px-2 py-1 text-xs ${
-                    STATUS_STYLES[lab.status] || "bg-slate-100"
-                  }`}>
+                  <span
+                    className={`whitespace-nowrap rounded-full px-2 py-1 text-xs ${
+                      STATUS_STYLES[lab.status] || "bg-slate-100"
+                    }`}
+                  >
                     {STATUS_NAMES[lab.status] || lab.status || "Không rõ"}
                   </span>
                 </td>
@@ -724,7 +721,9 @@ export default function DoctorLabs() {
                     className="inline-flex items-center gap-1 rounded border border-emerald-200 px-2 py-1 text-emerald-700 disabled:opacity-40"
                   >
                     <Eye size={13} />
-                    {resultLoadingId === String(lab.lab_request_id) ? "Đang tải..." : "Xem KQ"}
+                    {resultLoadingId === String(lab.lab_request_id)
+                      ? "Đang tải..."
+                      : "Xem KQ"}
                   </button>
 
                   {lab.status === "REQUESTED" && (
@@ -756,25 +755,29 @@ export default function DoctorLabs() {
 
             {!loading && labs.length === 0 && (
               <tr>
-                <td colSpan={10} className="px-4 py-10 text-center text-slate-500">
+                <td
+                  colSpan={10}
+                  className="px-4 py-10 text-center text-slate-500"
+                >
                   {error
                     ? "Không tải được dữ liệu."
                     : searchedFilters
                       ? "Không tìm thấy chỉ định phù hợp."
-                      : "Nhập ít nhất một điều kiện để tìm kiếm chỉ định."
-                  }
+                      : "Nhập ít nhất một điều kiện để tìm kiếm chỉ định."}
                 </td>
               </tr>
             )}
 
             {loading && (
               <tr>
-                <td colSpan={10} className="px-4 py-10 text-center text-slate-500">
+                <td
+                  colSpan={10}
+                  className="px-4 py-10 text-center text-slate-500"
+                >
                   Đang tải dữ liệu...
                 </td>
               </tr>
             )}
-
           </tbody>
         </table>
       </div>
@@ -791,11 +794,10 @@ export default function DoctorLabs() {
 
           <label className="block text-sm font-semibold">
             Loại xét nghiệm
-
             <input
               value={editing.test_type}
-              onChange={e =>
-                setEditing(prev => ({
+              onChange={(e) =>
+                setEditing((prev) => ({
                   ...prev,
                   test_type: e.target.value,
                 }))
@@ -808,12 +810,11 @@ export default function DoctorLabs() {
           </label>
 
           <p className="text-xs text-slate-500">
-            Chỉ chỉnh sửa chỉ định đang ở trạng thái REQUESTED.
-            Trạng thái được giữ nguyên.
+            Chỉ chỉnh sửa chỉ định đang ở trạng thái REQUESTED. Trạng thái được
+            giữ nguyên.
           </p>
 
           <div className="flex gap-2">
-
             <button
               disabled={Boolean(busyId)}
               className="inline-flex items-center gap-2 rounded bg-[#004282] px-4 py-2 text-sm text-white disabled:opacity-50"
@@ -831,7 +832,6 @@ export default function DoctorLabs() {
               <X size={16} />
               Hủy
             </button>
-
           </div>
         </form>
       )}
@@ -841,7 +841,8 @@ export default function DoctorLabs() {
         <div className="space-y-3 rounded-xl border border-emerald-200 bg-white p-5">
           <div className="flex items-center justify-between">
             <h2 className="text-base font-bold text-slate-900">
-              Kết quả chỉ định #{labResultDetail.lab_request_id} — {labResultDetail.test_type}
+              Kết quả chỉ định #{labResultDetail.lab_request_id} —{" "}
+              {labResultDetail.test_type}
             </h2>
             <button
               type="button"
@@ -856,14 +857,28 @@ export default function DoctorLabs() {
           {labResultDetail.is_completed ? (
             <div className="space-y-2 text-xs">
               <div className="grid gap-2 sm:grid-cols-3 text-slate-700">
-                <div><strong>Mã KQ:</strong> #{labResultDetail.result_id}</div>
-                <div><strong>KTV thực hiện:</strong> {labResultDetail.lab_tech_name || `#${labResultDetail.lab_tech_id || "—"}`}</div>
-                <div><strong>Hoàn thành lúc:</strong> {formatDate(labResultDetail.completed_at)}</div>
+                <div>
+                  <strong>Mã KQ:</strong> #{labResultDetail.result_id}
+                </div>
+                <div>
+                  <strong>KTV thực hiện:</strong>{" "}
+                  {labResultDetail.lab_tech_name ||
+                    `#${labResultDetail.lab_tech_id || "—"}`}
+                </div>
+                <div>
+                  <strong>Hoàn thành lúc:</strong>{" "}
+                  {formatDate(labResultDetail.completed_at)}
+                </div>
               </div>
               {labResultDetail.attachment_url && (
                 <div>
                   <strong>File đính kèm: </strong>
-                  <a href={labResultDetail.attachment_url} target="_blank" rel="noreferrer" className="text-blue-700 underline">
+                  <a
+                    href={labResultDetail.attachment_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-blue-700 underline"
+                  >
                     {labResultDetail.attachment_url}
                   </a>
                 </div>
@@ -874,12 +889,13 @@ export default function DoctorLabs() {
             </div>
           ) : (
             <p className="text-sm text-amber-700">
-              Trạng thái hiện tại: <strong>{labResultDetail.request_status}</strong> — Chưa có kết quả trả về.
+              Trạng thái hiện tại:{" "}
+              <strong>{labResultDetail.request_status}</strong> — Chưa có kết
+              quả trả về.
             </p>
           )}
         </div>
       )}
-
     </div>
   );
 }

@@ -1,4 +1,8 @@
 const db = require("../config/db.config");
+const {
+  getVietnamDateTime,
+  isPastAppointment,
+} = require("../utils/vietnamTime");
 const MAX_PATIENTS_PER_SLOT = 3;
 
 const timeToMinutes = (value) => {
@@ -73,6 +77,12 @@ const createAppointment = async ({
   appointment_time,
   patient_reason,
 }) => {
+  if (isPastAppointment(appointment_date, appointment_time)) {
+    const error = new Error("Không thể đặt lịch cho khung giờ đã qua");
+    error.code = "APPOINTMENT_TIME_PAST";
+    throw error;
+  }
+
   const connection = await db.getConnection();
   try {
     await connection.beginTransaction();
@@ -405,13 +415,9 @@ const getDoctorAvailabilityByDate = async (appointment_date, filters = {}) => {
       (dailyDoctorCounts.get(Number(appointment.doctor_id)) || 0) + 1,
     );
   });
-  const now = new Date();
-  const today = [
-    now.getFullYear(),
-    String(now.getMonth() + 1).padStart(2, "0"),
-    String(now.getDate()).padStart(2, "0"),
-  ].join("-");
-  const currentMinute = now.getHours() * 60 + now.getMinutes();
+  const vietnamNow = getVietnamDateTime();
+  const today = vietnamNow.date;
+  const currentMinute = vietnamNow.minute;
 
   return shifts.map((shift) => {
     const [startHour, startMinute] = String(shift.start_time)
@@ -459,7 +465,8 @@ const getDoctorAvailabilityByDate = async (appointment_date, filters = {}) => {
     }
 
     for (let minute = start; minute + 15 <= end && minute < 1440; minute += 15) {
-      if (appointment_date === today && minute <= currentMinute) continue;
+      const isPast =
+        appointment_date === today && minute <= currentMinute;
       const time = `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(
         minute % 60,
       ).padStart(2, "0")}`;
@@ -483,6 +490,8 @@ const getDoctorAvailabilityByDate = async (appointment_date, filters = {}) => {
           time,
           remaining,
           predicted_queue_number: predictedQueueNumber,
+          is_past: isPast,
+          disabled: isPast,
         });
       }
     }

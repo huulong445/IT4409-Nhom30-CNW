@@ -1,28 +1,6 @@
 const db = require("../config/db.config");
+const { getVietnamDateTime } = require("../utils/vietnamTime");
 const WALK_IN_SLOT_CAPACITY = 3;
-
-const vietnamDateTimeFormatter = new Intl.DateTimeFormat("en-CA", {
-  timeZone: "Asia/Ho_Chi_Minh",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
-});
-
-const getVietnamDateTime = (date = new Date()) => {
-  const parts = Object.fromEntries(
-    vietnamDateTimeFormatter
-      .formatToParts(date)
-      .filter((part) => part.type !== "literal")
-      .map((part) => [part.type, part.value]),
-  );
-  return {
-    date: `${parts.year}-${parts.month}-${parts.day}`,
-    minute: Number(parts.hour) * 60 + Number(parts.minute),
-  };
-};
 
 const timeToMinutes = (value) => {
   const [hours, minutes] = String(value).slice(0, 5).split(":").map(Number);
@@ -254,7 +232,7 @@ const createWalkIn = async ({
         error.code = "DOCTOR_SLOT_UNAVAILABLE";
         throw error;
       }
-      if (isToday && requestedMinute < currentMinute) {
+      if (isToday && requestedMinute <= currentMinute) {
         const error = new Error("Khung giờ khám đã qua.");
         error.code = "DOCTOR_SLOT_UNAVAILABLE";
         throw error;

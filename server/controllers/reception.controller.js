@@ -1,4 +1,8 @@
 const receptionModel = require("../models/reception.model");
+const {
+  getVietnamDateTime,
+  isPastAppointment,
+} = require("../utils/vietnamTime");
 
 const parsePositiveId = (value) => {
   if (
@@ -278,11 +282,21 @@ const createWalkIn = async (req, res) => {
   }
   if (
     appointment_date &&
-    appointment_date < new Date().toISOString().slice(0, 10)
+    appointment_date < getVietnamDateTime().date
   ) {
     return res.status(400).json({
       success: false,
       message: "Ngày khám không được là ngày đã qua",
+    });
+  }
+  if (
+    appointment_date &&
+    appointment_time &&
+    isPastAppointment(appointment_date, appointment_time)
+  ) {
+    return res.status(400).json({
+      success: false,
+      message: "Không thể đặt lịch cho khung giờ đã qua",
     });
   }
 

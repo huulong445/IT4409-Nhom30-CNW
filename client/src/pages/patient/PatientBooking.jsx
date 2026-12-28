@@ -37,6 +37,15 @@ const localDate = (date = new Date()) => {
   return `${parts.year}-${parts.month}-${parts.day}`;
 };
 
+const isPastSlot = (appointmentDate, time) => {
+  if (appointmentDate !== localDate()) return false;
+  const [hours, minutes] = String(time).slice(0, 5).split(":").map(Number);
+  const now = new Date();
+  return (
+    hours * 60 + minutes <= now.getHours() * 60 + now.getMinutes()
+  );
+};
+
 const initialPatientForm = {
   full_name: "",
   dob: "",
@@ -1278,6 +1287,10 @@ export default function PatientBooking({ mode = "patient" }) {
                                         typeof slot === "string"
                                           ? null
                                           : slot.predicted_queue_number,
+                                      is_past:
+                                        typeof slot === "string"
+                                          ? false
+                                          : Boolean(slot.is_past || slot.disabled),
                                     }))
                                     .filter(
                                       (slot) =>
@@ -1299,6 +1312,9 @@ export default function PatientBooking({ mode = "patient" }) {
                                     {slots.length ? (
                                       <div className="flex flex-wrap gap-2">
                                         {slots.map((slot) => {
+                                          const past =
+                                            slot.is_past ||
+                                            isPastSlot(appointmentDate, slot.time);
                                           const active =
                                             selectedSlot?.doctor_id ===
                                               slot.doctor_id &&
@@ -1310,13 +1326,18 @@ export default function PatientBooking({ mode = "patient" }) {
                                               key={`${slot.shift_id}:${slot.time}`}
                                               type="button"
                                               aria-pressed={active}
+                                              aria-disabled={past}
+                                              disabled={past}
                                               onClick={() => {
+                                                if (past) return;
                                                 setSelectedSlot(slot);
                                                 setError("");
                                                 setSuccess("");
                                               }}
                                               className={`min-h-[44px] min-w-[76px] rounded-lg border px-3 py-2 text-sm font-semibold transition ${
-                                                active
+                                                past
+                                                  ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400"
+                                                  : active
                                                   ? "border-[#004282] bg-[#004282] text-white"
                                                   : "border-slate-200 text-slate-700 hover:border-blue-400 hover:bg-blue-50"
                                               }`}

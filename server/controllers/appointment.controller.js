@@ -1,4 +1,8 @@
 const appointmentModel = require("../models/appointment.model");
+const {
+  getVietnamDateTime,
+  isPastAppointment,
+} = require("../utils/vietnamTime");
 
 const parseId = (value) => {
   if (
@@ -27,9 +31,7 @@ const parseAppointmentDate = (value) => {
     return null;
   }
 
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  if (parsed < today) {
+  if (value < getVietnamDateTime().date) {
     return null;
   }
 
@@ -117,11 +119,10 @@ const createAppointment = async (req, res) => {
     });
   }
 
-  const requestedTime = new Date(`${appointment_date}T${appointment_time}`);
-  if (requestedTime <= new Date()) {
+  if (isPastAppointment(appointment_date, appointment_time)) {
     return res.status(400).json({
       success: false,
-      message: "Giờ khám phải ở trong tương lai",
+      message: "Không thể đặt lịch cho khung giờ đã qua",
     });
   }
 
@@ -176,6 +177,13 @@ const createAppointment = async (req, res) => {
       return res.status(409).json({
         success: false,
         message: "Bệnh nhân đã có lịch khám trong ngày này.",
+      });
+    }
+
+    if (error.code === "APPOINTMENT_TIME_PAST") {
+      return res.status(400).json({
+        success: false,
+        message: "Không thể đặt lịch cho khung giờ đã qua",
       });
     }
 

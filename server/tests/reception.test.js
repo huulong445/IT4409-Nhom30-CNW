@@ -1,7 +1,7 @@
 import jwt from "jsonwebtoken";
 import { createRequire } from "node:module";
 import request from "supertest";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const require = createRequire(import.meta.url);
 const db = require("../config/db.config");
@@ -77,6 +77,7 @@ beforeEach(() => {
     queue_number: 1,
     visit_type: "WALK_IN",
   });
+
   modelMocks.checkInAppointment.mockResolvedValue({
     appointment_id: 701,
     patient_id: 501,
@@ -89,6 +90,10 @@ beforeEach(() => {
     doctors: [],
     rooms: [],
   });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe("Reception API", () => {
@@ -186,7 +191,7 @@ describe("Reception API", () => {
         department_id: 3,
         doctor_id: 8,
         room_id: 9,
-        appointment_date: "2026-12-27",
+        appointment_date: "2027-12-27",
         appointment_time: "09:15",
         reason: "Sốt cao, ho",
       });
@@ -197,11 +202,34 @@ describe("Reception API", () => {
       department_id: 3,
       doctor_id: 8,
       room_id: 9,
-      appointment_date: "2026-12-27",
+      appointment_date: "2027-12-27",
       appointment_time: "09:15:00",
       reason: "Sốt cao, ho",
       receptionist_id: 15,
     });
+  });
+
+  it("từ chối khung giờ đã qua trong ngày hôm nay", async () => {
+    vi.setSystemTime(new Date("2026-12-28T10:00:00Z"));
+    const testAuthHeader = `Bearer ${validToken()}`;
+    const response = await request(app)
+      .post("/api/reception/walk-in")
+      .set("Authorization", testAuthHeader)
+      .send({
+        patient_id: 501,
+        department_id: 3,
+        doctor_id: 8,
+        room_id: 9,
+        appointment_date: "2026-12-28",
+        appointment_time: "17:00",
+        reason: "Sốt cao, ho",
+      });
+
+    expect(response.status).toBe(400);
+    expect(response.body.message).toBe(
+      "Không thể đặt lịch cho khung giờ đã qua",
+    );
+    expect(modelMocks.createWalkIn).not.toHaveBeenCalled();
   });
 
   it("từ chối yêu cầu không hợp lệ", async () => {
