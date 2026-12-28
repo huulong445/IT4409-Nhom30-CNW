@@ -1259,15 +1259,15 @@ export default function PatientBooking({ mode = "patient" }) {
                               </p>
                             </div>
                             <div className="space-y-4 p-4">
-                              {["morning", "afternoon"].map((period) => {
+                              {["morning", "afternoon", "night"].map((period) => {
                                 const periodShifts = group.shifts.filter(
                                   (shift) => {
                                     const hour = Number(
                                       String(shift.start_time).slice(0, 2),
                                     );
-                                    return period === "morning"
-                                      ? hour < 12
-                                      : hour >= 12;
+                                    if (period === "morning") return hour >= 6 && hour < 12;
+                                    if (period === "afternoon") return hour >= 12 && hour < 18;
+                                    return hour >= 18 || hour < 6;
                                   },
                                 );
                                 if (!periodShifts.length) return null;
@@ -1307,7 +1307,9 @@ export default function PatientBooking({ mode = "patient" }) {
                                       />
                                       {period === "morning"
                                         ? "Buổi sáng"
-                                        : "Buổi chiều"}
+                                        : period === "afternoon"
+                                          ? "Buổi chiều"
+                                          : "Buổi đêm"}
                                     </h4>
                                     {slots.length ? (
                                       <div className="flex flex-wrap gap-2">

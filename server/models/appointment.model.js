@@ -153,10 +153,11 @@ const createAppointment = async ({
     const matchesSlotGrid = selectedRoomShifts.some((shift) => {
       const start = timeToMinutes(shift.start_time);
       const end = timeToMinutes(shift.end_time);
+      const slotEnd = end > start ? end : 1440;
       return (
-        end > start &&
+        slotEnd > start &&
         requestedMinute >= start &&
-        requestedMinute + 15 <= end &&
+        requestedMinute + 15 <= slotEnd &&
         (requestedMinute - start) % 15 === 0
       );
     });
@@ -194,7 +195,8 @@ const createAppointment = async ({
     shifts.forEach((shift) => {
       const start = timeToMinutes(shift.start_time);
       const end = timeToMinutes(shift.end_time);
-      for (let minute = start; minute + 15 <= end; minute += 15) {
+      const slotEnd = end > start ? end : 1440;
+      for (let minute = start; minute + 15 <= slotEnd; minute += 15) {
           uniqueDailySlots.add(minute);
       }
     });
