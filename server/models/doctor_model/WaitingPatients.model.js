@@ -9,18 +9,7 @@ const getWaitingPatientsByDoctorAndDate = async (doctor_id, date) => {
             DATE_FORMAT(a.appointment_date, '%Y-%m-%d') AS appointment_date,
             a.appointment_time, 
             a.status AS raw_status,
-            CASE
-                WHEN a.status = 'COMPLETED' THEN 'COMPLETED'
-                WHEN a.status = 'IN_PROGRESS' AND lab_stats.lab_total > 0
-                    AND lab_stats.lab_completed < lab_stats.lab_total
-                    THEN 'WAITING_LAB'
-                WHEN a.status = 'IN_PROGRESS' AND lab_stats.lab_total > 0
-                    AND lab_stats.lab_completed = lab_stats.lab_total
-                    THEN 'LAB_READY'
-                WHEN a.status = 'IN_PROGRESS' THEN 'IN_PROGRESS'
-                WHEN a.status = 'WAITING' THEN 'WAITING'
-                ELSE 'PENDING'
-            END AS status,
+            a.status AS status,
             a.queue_number,
             a.visit_type,
             a.reason,

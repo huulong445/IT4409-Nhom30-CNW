@@ -129,45 +129,28 @@ const createAppointment = async ({
     );
 
     const [shifts] = await connection.query(
-      `SELECT ss.staff_shift_id, sh.start_time, sh.end_time
+      `SELECT ss.staff_shift_id, ss.room_id, sh.start_time, sh.end_time
        FROM staff_shifts ss
        JOIN shifts sh ON sh.shift_id = ss.shift_id
        JOIN rooms r ON r.room_id = ss.room_id
        JOIN staff s ON s.staff_id = ss.staff_id
        JOIN users u ON u.user_id = s.user_id
        WHERE ss.staff_id = ?
-         AND ss.room_id = ?
          AND r.room_type = 'CLINIC'
          AND u.role = 'DOCTOR'
          AND u.is_active = TRUE
-         AND (
-           (ss.work_date = ?
-             AND sh.start_time < sh.end_time
-             AND ? >= sh.start_time AND ? < sh.end_time)
-           OR
-           (ss.work_date = ?
-             AND sh.start_time > sh.end_time
-             AND ? >= sh.start_time)
-           OR
-           (ss.work_date = DATE_SUB(?, INTERVAL 1 DAY)
-             AND sh.start_time > sh.end_time
-             AND ? < sh.end_time)
-         )
-       LIMIT 1`,
+           AND ss.work_date = ?
+         FOR UPDATE`,
       [
         doctor_id,
-        room_id,
         appointment_date,
-        appointment_time,
-        appointment_time,
-        appointment_date,
-        appointment_time,
-        appointment_date,
-        appointment_time,
       ],
     );
     const requestedMinute = timeToMinutes(appointment_time);
-    const matchesSlotGrid = shifts.some((shift) => {
+    const selectedRoomShifts = shifts.filter(
+      (shift) => Number(shift.room_id) === Number(room_id),
+    );
+    const matchesSlotGrid = selectedRoomShifts.some((shift) => {
       const start = timeToMinutes(shift.start_time);
       const end = timeToMinutes(shift.end_time);
       return (

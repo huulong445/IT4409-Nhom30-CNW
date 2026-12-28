@@ -34,6 +34,16 @@ const VISIT_TYPE_LABELS = {
   FOLLOW_UP: "Tái khám",
 };
 
+const hasCompletedAllLabs = (item) =>
+  item.status === "IN_PROGRESS" &&
+  item.labTotal > 0 &&
+  item.labCompleted === item.labTotal;
+
+const hasPendingLabs = (item) =>
+  item.status === "IN_PROGRESS" &&
+  item.labTotal > 0 &&
+  item.labCompleted < item.labTotal;
+
 const DoctorQueue = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -78,7 +88,7 @@ const DoctorQueue = () => {
             }
           }
 
-          const rawStatus = item.status || item.raw_status || "PENDING";
+          const rawStatus = item.raw_status || item.status || "PENDING";
           return {
             id: item.patient_id,
             appointmentId: item.appointment_id,
@@ -104,7 +114,7 @@ const DoctorQueue = () => {
             priorityLevel: Number(item.priority_level || 0),
             calledCount: Number(item.called_count || 0),
             rawStatus,
-            status: rawStatus === "CHECKED_IN" ? "WAITING" : rawStatus,
+            status: rawStatus,
             reason: item.reason || "Chưa có thông tin lý do khám",
             allergies: item.allergies || null,
             medicalHistory: item.medical_history || null,
@@ -142,14 +152,17 @@ const DoctorQueue = () => {
     const refreshQueue = () => setRefreshKey((value) => value + 1);
     const intervalId = window.setInterval(refreshQueue, 15000);
     const handleFocus = () => refreshQueue();
+    const handleLabOrdersChanged = () => refreshQueue();
 
     window.addEventListener("focus", handleFocus);
     document.addEventListener("visibilitychange", handleFocus);
+    window.addEventListener("doctor-lab-orders-changed", handleLabOrdersChanged);
 
     return () => {
       window.clearInterval(intervalId);
       window.removeEventListener("focus", handleFocus);
       document.removeEventListener("visibilitychange", handleFocus);
+      window.removeEventListener("doctor-lab-orders-changed", handleLabOrdersChanged);
     };
   }, []);
 
@@ -157,8 +170,8 @@ const DoctorQueue = () => {
     total: queue.length,
     waiting: queue.filter((q) => q.status === "WAITING").length,
     inProgress: queue.filter((q) => q.status === "IN_PROGRESS").length,
-    labReady: queue.filter((q) => q.status === "LAB_READY").length,
-    waitingLab: queue.filter((q) => q.status === "WAITING_LAB").length,
+    labReady: queue.filter(hasCompletedAllLabs).length,
+    waitingLab: queue.filter(hasPendingLabs).length,
     completed: queue.filter((q) => q.status === "COMPLETED").length,
   };
 
@@ -230,7 +243,7 @@ const DoctorQueue = () => {
 
     try {
       let nextStatus = patient.rawStatus;
-      if (["CHECKED_IN", "LAB_READY"].includes(patient.rawStatus)) {
+      if (patient.rawStatus === "CHECKED_IN") {
         const res = await api.put("/doctor/appointment/status", {
           appointment_id: patient.appointmentId,
           status: "IN_PROGRESS",
@@ -270,9 +283,9 @@ const DoctorQueue = () => {
     ) {
       return false;
     }
-    if (statusFilter === "LAB_READY" && item.status !== "LAB_READY")
+    if (statusFilter === "LAB_READY" && !hasCompletedAllLabs(item))
       return false;
-    if (statusFilter === "WAITING_LAB" && item.status !== "WAITING_LAB")
+    if (statusFilter === "WAITING_LAB" && !hasPendingLabs(item))
       return false;
     if (statusFilter === "COMPLETED" && item.status !== "COMPLETED")
       return false;
@@ -290,7 +303,23 @@ const DoctorQueue = () => {
   });
 
   const getStatusBadge = (item) => {
-    switch (item.rawStatus) {
+    if (hasCompletedAllLabs(item)) {
+      return (
+        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
+          <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+          Đủ KQ CLS
+        </span>
+      );
+    }
+    if (hasPendingLabs(item)) {
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-semibold bg-purple-50 text-purple-700 border border-purple-200">
+          <FlaskConical className="w-3 h-3" />
+          Chờ CLS ({item.labCompleted}/{item.labTotal})
+        </span>
+      );
+    }
+    switch (item.status) {
       case "IN_PROGRESS":
         return (
           <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-blue-100 text-blue-800 border border-blue-200">
@@ -507,8 +536,8 @@ const DoctorQueue = () => {
                 </tr>
               ) : (
                 filteredQueue.map((item) => {
-                  const isLabReady = item.rawStatus === "LAB_READY";
-                  const isInProgress = item.rawStatus === "IN_PROGRESS";
+                  const isLabReady = hasCompletedAllLabs(item);
+                  const isInProgress = item.status === "IN_PROGRESS";
                   const isInactive = [
                     "CANCELLED",
                     "NO_SHOW",
@@ -641,15 +670,19 @@ const DoctorQueue = () => {
                             onClick={() => handleStartExam(item, isLabReady)}
                             disabled={updatingStatusId !== null || isInactive}
                             className={`px-3 py-1 rounded-lg font-semibold shadow-sm transition disabled:opacity-50 ${
-                              isLabReady || isInProgress
-                                  ? "bg-blue-600 hover:bg-blue-700 text-white"
+                              isLabReady
+                                  ? "bg-emerald-600 hover:bg-emerald-700 text-white"
+                                  : isInProgress
+                                    ? "bg-blue-600 hover:bg-blue-700 text-white"
                                   : item.rawStatus === "COMPLETED"
                                     ? "bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200"
                                     : "bg-[#004282] hover:bg-[#002f5e] text-white"
                             }`}
                           >
-                            {isLabReady || isInProgress
-                              ? "Tiếp tục"
+                            {isLabReady
+                              ? "Khám kết luận"
+                              : isInProgress
+                                ? "Tiếp tục"
                               : item.rawStatus === "COMPLETED"
                                 ? "Xem lại"
                                 : "Khám"}
