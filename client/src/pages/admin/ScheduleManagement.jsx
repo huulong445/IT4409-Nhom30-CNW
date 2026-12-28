@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
+  ArrowLeftRight,
   Building2,
   Calendar as CalendarIcon,
   CalendarOff,
@@ -40,6 +41,25 @@ import {
 
 const MAX_BATCH_DATES = 90;
 const DAY_NOTES_STORAGE_KEY = "hospital_schedule_day_notes_v1";
+
+const SHIFT_CHANGE_STATUS_META = {
+  PENDING: {
+    label: "Chờ duyệt",
+    badge: "border-amber-200 bg-amber-50 text-amber-800",
+  },
+  APPROVED: {
+    label: "Đã duyệt",
+    badge: "border-emerald-200 bg-emerald-50 text-emerald-800",
+  },
+  REJECTED: {
+    label: "Đã từ chối",
+    badge: "border-rose-200 bg-rose-50 text-rose-800",
+  },
+  CANCELLED: {
+    label: "Đã hủy",
+    badge: "border-slate-200 bg-slate-50 text-slate-600",
+  },
+};
 
 const readDayNotesFromStorage = () => {
   try {
@@ -116,14 +136,36 @@ export default function ScheduleManagement() {
   const [noteModal, setNoteModal] = useState(null); // { ymd, text, scopeLabel }
 
   // Leave request management (stored in localStorage until BE adds leave endpoints)
-  const [activeTab, setActiveTab] = useState("CALENDAR"); // 'CALENDAR' | 'LEAVES'
+  const [activeTab, setActiveTab] = useState("CALENDAR"); // 'CALENDAR' | 'LEAVES' | 'SHIFT_CHANGES'
   const [leaveRequests, setLeaveRequests] = useState(readLeaveRequests);
   const [leaveStatusFilter, setLeaveStatusFilter] = useState("ALL");
   const [reviewModal, setReviewModal] = useState(null); // { item, action: 'APPROVED' | 'REJECTED', replacement_staff_name, admin_note }
+  const [shiftChanges, setShiftChanges] = useState([]);
+  const [shiftChangeLoading, setShiftChangeLoading] = useState(false);
+  const [shiftChangeStatusFilter, setShiftChangeStatusFilter] = useState("ALL");
+  const [shiftChangeReviewModal, setShiftChangeReviewModal] = useState(null);
+  const [shiftChangeReviewError, setShiftChangeReviewError] = useState("");
+  const [shiftChangeBusy, setShiftChangeBusy] = useState(false);
 
   const pendingLeaveCount = useMemo(
     () => leaveRequests.filter((item) => item.status === "PENDING").length,
     [leaveRequests]
+  );
+
+  const pendingShiftChangeCount = useMemo(
+    () =>
+      shiftChanges.filter((item) => item.status === "PENDING").length,
+    [shiftChanges]
+  );
+
+  const filteredShiftChanges = useMemo(
+    () =>
+      shiftChangeStatusFilter === "ALL"
+        ? shiftChanges
+        : shiftChanges.filter(
+            (item) => item.status === shiftChangeStatusFilter
+          ),
+    [shiftChanges, shiftChangeStatusFilter]
   );
 
   const filteredLeaveRequests = useMemo(
@@ -303,6 +345,27 @@ export default function ScheduleManagement() {
   }, [loadMonthSchedules]);
 
   const reload = () => loadMonthSchedules();
+
+  const loadShiftChanges = useCallback(async () => {
+    setShiftChangeLoading(true);
+    setError("");
+    try {
+      const res = await api.get("/admin/shift-change-requests", {
+        params: { page: 1, limit: 100 },
+      });
+      if (!res.data?.success || !Array.isArray(res.data?.data)) {
+        throw new Error(
+          res.data?.message || "Dữ liệu yêu cầu đổi ca không hợp lệ."
+        );
+      }
+      setShiftChanges(res.data.data);
+    } catch (err) {
+      setShiftChanges([]);
+      setError(getError(err, "Không thể tải yêu cầu đổi ca."));
+    } finally {
+      setShiftChangeLoading(false);
+    }
+  }, []);
 
   // Month grid & grouping schedules by YYYY-MM-DD
   const monthCells = useMemo(
@@ -746,6 +809,58 @@ export default function ScheduleManagement() {
     );
   };
 
+  const openShiftChangeReviewModal = (item, action) => {
+    setShiftChangeReviewError("");
+    setShiftChangeReviewModal({
+      item,
+      action,
+      admin_note: "",
+    });
+  };
+
+  const handleConfirmShiftChangeReview = async (e) => {
+    e.preventDefault();
+    if (!shiftChangeReviewModal || shiftChangeBusy) return;
+
+    const { item, action, admin_note } = shiftChangeReviewModal;
+    const note = admin_note.trim();
+    if (action === "REJECTED" && !note) {
+      setShiftChangeReviewError("Vui lòng nhập lý do từ chối.");
+      return;
+    }
+
+    setShiftChangeBusy(true);
+    setShiftChangeReviewError("");
+    try {
+      const res = await api.patch(
+        `/admin/shift-change-requests/${item.request_id}/review`,
+        {
+          status: action,
+          admin_note: note || undefined,
+        }
+      );
+      if (!res.data?.success) {
+        throw new Error(
+          res.data?.message || "Không thể xử lý yêu cầu đổi ca."
+        );
+      }
+      setShiftChangeReviewModal(null);
+      setNotice(
+        action === "APPROVED"
+          ? `Đã duyệt yêu cầu đổi ca #${item.request_id}.`
+          : `Đã từ chối yêu cầu đổi ca #${item.request_id}.`
+      );
+      await loadShiftChanges();
+      if (action === "APPROVED") reload();
+    } catch (err) {
+      setShiftChangeReviewError(
+        getError(err, "Không thể xử lý yêu cầu đổi ca.")
+      );
+    } finally {
+      setShiftChangeBusy(false);
+    }
+  };
+
   return (
     <div className="mx-auto max-w-7xl space-y-5">
       {/* Top Header */}
@@ -791,15 +906,35 @@ export default function ScheduleManagement() {
                 </span>
               )}
             </button>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab("SHIFT_CHANGES");
+                loadShiftChanges();
+              }}
+              className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+                activeTab === "SHIFT_CHANGES"
+                  ? "bg-[#004282] text-white"
+                  : "text-slate-600 hover:bg-slate-50"
+              }`}
+            >
+              <ArrowLeftRight size={14} /> Yêu cầu đổi ca
+              {pendingShiftChangeCount > 0 && (
+                <span className="ml-0.5 rounded-full bg-amber-500 px-1.5 py-0.2 text-[10px] font-bold text-white">
+                  {pendingShiftChangeCount}
+                </span>
+              )}
+            </button>
           </div>
 
           <button
             type="button"
             onClick={() => {
               setLeaveRequests(readLeaveRequests());
-              reload();
+              if (activeTab === "SHIFT_CHANGES") loadShiftChanges();
+              else reload();
             }}
-            disabled={calendarLoading}
+            disabled={calendarLoading || shiftChangeLoading}
             className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50"
           >
             <RefreshCw size={15} /> Làm mới
@@ -1152,7 +1287,7 @@ export default function ScheduleManagement() {
           <div className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-900 flex items-start gap-2">
             <AlertCircle size={15} className="shrink-0 text-amber-600 mt-0.5" />
             <span>
-              Backend hiện chưa có API duyệt đơn xin nghỉ (<code className="font-mono bg-amber-100 px-1 rounded">/admin/leave-requests</code>). Danh sách dưới đây đọc từ dữ liệu cục bộ trên trình duyệt do Bác sĩ / KTV / Tiếp tân gửi lên.
+              Danh sách đơn xin nghỉ đang dùng dữ liệu tạm trên trình duyệt. Các thay đổi chỉ khả dụng trên thiết bị và trình duyệt hiện tại.
             </span>
           </div>
 
@@ -1300,6 +1435,265 @@ export default function ScheduleManagement() {
                 )}
               </tbody>
             </table>
+          </div>
+        </div>
+      )}
+
+      {/* ================= SHIFT CHANGE REQUEST APPROVAL TAB ================= */}
+      {activeTab === "SHIFT_CHANGES" && (
+        <div className="space-y-4">
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="font-bold text-slate-800">
+                  Yêu cầu đổi ca của bác sĩ
+                </h2>
+                <p className="mt-1 text-xs text-slate-500">
+                  Duyệt hoặc từ chối yêu cầu; khi duyệt, hệ thống cập nhật lịch trực trong transaction.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {["ALL", "PENDING", "APPROVED", "REJECTED", "CANCELLED"].map(
+                  (status) => (
+                    <button
+                      key={status}
+                      type="button"
+                      onClick={() => setShiftChangeStatusFilter(status)}
+                      className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${
+                        shiftChangeStatusFilter === status
+                          ? "bg-[#004282] text-white"
+                          : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                      }`}
+                    >
+                      {status === "ALL"
+                        ? "Tất cả"
+                        : SHIFT_CHANGE_STATUS_META[status]?.label}
+                    </button>
+                  )
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-slate-50 text-xs uppercase text-slate-600">
+                <tr>
+                  <th className="px-4 py-3">Mã / Bác sĩ</th>
+                  <th className="px-4 py-3">Ca hiện tại</th>
+                  <th className="px-4 py-3">Ca đề xuất</th>
+                  <th className="px-4 py-3">Lý do</th>
+                  <th className="px-4 py-3">Trạng thái</th>
+                  <th className="px-4 py-3 text-right">Xét duyệt</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {shiftChangeLoading ? (
+                  <tr>
+                    <td colSpan={6} className="px-4 py-10 text-center text-slate-500">
+                      Đang tải yêu cầu đổi ca...
+                    </td>
+                  </tr>
+                ) : filteredShiftChanges.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="px-4 py-10 text-center text-slate-500">
+                      Không có yêu cầu đổi ca trong mục này.
+                    </td>
+                  </tr>
+                ) : (
+                  filteredShiftChanges.map((item) => {
+                    const statusMeta =
+                      SHIFT_CHANGE_STATUS_META[item.status] ||
+                      SHIFT_CHANGE_STATUS_META.PENDING;
+                    return (
+                      <tr key={item.request_id} className="hover:bg-slate-50/70">
+                        <td className="px-4 py-3">
+                          <div className="font-mono text-xs text-slate-500">
+                            #{item.request_id}
+                          </div>
+                          <div className="font-semibold text-slate-800">
+                            {item.requester_name}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 text-xs text-slate-600">
+                          <div>{formatDate(item.current_work_date)}</div>
+                          <div className="font-semibold text-[#004282]">
+                            {item.current_shift_name}
+                          </div>
+                          <div>{item.current_room_name}</div>
+                        </td>
+                        <td className="px-4 py-3 text-xs text-slate-600">
+                          {item.target_staff_shift_id ? (
+                            <>
+                              <div className="font-semibold text-slate-800">
+                                Đổi chéo với {item.target_doctor_name}
+                              </div>
+                              <div>{formatDate(item.target_work_date)}</div>
+                              <div>
+                                {item.target_shift_name} • {item.target_room_name}
+                              </div>
+                            </>
+                          ) : (
+                            <>
+                              <div className="font-semibold text-slate-800">
+                                Chuyển sang ca mới
+                              </div>
+                              <div>{formatDate(item.desired_work_date)}</div>
+                              <div>
+                                {item.desired_shift_name} •{" "}
+                                {item.desired_room_name || "Giữ phòng hiện tại"}
+                              </div>
+                            </>
+                          )}
+                        </td>
+                        <td className="max-w-xs px-4 py-3 text-xs text-slate-600">
+                          <p className="text-slate-800">{item.reason}</p>
+                          {item.admin_note && (
+                            <p className="mt-1 italic text-slate-500">
+                              Ghi chú: {item.admin_note}
+                            </p>
+                          )}
+                        </td>
+                        <td className="px-4 py-3">
+                          <span
+                            className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ${statusMeta.badge}`}
+                          >
+                            {statusMeta.label}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          {item.status === "PENDING" ? (
+                            <div className="inline-flex gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  openShiftChangeReviewModal(item, "APPROVED")
+                                }
+                                className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100"
+                              >
+                                <CheckCircle2 size={13} /> Duyệt
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  openShiftChangeReviewModal(item, "REJECTED")
+                                }
+                                className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                              >
+                                <XCircle size={13} /> Từ chối
+                              </button>
+                            </div>
+                          ) : (
+                            <span className="text-xs text-slate-400">
+                              Đã xử lý
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* ================= SHIFT CHANGE REVIEW MODAL ================= */}
+      {shiftChangeReviewModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4">
+          <div className="w-full max-w-md rounded-2xl bg-white shadow-xl">
+            <div
+              className={`flex items-center justify-between rounded-t-2xl p-4 text-white ${
+                shiftChangeReviewModal.action === "APPROVED"
+                  ? "bg-emerald-700"
+                  : "bg-rose-700"
+              }`}
+            >
+              <h2 className="font-bold flex items-center gap-2">
+                {shiftChangeReviewModal.action === "APPROVED" ? (
+                  <CheckCircle2 size={18} />
+                ) : (
+                  <XCircle size={18} />
+                )}
+                {shiftChangeReviewModal.action === "APPROVED"
+                  ? `Duyệt yêu cầu đổi ca #${shiftChangeReviewModal.item.request_id}`
+                  : `Từ chối yêu cầu đổi ca #${shiftChangeReviewModal.item.request_id}`}
+              </h2>
+              <button
+                type="button"
+                disabled={shiftChangeBusy}
+                onClick={() => setShiftChangeReviewModal(null)}
+              >
+                <X size={20} />
+              </button>
+            </div>
+            <form
+              onSubmit={handleConfirmShiftChangeReview}
+              className="space-y-4 p-5 text-sm"
+            >
+              <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">
+                <p>
+                  Bác sĩ:{" "}
+                  <strong>{shiftChangeReviewModal.item.requester_name}</strong>
+                </p>
+                <p className="mt-1">
+                  Lý do: {shiftChangeReviewModal.item.reason}
+                </p>
+              </div>
+
+              {shiftChangeReviewError && (
+                <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-red-700">
+                  {shiftChangeReviewError}
+                </div>
+              )}
+
+              <label className="block font-medium text-slate-700">
+                Ghi chú của Admin
+                <textarea
+                  rows={3}
+                  value={shiftChangeReviewModal.admin_note}
+                  onChange={(e) =>
+                    setShiftChangeReviewModal((prev) => ({
+                      ...prev,
+                      admin_note: e.target.value,
+                    }))
+                  }
+                  placeholder={
+                    shiftChangeReviewModal.action === "APPROVED"
+                      ? "Ghi chú khi duyệt (tùy chọn)..."
+                      : "Nhập lý do từ chối..."
+                  }
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"
+                />
+              </label>
+
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  disabled={shiftChangeBusy}
+                  onClick={() => setShiftChangeReviewModal(null)}
+                  className="rounded-lg border px-4 py-2 hover:bg-slate-50"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  disabled={shiftChangeBusy}
+                  className={`rounded-lg px-4 py-2 font-semibold text-white ${
+                    shiftChangeReviewModal.action === "APPROVED"
+                      ? "bg-emerald-700 hover:bg-emerald-800"
+                      : "bg-rose-700 hover:bg-rose-800"
+                  } disabled:opacity-50`}
+                >
+                  {shiftChangeBusy
+                    ? "Đang xử lý..."
+                    : shiftChangeReviewModal.action === "APPROVED"
+                      ? "Xác nhận duyệt"
+                      : "Xác nhận từ chối"}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}
@@ -1782,7 +2176,7 @@ export default function ScheduleManagement() {
                 />
               </label>
               <p className="text-[11px] text-slate-400">
-                Ghi chú ngày được lưu cục bộ trên trình duyệt hiện tại (áp dụng cho cả ngày quá khứ, hôm nay và tương lai).
+                Ghi chú ngày được lưu riêng trên trình duyệt hiện tại và áp dụng cho cả ngày quá khứ, hôm nay và tương lai.
               </p>
               <div className="flex items-center justify-between pt-1">
                 <div>

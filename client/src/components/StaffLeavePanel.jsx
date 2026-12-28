@@ -42,10 +42,10 @@ export default function StaffLeavePanel({
         .filter((item) => formatDate(item.work_date) > todayYmd)
         .sort((a, b) =>
           `${formatDate(a.work_date)} ${a.start_time}`.localeCompare(
-            `${formatDate(b.work_date)} ${b.start_time}`
-          )
+            `${formatDate(b.work_date)} ${b.start_time}`,
+          ),
         ),
-    [shifts, todayYmd]
+    [shifts, todayYmd],
   );
 
   const [form, setForm] = useState(() => ({
@@ -69,7 +69,7 @@ export default function StaffLeavePanel({
         }
         return item.requester_username === user?.username;
       }),
-    [requests, currentUserId, user?.username]
+    [requests, currentUserId, user?.username],
   );
 
   // Sync external prefill trigger (e.g. clicking "Xin nghỉ ca này" from shift detail modal)
@@ -83,7 +83,9 @@ export default function StaffLeavePanel({
     setFormError("");
     setForm({
       mode,
-      staff_shift_id: upcomingShifts[0] ? String(upcomingShifts[0].staff_shift_id) : "",
+      staff_shift_id: upcomingShifts[0]
+        ? String(upcomingShifts[0].staff_shift_id)
+        : "",
       from_date: tomorrowYmd,
       to_date: tomorrowYmd,
       leave_type: "ANNUAL",
@@ -112,7 +114,7 @@ export default function StaffLeavePanel({
 
     if (activeMode === "SHIFT") {
       const targetShift = upcomingShifts.find(
-        (s) => String(s.staff_shift_id) === String(activeShiftPrefill)
+        (s) => String(s.staff_shift_id) === String(activeShiftPrefill),
       );
       if (!targetShift) {
         setFormError("Vui lòng chọn một ca trực sắp tới hợp lệ.");
@@ -122,7 +124,8 @@ export default function StaffLeavePanel({
       const nextList = createLeaveRequest({
         user_id: currentUserId,
         staff_id: targetShift.staff_id ?? currentStaffId,
-        requester_name: user?.fullName || user?.name || user?.username || "Nhân viên",
+        requester_name:
+          user?.fullName || user?.name || user?.username || "Nhân viên",
         requester_username: user?.username || "",
         requester_role: user?.role || "",
         department_name: user?.departmentName || "",
@@ -140,7 +143,7 @@ export default function StaffLeavePanel({
       setRequests(nextList);
       if (onLeaveListChange) onLeaveListChange(nextList);
       closeModal();
-      setNotice("Đã gửi đơn xin nghỉ ca trực (lưu cục bộ chờ duyệt).");
+      setNotice("Đã ghi nhận đơn xin nghỉ ca trực, đang chờ duyệt.");
       return;
     }
 
@@ -160,7 +163,8 @@ export default function StaffLeavePanel({
     const nextList = createLeaveRequest({
       user_id: currentUserId,
       staff_id: currentStaffId,
-      requester_name: user?.fullName || user?.name || user?.username || "Nhân viên",
+      requester_name:
+        user?.fullName || user?.name || user?.username || "Nhân viên",
       requester_username: user?.username || "",
       requester_role: user?.role || "",
       department_name: user?.departmentName || "",
@@ -174,7 +178,7 @@ export default function StaffLeavePanel({
     setRequests(nextList);
     if (onLeaveListChange) onLeaveListChange(nextList);
     closeModal();
-    setNotice("Đã gửi đơn xin nghỉ phép (lưu cục bộ chờ duyệt).");
+    setNotice("Đã ghi nhận đơn xin nghỉ phép, đang chờ duyệt.");
   };
 
   const handleCancel = (leaveId) => {
@@ -194,25 +198,28 @@ export default function StaffLeavePanel({
             Đơn xin nghỉ phép / Nghỉ ca trực
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Gửi yêu cầu xin nghỉ theo ca trực cụ thể hoặc theo khoảng ngày để Admin sắp xếp người thay thế.
+            Gửi yêu cầu xin nghỉ theo ca trực cụ thể hoặc theo khoảng ngày để
+            Admin sắp xếp người thay thế.
           </p>
         </div>
 
         <button
           type="button"
-          onClick={() => openModal(upcomingShifts.length > 0 ? "SHIFT" : "RANGE")}
+          onClick={() =>
+            openModal(upcomingShifts.length > 0 ? "SHIFT" : "RANGE")
+          }
           className="inline-flex items-center gap-1.5 rounded-xl bg-[#004282] px-4 py-2 text-sm font-semibold text-white hover:bg-[#003366] transition"
         >
           <Plus size={16} /> Tạo đơn xin nghỉ
         </button>
       </div>
 
-      <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900 flex items-start gap-2">
+      {/* <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900 flex items-start gap-2">
         <AlertCircle size={15} className="shrink-0 text-amber-600 mt-0.5" />
         <span>
-          Backend hiện chưa có API <code className="font-mono bg-amber-100 px-1 rounded">/leave-requests</code>. Đơn xin nghỉ đang được lưu cục bộ trên trình duyệt để bạn kiểm tra đầy đủ quy trình giữa Nhân viên và Admin.
+          Chức năng xin nghỉ đang dùng dữ liệu tạm trên trình duyệt. Các đơn sẽ chỉ khả dụng trên thiết bị và trình duyệt hiện tại.
         </span>
-      </div>
+      </div> */}
 
       {notice && (
         <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs text-emerald-800 flex items-center gap-2">
@@ -240,7 +247,8 @@ export default function StaffLeavePanel({
             </thead>
             <tbody className="divide-y divide-slate-100">
               {myRequests.map((item) => {
-                const statusMeta = LEAVE_STATUS_META[item.status] || LEAVE_STATUS_META.PENDING;
+                const statusMeta =
+                  LEAVE_STATUS_META[item.status] || LEAVE_STATUS_META.PENDING;
                 return (
                   <tr key={item.leave_id} className="hover:bg-slate-50/70">
                     <td className="px-4 py-3 font-mono text-xs text-slate-500">
@@ -257,7 +265,9 @@ export default function StaffLeavePanel({
                           </div>
                           <div>{item.shift_label}</div>
                           {item.room_label && (
-                            <div className="text-slate-500">{item.room_label}</div>
+                            <div className="text-slate-500">
+                              {item.room_label}
+                            </div>
                           )}
                         </div>
                       ) : (
@@ -272,12 +282,14 @@ export default function StaffLeavePanel({
                       <p className="text-slate-800">{item.reason}</p>
                       {item.suggested_replacement && (
                         <p className="text-slate-500 mt-0.5">
-                          Đề xuất thay: <strong>{item.suggested_replacement}</strong>
+                          Đề xuất thay:{" "}
+                          <strong>{item.suggested_replacement}</strong>
                         </p>
                       )}
                       {item.replacement_staff_name && (
                         <p className="text-emerald-700 mt-0.5">
-                          Admin phân công thay: <strong>{item.replacement_staff_name}</strong>
+                          Admin phân công thay:{" "}
+                          <strong>{item.replacement_staff_name}</strong>
                         </p>
                       )}
                       {item.admin_note && (
@@ -347,7 +359,9 @@ export default function StaffLeavePanel({
                       mode: "SHIFT",
                       staff_shift_id:
                         prev.staff_shift_id ||
-                        (upcomingShifts[0] ? String(upcomingShifts[0].staff_shift_id) : ""),
+                        (upcomingShifts[0]
+                          ? String(upcomingShifts[0].staff_shift_id)
+                          : ""),
                     }));
                   }}
                   className={`flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition disabled:opacity-40 disabled:cursor-not-allowed ${
@@ -381,15 +395,19 @@ export default function StaffLeavePanel({
                     required
                     value={activeShiftPrefill}
                     onChange={(e) =>
-                      setForm((prev) => ({ ...prev, staff_shift_id: e.target.value }))
+                      setForm((prev) => ({
+                        ...prev,
+                        staff_shift_id: e.target.value,
+                      }))
                     }
                     className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
                   >
                     <option value="">Chọn ca sắp tới</option>
                     {upcomingShifts.map((s) => (
                       <option key={s.staff_shift_id} value={s.staff_shift_id}>
-                        {formatDate(s.work_date)} — {s.shift_name} ({formatTime(s.start_time)}–
-                        {formatTime(s.end_time)}) • {s.room_name}
+                        {formatDate(s.work_date)} — {s.shift_name} (
+                        {formatTime(s.start_time)}–{formatTime(s.end_time)}) •{" "}
+                        {s.room_name}
                       </option>
                     ))}
                   </select>
@@ -404,7 +422,10 @@ export default function StaffLeavePanel({
                       type="date"
                       value={form.from_date}
                       onChange={(e) =>
-                        setForm((prev) => ({ ...prev, from_date: e.target.value }))
+                        setForm((prev) => ({
+                          ...prev,
+                          from_date: e.target.value,
+                        }))
                       }
                       className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
                     />
@@ -417,7 +438,10 @@ export default function StaffLeavePanel({
                       type="date"
                       value={form.to_date}
                       onChange={(e) =>
-                        setForm((prev) => ({ ...prev, to_date: e.target.value }))
+                        setForm((prev) => ({
+                          ...prev,
+                          to_date: e.target.value,
+                        }))
                       }
                       className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
                     />
@@ -431,7 +455,10 @@ export default function StaffLeavePanel({
                   <select
                     value={form.leave_type}
                     onChange={(e) =>
-                      setForm((prev) => ({ ...prev, leave_type: e.target.value }))
+                      setForm((prev) => ({
+                        ...prev,
+                        leave_type: e.target.value,
+                      }))
                     }
                     className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
                   >
