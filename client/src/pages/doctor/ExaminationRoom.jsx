@@ -131,7 +131,9 @@ const numberToVietnameseWords = (amount) => {
 };
 
 const formatInvoiceDate = (value) => {
-  const [year, month, day] = String(value || "").slice(0, 10).split("-");
+  const [year, month, day] = String(value || "")
+    .slice(0, 10)
+    .split("-");
   if (!year || !month || !day) return "Ngày lập hóa đơn";
   return `Ngày ${Number(day)} tháng ${Number(month)} năm ${year}`;
 };
@@ -286,8 +288,12 @@ const ExaminationRoom = () => {
   const [followUpNote, setFollowUpNote] = useState("");
   const [transferDestination, setTransferDestination] = useState("");
   const [transferReason, setTransferReason] = useState("");
-  const [patientAllergies, setPatientAllergies] = useState(patient.allergies || "");
-  const [patientHistory, setPatientHistory] = useState(patient.medicalHistory || "");
+  const [patientAllergies, setPatientAllergies] = useState(
+    patient.allergies || "",
+  );
+  const [patientHistory, setPatientHistory] = useState(
+    patient.medicalHistory || "",
+  );
   const [isRecordLocked, setIsRecordLocked] = useState(false);
   const [prescriptionWarnings, setPrescriptionWarnings] = useState([]);
   const [isCreatingFollowUp, setIsCreatingFollowUp] = useState(false);
@@ -297,7 +303,12 @@ const ExaminationRoom = () => {
     api
       .get("/icd10", { params: { limit: 100 } })
       .then((res) => {
-        if (!cancelled && res.data?.success && Array.isArray(res.data.data) && res.data.data.length) {
+        if (
+          !cancelled &&
+          res.data?.success &&
+          Array.isArray(res.data.data) &&
+          res.data.data.length
+        ) {
           setIcdCatalog(
             res.data.data.map((item) => ({
               code: item.code,
@@ -523,8 +534,12 @@ const ExaminationRoom = () => {
       (req) =>
         (req.lab_service_id &&
           Number(req.lab_service_id) === Number(test.lab_service_id)) ||
-        String(req.test_type || "").trim().toLowerCase() ===
-          String(test.name || "").trim().toLowerCase(),
+        String(req.test_type || "")
+          .trim()
+          .toLowerCase() ===
+          String(test.name || "")
+            .trim()
+            .toLowerCase(),
     );
     if (alreadySaved) {
       setSaveError(
@@ -534,8 +549,7 @@ const ExaminationRoom = () => {
     }
     setLabOrders((current) =>
       current.some(
-        (item) =>
-          Number(item.lab_service_id) === Number(test.lab_service_id),
+        (item) => Number(item.lab_service_id) === Number(test.lab_service_id),
       )
         ? current.filter(
             (item) =>
@@ -627,19 +641,27 @@ const ExaminationRoom = () => {
           if (cancelled) return;
           setRecordId(id);
           setSymptoms((prev) => prev || detail.symptoms || "");
-          setPreliminaryDiagnosis((prev) => prev || detail.preliminary_diagnosis || "");
+          setPreliminaryDiagnosis(
+            (prev) => prev || detail.preliminary_diagnosis || "",
+          );
           setSelectedIcd((prev) => prev || detail.diagnosis_icd10 || "");
           setPatientNotes((prev) => prev || detail.patient_notes || "");
-          setExamNotes((prev) => prev || detail.exam_notes || detail.notes || "");
+          setExamNotes(
+            (prev) => prev || detail.exam_notes || detail.notes || "",
+          );
           setDiagnosisDetails((prev) => prev || detail.diagnosis_details || "");
           setDoctorAdvice((prev) => prev || detail.doctor_advice || "");
           if (detail.disposition) setDisposition(detail.disposition);
-          if (detail.follow_up_date) setFollowUpDate(String(detail.follow_up_date).slice(0, 10));
+          if (detail.follow_up_date)
+            setFollowUpDate(String(detail.follow_up_date).slice(0, 10));
           if (detail.follow_up_note) setFollowUpNote(detail.follow_up_note);
-          if (detail.transfer_destination) setTransferDestination(detail.transfer_destination);
+          if (detail.transfer_destination)
+            setTransferDestination(detail.transfer_destination);
           if (detail.transfer_reason) setTransferReason(detail.transfer_reason);
-          if (detail.allergies !== undefined) setPatientAllergies(detail.allergies || "");
-          if (detail.medical_history !== undefined) setPatientHistory(detail.medical_history || "");
+          if (detail.allergies !== undefined)
+            setPatientAllergies(detail.allergies || "");
+          if (detail.medical_history !== undefined)
+            setPatientHistory(detail.medical_history || "");
           setIsRecordLocked(Boolean(detail.is_locked));
           const savedVitals =
             typeof detail.vital_signs === "string"
@@ -647,8 +669,8 @@ const ExaminationRoom = () => {
               : detail.vital_signs;
           setVitals(
             savedVitals &&
-            typeof savedVitals === "object" &&
-            !Array.isArray(savedVitals)
+              typeof savedVitals === "object" &&
+              !Array.isArray(savedVitals)
               ? { ...EMPTY_VITALS, ...savedVitals }
               : EMPTY_VITALS,
           );
@@ -819,8 +841,12 @@ const ExaminationRoom = () => {
         existingLabRequests.some(
           (req) =>
             Number(req.lab_service_id) === Number(lab.lab_service_id) ||
-            String(req.test_type || "").trim().toLowerCase() ===
-              String(lab.name || "").trim().toLowerCase(),
+            String(req.test_type || "")
+              .trim()
+              .toLowerCase() ===
+              String(lab.name || "")
+                .trim()
+                .toLowerCase(),
         ),
       )
     ) {
@@ -1012,7 +1038,6 @@ const ExaminationRoom = () => {
     }
   };
 
-
   // Tải đơn thuốc đã lưu theo record_id (GET /doctor/prescriptions?record_id=...)
   useEffect(() => {
     if (!recordId) {
@@ -1069,10 +1094,14 @@ const ExaminationRoom = () => {
         throw new Error(res.data?.message || "Không thể lưu đơn thuốc.");
       }
       setPrescriptions([]);
-      setPrescriptionWarnings(Array.isArray(res.data.warnings) ? res.data.warnings : []);
+      setPrescriptionWarnings(
+        Array.isArray(res.data.warnings) ? res.data.warnings : [],
+      );
       setToastMessage(
         `Đã kê đơn thuốc #${res.data.prescription_id} thành công!` +
-          (res.data.warnings?.length ? ` (Có ${res.data.warnings.length} cảnh báo an toàn thuốc)` : ""),
+          (res.data.warnings?.length
+            ? ` (Có ${res.data.warnings.length} cảnh báo an toàn thuốc)`
+            : ""),
       );
       setSaveSuccess(true);
       const reloadRes = await api
@@ -1161,10 +1190,15 @@ const ExaminationRoom = () => {
       if (!res.data?.success)
         throw new Error(res.data?.message || "Không thể hoàn tất lịch hẹn.");
       setIsRecordLocked(true);
-      setToastMessage("Đã hoàn tất lượt khám và khóa bệnh án theo quy định (BR11 & BR13)!");
+      setToastMessage(
+        "Đã hoàn tất lượt khám và khóa bệnh án theo quy định (BR11 & BR13)!",
+      );
       setSaveSuccess(true);
     } catch (err) {
-      if (err.response?.data?.code === "PENDING_LAB_REQUESTS" && !allowPendingLab) {
+      if (
+        err.response?.data?.code === "PENDING_LAB_REQUESTS" &&
+        !allowPendingLab
+      ) {
         const ok = window.confirm(
           `${err.response.data.message}\n\nBấm OK nếu muốn đóng lượt khám và hẹn bệnh nhân đọc kết quả CLS sau.`,
         );
@@ -1190,10 +1224,13 @@ const ExaminationRoom = () => {
     setSaveError("");
     setIsCreatingFollowUp(true);
     try {
-      const res = await api.post(`/doctor/appointments/${appointmentId}/follow-up`, {
-        appointment_date: followUpDate,
-        reason: followUpNote.trim() || "Tái khám theo hẹn bác sĩ",
-      });
+      const res = await api.post(
+        `/doctor/appointments/${appointmentId}/follow-up`,
+        {
+          appointment_date: followUpDate,
+          reason: followUpNote.trim() || "Tái khám theo hẹn bác sĩ",
+        },
+      );
       if (!res.data?.success) {
         throw new Error(res.data?.message || "Không thể tạo lịch tái khám.");
       }
@@ -1202,7 +1239,9 @@ const ExaminationRoom = () => {
       );
       setSaveSuccess(true);
     } catch (err) {
-      setSaveError(err.response?.data?.message || err.message || "Lỗi tạo lịch tái khám.");
+      setSaveError(
+        err.response?.data?.message || err.message || "Lỗi tạo lịch tái khám.",
+      );
     } finally {
       setIsCreatingFollowUp(false);
     }
@@ -1215,7 +1254,9 @@ const ExaminationRoom = () => {
       return;
     }
     if (labListStatus !== "ready") {
-      setSaveError("Vui lòng tải xong danh sách chỉ định trước khi in hóa đơn.");
+      setSaveError(
+        "Vui lòng tải xong danh sách chỉ định trước khi in hóa đơn.",
+      );
       return;
     }
     if (labOrders.length > 0) {
@@ -1547,7 +1588,9 @@ const ExaminationRoom = () => {
                             key={detail.detail_id}
                             className="border-b border-slate-200 align-top"
                           >
-                            <td className="py-2 pr-2">{detail.medicine_name}</td>
+                            <td className="py-2 pr-2">
+                              {detail.medicine_name}
+                            </td>
                             <td className="px-2 py-2">
                               {detail.quantity} {detail.unit}
                             </td>
@@ -1799,8 +1842,8 @@ const ExaminationRoom = () => {
           Không có bệnh nhân nào trong phòng khám
         </h2>
         <p className="mt-2 text-sm text-amber-800">
-          Hiện chưa có bệnh nhân nào đang khám (IN_PROGRESS). Vui lòng chọn một
-          lịch hẹn từ hàng đợi khám bệnh.
+          Hiện chưa có bệnh nhân nào đang khám. Vui lòng chọn một lịch hẹn từ
+          hàng đợi khám bệnh.
         </p>
         <button
           type="button"
@@ -1949,9 +1992,7 @@ const ExaminationRoom = () => {
           <button
             onClick={handleSaveRecord}
             disabled={
-              isSaving ||
-              isSendingLabs ||
-              recordLookupState !== "ready"
+              isSaving || isSendingLabs || recordLookupState !== "ready"
             }
             className="flex items-center gap-2 px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold disabled:opacity-50"
           >
@@ -2231,7 +2272,8 @@ const ExaminationRoom = () => {
 
             <div>
               <label className="text-xs font-semibold text-slate-700 block mb-1">
-                Lý do vào viện & Diễn biến bệnh: <span className="text-red-600">*</span>
+                Lý do vào viện & Diễn biến bệnh:{" "}
+                <span className="text-red-600">*</span>
               </label>
               <textarea
                 rows={2}
@@ -2260,7 +2302,8 @@ const ExaminationRoom = () => {
             <div className="p-4 rounded-xl bg-blue-50/60 border border-blue-100 space-y-3">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <label className="text-xs font-bold text-[#004282] uppercase tracking-wide">
-                  Chẩn Đoán Bệnh & Mã ICD-10 Chính: <span className="text-red-600">*</span>
+                  Chẩn Đoán Bệnh & Mã ICD-10 Chính:{" "}
+                  <span className="text-red-600">*</span>
                 </label>
                 <div className="flex items-center gap-2">
                   <span className="text-xs text-slate-500">Mã ICD-10:</span>
@@ -2356,7 +2399,8 @@ const ExaminationRoom = () => {
 
             <div>
               <label className="text-xs font-bold text-slate-700 block mb-1">
-                Hướng xử trí bắt buộc trước khi hoàn tất lượt khám: <span className="text-red-600">*</span>
+                Hướng xử trí bắt buộc trước khi hoàn tất lượt khám:{" "}
+                <span className="text-red-600">*</span>
               </label>
               <select
                 value={disposition}
@@ -2379,7 +2423,11 @@ const ExaminationRoom = () => {
                   value={transferDestination}
                   onChange={(e) => setTransferDestination(e.target.value)}
                   disabled={isRecordLocked}
-                  placeholder={disposition === "ADMIT" ? "Khoa nội trú tiếp nhận..." : "Bệnh viện / Tuyến chuyển đến..."}
+                  placeholder={
+                    disposition === "ADMIT"
+                      ? "Khoa nội trú tiếp nhận..."
+                      : "Bệnh viện / Tuyến chuyển đến..."
+                  }
                   className="p-2 text-xs bg-white border border-amber-300 rounded-lg"
                 />
                 <input
@@ -2595,7 +2643,9 @@ const ExaminationRoom = () => {
                         <button
                           type="button"
                           disabled={loadingLabResultId === req.lab_request_id}
-                          onClick={() => handleDeleteLabRequest(req.lab_request_id)}
+                          onClick={() =>
+                            handleDeleteLabRequest(req.lab_request_id)
+                          }
                           className="inline-flex items-center gap-1 rounded border border-red-200 px-2 py-0.5 text-[11px] font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
                         >
                           <Trash2 size={12} />
