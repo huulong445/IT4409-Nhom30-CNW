@@ -9,10 +9,13 @@ const { ROLES } = require("../config/roles");
 router.use(authenticate, authorization(ROLES.LAB_TECH));
 
 router.get("/lab/requests/today", LabProcessController.GetTodayLabRequests);
+
+// Nhập kết quả xét nghiệm
 router.post("/lab/process", LabProcessController.CreateLabResult);
+
+// Xem kết quả xét nghiệm
 router.get("/lab/process", LabProcessController.GetLabResult);
-router.put("/lab/process", LabProcessController.UpdateLabResult);
+
 router.put("/lab/status", LabProcessController.updateStatusToProcessing);
-router.put("/lab/reject", LabProcessController.RejectSample);
 
 module.exports = router;

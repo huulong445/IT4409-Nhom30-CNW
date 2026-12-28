@@ -23,10 +23,27 @@ import api from "../../services/api";
 
 const MAX_REASON_LENGTH = 500;
 const localDate = (date = new Date()) => {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Ho_Chi_Minh",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    })
+      .formatToParts(date)
+      .filter((part) => part.type !== "literal")
+      .map((part) => [part.type, part.value]),
+  );
+  return `${parts.year}-${parts.month}-${parts.day}`;
+};
+
+const isPastSlot = (appointmentDate, time) => {
+  if (appointmentDate !== localDate()) return false;
+  const [hours, minutes] = String(time).slice(0, 5).split(":").map(Number);
+  const now = new Date();
+  return (
+    hours * 60 + minutes <= now.getHours() * 60 + now.getMinutes()
+  );
 };
 
 const initialPatientForm = {
@@ -35,7 +52,7 @@ const initialPatientForm = {
   gender: "OTHER",
   address: "",
   identity_card: "",
-  insurance_number: "",
+  phone: "",
 };
 
 const bookingMethods = [
@@ -60,10 +77,10 @@ const bookingMethods = [
 ];
 
 const steps = [
-  "Thành viên",
-  "Phương thức",
-  "Lịch khám",
-  "Triệu chứng / Xác nhận",
+  "Thông tin bệnh nhân",
+  "Phương thức / Chuyên khoa",
+  "Chọn ngày & giờ khám",
+  "Triệu chứng & Xác nhận",
 ];
 
 const formatDate = (value, options = {}) => {
@@ -116,11 +133,16 @@ const getPatientAge = (dob) => {
   return age;
 };
 
-export default function PatientBooking() {
+export default function PatientBooking({ mode = "patient" }) {
   const { user } = useAuth();
+  const isWalkIn = mode === "walkin";
   const isPatientUser = Boolean(
     user && String(user.role).toUpperCase() === "PATIENT",
   );
+  const isReceptionistUser = Boolean(
+    user && String(user.role).toUpperCase() === "RECEPTIONIST",
+  );
+  const canLoadBooking = isWalkIn ? isReceptionistUser : isPatientUser;
   const [step, setStep] = useState(1);
   const [patients, setPatients] = useState([]);
   const [selectedPatientId, setSelectedPatientId] = useState("");
@@ -145,6 +167,8 @@ export default function PatientBooking() {
   const [booking, setBooking] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [walkInSearch, setWalkInSearch] = useState("");
+  const [searchingPatients, setSearchingPatients] = useState(false);
 
   const selectedPatient = useMemo(
     () =>
@@ -219,6 +243,10 @@ export default function PatientBooking() {
   ].filter(Boolean).length;
 
   useEffect(() => {
+    if (isWalkIn) {
+      setLoadingPatients(false);
+      return undefined;
+    }
     if (!isPatientUser) return undefined;
     let cancelled = false;
     const loadPatients = async () => {
@@ -254,14 +282,16 @@ export default function PatientBooking() {
     return () => {
       cancelled = true;
     };
-  }, [isPatientUser]);
+  }, [isPatientUser, isWalkIn]);
 
   useEffect(() => {
-    if (!isPatientUser) return undefined;
+    if (!canLoadBooking) return undefined;
     let cancelled = false;
     const loadOptions = async () => {
       try {
-        const response = await api.get("/patients/booking-options");
+        const response = await api.get(
+          isWalkIn ? "/reception/options" : "/patients/booking-options",
+        );
         const data = response.data?.data;
         if (
           !response.data?.success ||
@@ -290,10 +320,10 @@ export default function PatientBooking() {
     return () => {
       cancelled = true;
     };
-  }, [isPatientUser]);
+  }, [canLoadBooking, isWalkIn]);
 
   useEffect(() => {
-    if (step !== 3 || !isPatientUser || !method || !selectedOption) {
+    if (step !== 3 || !canLoadBooking || !method || !selectedOption) {
       return undefined;
     }
     let cancelled = false;
@@ -331,13 +361,39 @@ export default function PatientBooking() {
     return () => {
       cancelled = true;
     };
-  }, [
-    appointmentDate,
-    isPatientUser,
-    method,
-    selectedOption,
-    step,
-  ]);
+  }, [appointmentDate, canLoadBooking, method, selectedOption, step]);
+
+  const searchWalkInPatients = async (event) => {
+    event.preventDefault();
+    setError("");
+    setSuccess("");
+    setSearchingPatients(true);
+    try {
+      const response = await api.get("/reception/patients/search", {
+        params: { q: walkInSearch.trim() },
+      });
+      if (!response.data?.success || !Array.isArray(response.data.data)) {
+        throw new Error(
+          response.data?.message || "Phản hồi tra cứu bệnh nhân không hợp lệ",
+        );
+      }
+      setPatients(response.data.data);
+      setSelectedPatientId("");
+      if (!response.data.data.length) {
+        setError(
+          "Không tìm thấy hồ sơ phù hợp. Bạn có thể tạo hồ sơ bệnh nhân vãng lai mới.",
+        );
+      }
+    } catch (requestError) {
+      setError(
+        requestError.response?.data?.message ||
+          requestError.message ||
+          "Không thể tra cứu bệnh nhân",
+      );
+    } finally {
+      setSearchingPatients(false);
+    }
+  };
 
   const createPatient = async (event) => {
     event.preventDefault();
@@ -345,7 +401,19 @@ export default function PatientBooking() {
     setSuccess("");
     setSavingPatient(true);
     try {
-      const response = await api.post("/patients", patientForm);
+      const payload = isWalkIn
+        ? patientForm
+        : {
+            full_name: patientForm.full_name,
+            dob: patientForm.dob,
+            gender: patientForm.gender,
+            address: patientForm.address,
+            identity_card: patientForm.identity_card,
+          };
+      const response = await api.post(
+        isWalkIn ? "/reception/patients" : "/patients",
+        payload,
+      );
       if (!response.data?.success || !response.data?.data?.patient_id) {
         throw new Error(
           response.data?.message || "Không tạo được hồ sơ bệnh nhân",
@@ -391,19 +459,34 @@ export default function PatientBooking() {
 
     setBooking(true);
     try {
-      const response = await api.post("/patients/appointments", {
-        patient_id: selectedPatient.patient_id,
-        doctor_id: selectedSlot.doctor_id,
-        room_id: selectedSlot.room_id,
-        appointment_date: appointmentDate,
-        appointment_time: selectedSlot.time,
-        patient_reason: patientReason.trim(),
-      });
+      const response = await api.post(
+        isWalkIn ? "/reception/walk-in" : "/patients/appointments",
+        isWalkIn
+          ? {
+              patient_id: selectedPatient.patient_id,
+              department_id: selectedOption.department_id,
+              doctor_id: selectedSlot.doctor_id,
+              room_id: selectedSlot.room_id,
+              appointment_date: appointmentDate,
+              appointment_time: selectedSlot.time,
+              reason: patientReason.trim(),
+            }
+          : {
+              patient_id: selectedPatient.patient_id,
+              doctor_id: selectedSlot.doctor_id,
+              room_id: selectedSlot.room_id,
+              appointment_date: appointmentDate,
+              appointment_time: selectedSlot.time,
+              patient_reason: patientReason.trim(),
+            },
+      );
       if (!response.data?.success || !response.data?.data?.appointment_id) {
         throw new Error(response.data?.message || "Không tạo được lịch hẹn");
       }
       setSuccess(
-        `Đặt lịch thành công. Mã lịch hẹn: ${response.data.data.appointment_id}.`,
+        isWalkIn
+          ? `Tạo lượt khám vãng lai thành công. Mã lịch hẹn: ${response.data.data.appointment_id}.${response.data.data.queue_number ? ` Số thứ tự: #${response.data.data.queue_number}.` : ""}`
+          : `Đặt lịch thành công. Mã lịch hẹn: ${response.data.data.appointment_id}.${response.data.data.queue_number ? ` Số thứ tự dự kiến: #${response.data.data.queue_number}.` : ""}`,
       );
     } catch (requestError) {
       setError(
@@ -451,12 +534,21 @@ export default function PatientBooking() {
   };
 
   if (!user) {
-    return <Navigate to="/login?role=patient&redirect=/patient/booking" replace />;
+    return (
+      <Navigate
+        to={
+          isWalkIn
+            ? "/login?role=receptionist&redirect=/receptionist"
+            : "/login?role=patient&redirect=/patient/booking"
+        }
+        replace
+      />
+    );
   }
-  if (!isPatientUser) {
+  if (isWalkIn ? !isReceptionistUser : !isPatientUser) {
     return (
       <div className="mx-auto max-w-2xl p-8 text-amber-800">
-        Chức năng này dành cho tài khoản bệnh nhân.
+        Chức năng này dành cho tài khoản {isWalkIn ? "tiếp tân" : "bệnh nhân"}.
       </div>
     );
   }
@@ -480,7 +572,7 @@ export default function PatientBooking() {
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Link
-              to="/patient"
+              to={isWalkIn ? "/receptionist" : "/patient"}
               className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100"
             >
               Thoát
@@ -506,7 +598,10 @@ export default function PatientBooking() {
               const complete = stepNumber < step;
               const active = stepNumber === step;
               return (
-                <li key={label} className="flex flex-1 items-center last:flex-none">
+                <li
+                  key={label}
+                  className="flex flex-1 items-center last:flex-none"
+                >
                   <button
                     type="button"
                     disabled={stepNumber > step}
@@ -548,7 +643,7 @@ export default function PatientBooking() {
         </nav>
       </header>
 
-      <div className="grid items-start gap-5 md:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="grid grid-cols-1 items-start gap-5 md:grid-cols-[minmax(0,1fr)_320px] lg:grid-cols-[minmax(0,1fr)_360px]">
         <div className="min-w-0">
           {error && (
             <div
@@ -578,12 +673,15 @@ export default function PatientBooking() {
                         1
                       </span>
                       <h2 className="text-lg font-bold text-slate-900">
-                        Chọn người cần khám
+                        {isWalkIn
+                          ? "Thông tin bệnh nhân"
+                          : "Chọn người cần khám"}
                       </h2>
                     </div>
                     <p className="mt-1 pl-8 text-sm text-slate-500">
-                      Chọn hồ sơ bản thân hoặc người thân đã được liên kết với
-                      tài khoản.
+                      {isWalkIn
+                        ? "Tra cứu hồ sơ bằng SĐT hoặc CCCD, hoặc tạo hồ sơ bệnh nhân vãng lai mới."
+                        : "Chọn hồ sơ bản thân hoặc người thân đã được liên kết với tài khoản."}
                     </p>
                   </div>
                   <button
@@ -596,9 +694,44 @@ export default function PatientBooking() {
                     className="inline-flex items-center gap-2 rounded-lg bg-[#004282] px-3 py-2 text-sm font-semibold text-white hover:bg-[#003466]"
                   >
                     <UserPlus size={16} />
-                    {showPatientForm ? "Đóng" : "Thêm thành viên"}
+                    {showPatientForm
+                      ? "Đóng"
+                      : isWalkIn
+                        ? "Tạo hồ sơ mới"
+                        : "Thêm thành viên"}
                   </button>
                 </div>
+
+                {isWalkIn && !showPatientForm && (
+                  <form
+                    onSubmit={searchWalkInPatients}
+                    className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:flex-row"
+                  >
+                    <label className="relative flex-1">
+                      <Search
+                        size={16}
+                        className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+                      />
+                      <input
+                        required
+                        minLength={2}
+                        value={walkInSearch}
+                        onChange={(event) =>
+                          setWalkInSearch(event.target.value)
+                        }
+                        placeholder="Nhập SĐT hoặc CCCD..."
+                        className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm"
+                      />
+                    </label>
+                    <button
+                      type="submit"
+                      disabled={searchingPatients}
+                      className="rounded-lg bg-[#004282] px-4 py-2 text-sm font-semibold text-white hover:bg-[#003466] disabled:opacity-60"
+                    >
+                      {searchingPatients ? "Đang tìm..." : "Tra cứu"}
+                    </button>
+                  </form>
+                )}
 
                 {loadingPatients ? (
                   <p className="rounded-lg bg-slate-50 p-4 text-sm text-slate-500">
@@ -633,7 +766,11 @@ export default function PatientBooking() {
                                 : "bg-slate-100 text-slate-500"
                             }`}
                           >
-                            {selected ? <Check size={17} /> : <UserRound size={17} />}
+                            {selected ? (
+                              <Check size={17} />
+                            ) : (
+                              <UserRound size={17} />
+                            )}
                           </span>
                           <span className="min-w-0 flex-1">
                             <span className="font-semibold text-slate-900">
@@ -652,6 +789,11 @@ export default function PatientBooking() {
                         </button>
                       );
                     })}
+                  </div>
+                ) : isWalkIn && !patients.length ? (
+                  <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+                    Nhập SĐT hoặc CCCD để tra cứu hồ sơ, hoặc tạo hồ sơ bệnh
+                    nhân vãng lai mới.
                   </div>
                 ) : (
                   <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
@@ -680,6 +822,25 @@ export default function PatientBooking() {
                         className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2"
                       />
                     </label>
+                    {isWalkIn && (
+                      <label className="text-sm font-medium text-slate-700">
+                        Số điện thoại *
+                        <input
+                          required
+                          pattern="[0-9]{9,11}"
+                          inputMode="tel"
+                          maxLength={11}
+                          value={patientForm.phone}
+                          onChange={(event) =>
+                            setPatientForm({
+                              ...patientForm,
+                              phone: event.target.value,
+                            })
+                          }
+                          className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2"
+                        />
+                      </label>
+                    )}
                     <label className="text-sm font-medium text-slate-700">
                       Ngày sinh *
                       <input
@@ -714,9 +875,10 @@ export default function PatientBooking() {
                       </select>
                     </label>
                     <label className="text-sm font-medium text-slate-700">
-                      Địa chỉ
+                      Địa chỉ *
                       <input
                         maxLength={500}
+                        required
                         value={patientForm.address}
                         onChange={(event) =>
                           setPatientForm({
@@ -728,28 +890,19 @@ export default function PatientBooking() {
                       />
                     </label>
                     <label className="text-sm font-medium text-slate-700">
-                      CCCD/VNeID
+                      CCCD/VNeID *
                       <input
-                        maxLength={20}
+                        required
+                        inputMode="numeric"
+                        pattern="[0-9]{12}"
+                        minLength={12}
+                        maxLength={12}
+                        title="CCCD phải gồm đúng 12 chữ số"
                         value={patientForm.identity_card}
                         onChange={(event) =>
                           setPatientForm({
                             ...patientForm,
                             identity_card: event.target.value,
-                          })
-                        }
-                        className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2"
-                      />
-                    </label>
-                    <label className="text-sm font-medium text-slate-700">
-                      Mã BHYT
-                      <input
-                        maxLength={20}
-                        value={patientForm.insurance_number}
-                        onChange={(event) =>
-                          setPatientForm({
-                            ...patientForm,
-                            insurance_number: event.target.value,
                           })
                         }
                         className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2"
@@ -792,41 +945,48 @@ export default function PatientBooking() {
                     Hình thức đặt lịch
                   </h3>
                   <div className="grid gap-3 md:grid-cols-3">
-                    {bookingMethods.map(({ id, label, description, icon: Icon }) => {
-                      const active = method === id;
-                      return (
-                        <button
-                          key={id}
-                          type="button"
-                          aria-pressed={active}
-                          onClick={() => selectMethod(id)}
-                          className={`rounded-xl border p-4 text-left transition ${
-                            active
-                              ? "border-[#004282] bg-blue-50/60 ring-1 ring-[#004282]"
-                              : "border-slate-200 hover:border-blue-300 hover:bg-slate-50"
-                          }`}
-                        >
-                          <span className="flex items-center justify-between gap-2">
-                            <span className="flex items-center gap-2 font-semibold text-slate-900">
-                              <span
-                                className={`rounded-lg p-2 ${
-                                  active
-                                    ? "bg-[#004282] text-white"
-                                    : "bg-blue-50 text-[#004282]"
-                                }`}
-                              >
-                                <Icon size={17} />
+                    {bookingMethods.map(
+                      ({ id, label, description, icon: Icon }) => {
+                        const active = method === id;
+                        return (
+                          <button
+                            key={id}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => selectMethod(id)}
+                            className={`rounded-xl border p-4 text-left transition ${
+                              active
+                                ? "border-[#004282] bg-blue-50/60 ring-1 ring-[#004282]"
+                                : "border-slate-200 hover:border-blue-300 hover:bg-slate-50"
+                            }`}
+                          >
+                            <span className="flex items-center justify-between gap-2">
+                              <span className="flex items-center gap-2 font-semibold text-slate-900">
+                                <span
+                                  className={`rounded-lg p-2 ${
+                                    active
+                                      ? "bg-[#004282] text-white"
+                                      : "bg-blue-50 text-[#004282]"
+                                  }`}
+                                >
+                                  <Icon size={17} />
+                                </span>
+                                {label}
                               </span>
-                              {label}
+                              {active && (
+                                <CheckCircle2
+                                  size={17}
+                                  className="text-[#004282]"
+                                />
+                              )}
                             </span>
-                            {active && <CheckCircle2 size={17} className="text-[#004282]" />}
-                          </span>
-                          <span className="mt-2 block text-xs text-slate-500">
-                            {description}
-                          </span>
-                        </button>
-                      );
-                    })}
+                            <span className="mt-2 block text-xs text-slate-500">
+                              {description}
+                            </span>
+                          </button>
+                        );
+                      },
+                    )}
                   </div>
                 </div>
 
@@ -873,8 +1033,7 @@ export default function PatientBooking() {
                               : method === "doctor"
                                 ? option.doctor_id
                                 : option.room_id;
-                          const active =
-                            String(optionId) === selectedOptionId;
+                          const active = String(optionId) === selectedOptionId;
                           return (
                             <button
                               key={optionId}
@@ -903,7 +1062,10 @@ export default function PatientBooking() {
                                       : option.room_name}
                                 </span>
                                 {active ? (
-                                  <Check size={16} className="shrink-0 text-[#004282]" />
+                                  <Check
+                                    size={16}
+                                    className="shrink-0 text-[#004282]"
+                                  />
                                 ) : (
                                   <ArrowRight
                                     size={15}
@@ -1048,7 +1210,10 @@ export default function PatientBooking() {
                     </div>
                   ) : !availability.length ? (
                     <div className="rounded-xl border border-dashed border-slate-300 p-8 text-center">
-                      <CalendarDays className="mx-auto text-slate-400" size={24} />
+                      <CalendarDays
+                        className="mx-auto text-slate-400"
+                        size={24}
+                      />
                       <p className="mt-2 text-sm font-medium text-slate-700">
                         Chưa có ca khám trong ngày này
                       </p>
@@ -1107,10 +1272,31 @@ export default function PatientBooking() {
                                 );
                                 if (!periodShifts.length) return null;
                                 const slots = periodShifts.flatMap((shift) =>
-                                  (shift.available_slots || []).map((time) => ({
-                                    ...shift,
-                                    time,
-                                  })),
+                                  (shift.available_slots || [])
+                                    .map((slot) => ({
+                                      ...shift,
+                                      time:
+                                        typeof slot === "string"
+                                          ? slot
+                                          : slot.time,
+                                      remaining:
+                                        typeof slot === "string"
+                                          ? null
+                                          : slot.remaining,
+                                      predicted_queue_number:
+                                        typeof slot === "string"
+                                          ? null
+                                          : slot.predicted_queue_number,
+                                      is_past:
+                                        typeof slot === "string"
+                                          ? false
+                                          : Boolean(slot.is_past || slot.disabled),
+                                    }))
+                                    .filter(
+                                      (slot) =>
+                                        slot.remaining === null ||
+                                        Number(slot.remaining) > 0,
+                                    ),
                                 );
                                 return (
                                   <div key={period}>
@@ -1126,6 +1312,9 @@ export default function PatientBooking() {
                                     {slots.length ? (
                                       <div className="flex flex-wrap gap-2">
                                         {slots.map((slot) => {
+                                          const past =
+                                            slot.is_past ||
+                                            isPastSlot(appointmentDate, slot.time);
                                           const active =
                                             selectedSlot?.doctor_id ===
                                               slot.doctor_id &&
@@ -1137,18 +1326,31 @@ export default function PatientBooking() {
                                               key={`${slot.shift_id}:${slot.time}`}
                                               type="button"
                                               aria-pressed={active}
+                                              aria-disabled={past}
+                                              disabled={past}
                                               onClick={() => {
+                                                if (past) return;
                                                 setSelectedSlot(slot);
                                                 setError("");
                                                 setSuccess("");
                                               }}
-                                              className={`min-w-[76px] rounded-lg border px-3 py-2 text-sm font-semibold transition ${
-                                                active
+                                              className={`min-h-[44px] min-w-[76px] rounded-lg border px-3 py-2 text-sm font-semibold transition ${
+                                                past
+                                                  ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400"
+                                                  : active
                                                   ? "border-[#004282] bg-[#004282] text-white"
                                                   : "border-slate-200 text-slate-700 hover:border-blue-400 hover:bg-blue-50"
                                               }`}
                                             >
-                                              {formatTime(slot.time)}
+                                              <span>
+                                                {formatTime(slot.time)}
+                                              </span>
+                                              {slot.remaining && (
+                                                <span className="block text-[10px] font-medium opacity-80">
+                                                  Còn {slot.remaining} · STT #
+                                                  {slot.predicted_queue_number}
+                                                </span>
+                                              )}
                                             </button>
                                           );
                                         })}
@@ -1183,8 +1385,8 @@ export default function PatientBooking() {
                     </h2>
                   </div>
                   <p className="mt-1 pl-8 text-sm text-slate-500">
-                    Mô tả ngắn tình trạng sức khỏe để bác sĩ chuẩn bị trước
-                    buổi khám.
+                    Mô tả ngắn tình trạng sức khỏe để bác sĩ chuẩn bị trước buổi
+                    khám.
                   </p>
                 </div>
 
@@ -1359,9 +1561,7 @@ export default function PatientBooking() {
                   Ngày khám
                 </dt>
                 <dd className="font-semibold text-slate-800">
-                  {selectedSlot
-                    ? formatDate(appointmentDate)
-                    : "Chưa chọn"}
+                  {selectedSlot ? formatDate(appointmentDate) : "Chưa chọn"}
                 </dd>
               </div>
               <div className="flex gap-3 py-3 text-sm">
@@ -1380,9 +1580,9 @@ export default function PatientBooking() {
                 </dt>
                 <dd className="font-semibold text-emerald-700">
                   {selectedSlot?.consultation_fee != null
-                    ? `${Number(
-                        selectedSlot.consultation_fee,
-                      ).toLocaleString("vi-VN")}đ`
+                    ? `${Number(selectedSlot.consultation_fee).toLocaleString(
+                        "vi-VN",
+                      )}đ`
                     : "Chưa có dữ liệu"}
                 </dd>
               </div>
@@ -1413,8 +1613,8 @@ export default function PatientBooking() {
                 buổi khám.
               </li>
               <li>
-                Khung giờ được xác nhận sau khi hệ thống ghi nhận đặt lịch
-                thành công.
+                Khung giờ được xác nhận sau khi hệ thống ghi nhận đặt lịch thành
+                công.
               </li>
             </ul>
           </section>

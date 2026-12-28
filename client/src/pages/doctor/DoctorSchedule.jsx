@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  ArrowLeftRight,
   Calendar as CalendarIcon,
   CalendarOff,
   ChevronLeft,
@@ -8,6 +9,7 @@ import {
   DoorOpen,
   RefreshCw,
   StickyNote,
+  Send,
   Trash2,
   User,
   X,
@@ -22,6 +24,7 @@ import {
   readLeaveRequests,
 } from "../../utils/leaveRequests";
 import {
+  addDaysYmd,
   WEEKDAYS_MON_FIRST,
   buildMonthGrid,
   getShiftBadgeStyle,
@@ -46,6 +49,25 @@ const formatTime = (value) => (value ? String(value).slice(0, 5) : "");
 const getError = (err, fallback) =>
   err.response?.data?.message || err.message || fallback;
 
+const SHIFT_CHANGE_STATUS_META = {
+  PENDING: {
+    label: "Chờ duyệt",
+    badge: "border-amber-200 bg-amber-50 text-amber-800",
+  },
+  APPROVED: {
+    label: "Đã duyệt",
+    badge: "border-emerald-200 bg-emerald-50 text-emerald-800",
+  },
+  REJECTED: {
+    label: "Đã từ chối",
+    badge: "border-rose-200 bg-rose-50 text-rose-800",
+  },
+  CANCELLED: {
+    label: "Đã hủy",
+    badge: "border-slate-200 bg-slate-50 text-slate-600",
+  },
+};
+
 export default function DoctorSchedule() {
   const { user } = useAuth();
 
@@ -58,6 +80,13 @@ export default function DoctorSchedule() {
   const [noteModal, setNoteModal] = useState(null); // { ymd, text }
   const [leaveRequests, setLeaveRequests] = useState(readLeaveRequests);
   const [leavePrefillShift, setLeavePrefillShift] = useState(null);
+  const [shiftChangeRequests, setShiftChangeRequests] = useState([]);
+  const [shiftChangeLoading, setShiftChangeLoading] = useState(false);
+  const [shiftChangeListOpen, setShiftChangeListOpen] = useState(false);
+  const [shiftChangeStatusFilter, setShiftChangeStatusFilter] = useState("ALL");
+  const [shiftChangeModal, setShiftChangeModal] = useState(null);
+  const [shiftChangeBusy, setShiftChangeBusy] = useState(false);
+  const [shiftChangeFormError, setShiftChangeFormError] = useState("");
 
   const [currentMonth, setCurrentMonth] = useState(() => {
     const now = new Date();
@@ -83,13 +112,32 @@ export default function DoctorSchedule() {
     }
   }, []);
 
+  const loadShiftChangeRequests = useCallback(async () => {
+    setShiftChangeLoading(true);
+    try {
+      const res = await api.get("/doctor/shift-change-requests", {
+        params: { page: 1, limit: 100 },
+      });
+      if (!res.data?.success || !Array.isArray(res.data?.data)) {
+        throw new Error(res.data?.message || "Dữ liệu yêu cầu đổi ca không hợp lệ.");
+      }
+      setShiftChangeRequests(res.data.data);
+    } catch (err) {
+      setShiftChangeRequests([]);
+      setError(getError(err, "Không thể tải yêu cầu đổi ca."));
+    } finally {
+      setShiftChangeLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     if (user?.role === "PARACLINICAL" || user?.role === "LAB_TECH") return;
     const timer = setTimeout(() => {
       loadSchedules();
+      loadShiftChangeRequests();
     }, 0);
     return () => clearTimeout(timer);
-  }, [loadSchedules, user?.role]);
+  }, [loadSchedules, loadShiftChangeRequests, user?.role]);
 
   const monthCells = useMemo(
     () => buildMonthGrid(currentMonth.year, currentMonth.monthIndex0),
@@ -114,6 +162,42 @@ export default function DoctorSchedule() {
   const monthShiftCount = useMemo(
     () => schedules.filter((item) => formatDate(item.work_date).startsWith(monthPrefix)).length,
     [schedules, monthPrefix]
+  );
+
+  const shiftOptions = useMemo(() => {
+    const map = new Map();
+    for (const item of schedules) {
+      if (!map.has(item.shift_id)) {
+        map.set(item.shift_id, item);
+      }
+    }
+    return [...map.values()];
+  }, [schedules]);
+
+  const roomOptions = useMemo(() => {
+    const map = new Map();
+    for (const item of schedules) {
+      if (!map.has(item.room_id)) {
+        map.set(item.room_id, item);
+      }
+    }
+    return [...map.values()];
+  }, [schedules]);
+
+  const filteredShiftChangeRequests = useMemo(
+    () =>
+      shiftChangeStatusFilter === "ALL"
+        ? shiftChangeRequests
+        : shiftChangeRequests.filter(
+            (item) => item.status === shiftChangeStatusFilter
+          ),
+    [shiftChangeRequests, shiftChangeStatusFilter]
+  );
+
+  const pendingShiftChangeCount = useMemo(
+    () =>
+      shiftChangeRequests.filter((item) => item.status === "PENDING").length,
+    [shiftChangeRequests]
   );
 
   if (user?.role === "PARACLINICAL" || user?.role === "LAB_TECH") {
@@ -185,6 +269,96 @@ export default function DoctorSchedule() {
     setNotice(`Đã xóa ghi chú ngày ${noteModal.ymd}.`);
   };
 
+  const openShiftChangeModal = (currentShift) => {
+    setShiftChangeFormError("");
+    setShiftChangeModal({
+      currentShift,
+      mode: "DESIRED",
+      desired_work_date: addDaysYmd(getTodayYmd(), 1),
+      desired_shift_id: String(currentShift.shift_id),
+      desired_room_id: String(currentShift.room_id),
+      target_staff_shift_id: "",
+      reason: "",
+    });
+    setSelectedShift(null);
+  };
+
+  const handleSubmitShiftChange = async (e) => {
+    e.preventDefault();
+    if (!shiftChangeModal || shiftChangeBusy) return;
+
+    const reason = shiftChangeModal.reason.trim();
+    if (!reason) {
+      setShiftChangeFormError("Vui lòng nhập lý do yêu cầu đổi ca.");
+      return;
+    }
+
+    const payload = {
+      current_staff_shift_id: shiftChangeModal.currentShift.staff_shift_id,
+      reason,
+    };
+
+    if (shiftChangeModal.mode === "SWAP") {
+      if (!/^[1-9]\d*$/.test(shiftChangeModal.target_staff_shift_id)) {
+        setShiftChangeFormError("Vui lòng nhập mã ca của bác sĩ muốn đổi chéo.");
+        return;
+      }
+      payload.target_staff_shift_id = Number(
+        shiftChangeModal.target_staff_shift_id
+      );
+    } else {
+      if (!shiftChangeModal.desired_work_date) {
+        setShiftChangeFormError("Vui lòng chọn ngày ca mong muốn.");
+        return;
+      }
+      if (!shiftChangeModal.desired_shift_id) {
+        setShiftChangeFormError("Vui lòng chọn ca mong muốn.");
+        return;
+      }
+      payload.desired_work_date = shiftChangeModal.desired_work_date;
+      payload.desired_shift_id = Number(shiftChangeModal.desired_shift_id);
+      if (shiftChangeModal.desired_room_id) {
+        payload.desired_room_id = Number(shiftChangeModal.desired_room_id);
+      }
+    }
+
+    setShiftChangeBusy(true);
+    setShiftChangeFormError("");
+    try {
+      const res = await api.post("/doctor/shift-change-requests", payload);
+      if (!res.data?.success) {
+        throw new Error(res.data?.message || "Không thể gửi yêu cầu đổi ca.");
+      }
+      setShiftChangeModal(null);
+      setNotice("Đã gửi yêu cầu đổi ca, đang chờ Admin duyệt.");
+      await loadShiftChangeRequests();
+    } catch (err) {
+      setShiftChangeFormError(getError(err, "Không thể gửi yêu cầu đổi ca."));
+    } finally {
+      setShiftChangeBusy(false);
+    }
+  };
+
+  const handleCancelShiftChange = async (requestId) => {
+    if (!window.confirm(`Hủy yêu cầu đổi ca #${requestId}?`)) return;
+    setShiftChangeBusy(true);
+    setError("");
+    try {
+      const res = await api.patch(
+        `/doctor/shift-change-requests/${requestId}/cancel`
+      );
+      if (!res.data?.success) {
+        throw new Error(res.data?.message || "Không thể hủy yêu cầu.");
+      }
+      setNotice(`Đã hủy yêu cầu đổi ca #${requestId}.`);
+      await loadShiftChangeRequests();
+    } catch (err) {
+      setError(getError(err, "Không thể hủy yêu cầu đổi ca."));
+    } finally {
+      setShiftChangeBusy(false);
+    }
+  };
+
   return (
     <div className="mx-auto max-w-7xl space-y-5">
       {/* Header */}
@@ -199,6 +373,19 @@ export default function DoctorSchedule() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShiftChangeListOpen(true)}
+            className="flex items-center gap-1.5 rounded-lg border border-[#004282] bg-white px-3.5 py-2 text-sm font-semibold text-[#004282] hover:bg-blue-50"
+          >
+            <ArrowLeftRight size={15} />
+            Yêu cầu đổi ca
+            {pendingShiftChangeCount > 0 && (
+              <span className="rounded-full bg-amber-500 px-1.5 py-0.2 text-[10px] font-bold text-white">
+                {pendingShiftChangeCount}
+              </span>
+            )}
+          </button>
           <button
             type="button"
             onClick={loadSchedules}
@@ -447,16 +634,25 @@ export default function DoctorSchedule() {
               </div>
               <div className="pt-2 flex items-center justify-between gap-2">
                 {!isShiftPastOrToday(selectedShift.work_date) ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setLeavePrefillShift(selectedShift);
-                      setSelectedShift(null);
-                    }}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100"
-                  >
-                    <CalendarOff size={14} /> Xin nghỉ ca này
-                  </button>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => openShiftChangeModal(selectedShift)}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3.5 py-2 text-xs font-semibold text-[#004282] hover:bg-blue-100"
+                    >
+                      <ArrowLeftRight size={14} /> Yêu cầu đổi ca
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLeavePrefillShift(selectedShift);
+                        setSelectedShift(null);
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                    >
+                      <CalendarOff size={14} /> Xin nghỉ ca này
+                    </button>
+                  </div>
                 ) : (
                   <span className="text-xs text-slate-400">
                     Ca đã qua / hôm nay
@@ -482,6 +678,321 @@ export default function DoctorSchedule() {
         onClearExternalOpen={() => setLeavePrefillShift(null)}
         onLeaveListChange={setLeaveRequests}
       />
+
+      {/* Shift change request list */}
+      {shiftChangeListOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4">
+          <div className="w-full max-w-4xl rounded-2xl bg-white shadow-xl">
+            <div className="flex items-center justify-between rounded-t-2xl bg-[#004282] p-4 text-white">
+              <h2 className="font-bold flex items-center gap-2">
+                <ArrowLeftRight size={18} />
+                Yêu cầu đổi ca của tôi
+              </h2>
+              <button type="button" onClick={() => setShiftChangeListOpen(false)}>
+                <X size={20} />
+              </button>
+            </div>
+
+            <div className="space-y-4 p-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap gap-2">
+                  {["ALL", "PENDING", "APPROVED", "REJECTED", "CANCELLED"].map(
+                    (status) => (
+                      <button
+                        key={status}
+                        type="button"
+                        onClick={() => setShiftChangeStatusFilter(status)}
+                        className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${
+                          shiftChangeStatusFilter === status
+                            ? "bg-[#004282] text-white"
+                            : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                        }`}
+                      >
+                        {status === "ALL"
+                          ? "Tất cả"
+                          : SHIFT_CHANGE_STATUS_META[status]?.label}
+                      </button>
+                    )
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={loadShiftChangeRequests}
+                  disabled={shiftChangeLoading}
+                  className="flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                >
+                  <RefreshCw size={13} /> Làm mới
+                </button>
+              </div>
+
+              {shiftChangeLoading ? (
+                <div className="py-10 text-center text-sm text-slate-500">
+                  Đang tải yêu cầu...
+                </div>
+              ) : filteredShiftChangeRequests.length === 0 ? (
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-8 text-center text-sm text-slate-500">
+                  Chưa có yêu cầu đổi ca trong mục này.
+                </div>
+              ) : (
+                <div className="max-h-[60vh] space-y-3 overflow-y-auto">
+                  {filteredShiftChangeRequests.map((item) => {
+                    const statusMeta =
+                      SHIFT_CHANGE_STATUS_META[item.status] ||
+                      SHIFT_CHANGE_STATUS_META.PENDING;
+                    return (
+                      <div
+                        key={item.request_id}
+                        className="rounded-xl border border-slate-200 p-4"
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div>
+                            <div className="font-semibold text-slate-800">
+                              Yêu cầu #{item.request_id}
+                            </div>
+                            <div className="mt-1 text-xs text-slate-500">
+                              Ca hiện tại: {formatDate(item.current_work_date)} •{" "}
+                              {item.current_shift_name} • {item.current_room_name}
+                            </div>
+                          </div>
+                          <span
+                            className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${statusMeta.badge}`}
+                          >
+                            {statusMeta.label}
+                          </span>
+                        </div>
+
+                        <div className="mt-3 rounded-lg bg-slate-50 p-3 text-xs text-slate-600">
+                          {item.target_staff_shift_id ? (
+                            <p>
+                              Đổi chéo với <strong>{item.target_doctor_name}</strong>:{" "}
+                              {formatDate(item.target_work_date)} •{" "}
+                              {item.target_shift_name} • {item.target_room_name}
+                            </p>
+                          ) : (
+                            <p>
+                              Mong muốn: {formatDate(item.desired_work_date)} •{" "}
+                              {item.desired_shift_name} •{" "}
+                              {item.desired_room_name || "Giữ phòng hiện tại"}
+                            </p>
+                          )}
+                          <p className="mt-1">Lý do: {item.reason}</p>
+                          {item.admin_note && (
+                            <p className="mt-1 italic text-slate-500">
+                              Ghi chú Admin: {item.admin_note}
+                            </p>
+                          )}
+                        </div>
+
+                        {item.status === "PENDING" && (
+                          <div className="mt-3 text-right">
+                            <button
+                              type="button"
+                              disabled={shiftChangeBusy}
+                              onClick={() =>
+                                handleCancelShiftChange(item.request_id)
+                              }
+                              className="inline-flex items-center gap-1 rounded-lg border border-rose-200 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50"
+                            >
+                              <Trash2 size={13} /> Hủy yêu cầu
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Create shift change request */}
+      {shiftChangeModal && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/60 p-4">
+          <div className="w-full max-w-lg rounded-2xl bg-white shadow-xl">
+            <div className="flex items-center justify-between rounded-t-2xl bg-[#004282] p-4 text-white">
+              <h2 className="font-bold flex items-center gap-2">
+                <ArrowLeftRight size={18} />
+                Yêu cầu đổi ca
+              </h2>
+              <button
+                type="button"
+                disabled={shiftChangeBusy}
+                onClick={() => setShiftChangeModal(null)}
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <form
+              onSubmit={handleSubmitShiftChange}
+              className="space-y-4 p-5 text-sm"
+            >
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">
+                Ca hiện tại: <strong>{formatDate(shiftChangeModal.currentShift.work_date)}</strong>{" "}
+                • {shiftChangeModal.currentShift.shift_name} •{" "}
+                {shiftChangeModal.currentShift.room_name}
+              </div>
+
+              {shiftChangeFormError && (
+                <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-red-700">
+                  {shiftChangeFormError}
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setShiftChangeModal((prev) => ({ ...prev, mode: "DESIRED" }))
+                  }
+                  className={`rounded-lg border px-3 py-2 text-xs font-semibold ${
+                    shiftChangeModal.mode === "DESIRED"
+                      ? "border-[#004282] bg-[#004282] text-white"
+                      : "border-slate-300 text-slate-700"
+                  }`}
+                >
+                  Chuyển sang ngày/ca
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setShiftChangeModal((prev) => ({ ...prev, mode: "SWAP" }))
+                  }
+                  className={`rounded-lg border px-3 py-2 text-xs font-semibold ${
+                    shiftChangeModal.mode === "SWAP"
+                      ? "border-[#004282] bg-[#004282] text-white"
+                      : "border-slate-300 text-slate-700"
+                  }`}
+                >
+                  Đổi chéo ca
+                </button>
+              </div>
+
+              {shiftChangeModal.mode === "DESIRED" ? (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="block font-medium text-slate-700">
+                    Ngày mong muốn *
+                    <input
+                      required
+                      type="date"
+                      min={addDaysYmd(getTodayYmd(), 1)}
+                      value={shiftChangeModal.desired_work_date}
+                      onChange={(e) =>
+                        setShiftChangeModal((prev) => ({
+                          ...prev,
+                          desired_work_date: e.target.value,
+                        }))
+                      }
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"
+                    />
+                  </label>
+                  <label className="block font-medium text-slate-700">
+                    Ca mong muốn *
+                    <select
+                      required
+                      value={shiftChangeModal.desired_shift_id}
+                      onChange={(e) =>
+                        setShiftChangeModal((prev) => ({
+                          ...prev,
+                          desired_shift_id: e.target.value,
+                        }))
+                      }
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"
+                    >
+                      {shiftOptions.map((item) => (
+                        <option key={item.shift_id} value={item.shift_id}>
+                          {item.shift_name} ({formatTime(item.start_time)}–
+                          {formatTime(item.end_time)})
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="block font-medium text-slate-700 sm:col-span-2">
+                    Phòng mong muốn
+                    <select
+                      value={shiftChangeModal.desired_room_id}
+                      onChange={(e) =>
+                        setShiftChangeModal((prev) => ({
+                          ...prev,
+                          desired_room_id: e.target.value,
+                        }))
+                      }
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"
+                    >
+                      {roomOptions.map((item) => (
+                        <option key={item.room_id} value={item.room_id}>
+                          {item.room_number
+                            ? `${item.room_number} — ${item.room_name}`
+                            : item.room_name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+              ) : (
+                <label className="block font-medium text-slate-700">
+                  Mã ca của bác sĩ muốn đổi chéo *
+                  <input
+                    required
+                    type="number"
+                    min="1"
+                    value={shiftChangeModal.target_staff_shift_id}
+                    onChange={(e) =>
+                      setShiftChangeModal((prev) => ({
+                        ...prev,
+                        target_staff_shift_id: e.target.value,
+                      }))
+                    }
+                    placeholder="Ví dụ: 55"
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"
+                  />
+                  <span className="mt-1 block text-xs font-normal text-slate-500">
+                    Mã ca được lấy từ lịch phân ca của bác sĩ đối tác.
+                  </span>
+                </label>
+              )}
+
+              <label className="block font-medium text-slate-700">
+                Lý do *
+                <textarea
+                  required
+                  rows={3}
+                  value={shiftChangeModal.reason}
+                  onChange={(e) =>
+                    setShiftChangeModal((prev) => ({
+                      ...prev,
+                      reason: e.target.value,
+                    }))
+                  }
+                  placeholder="Nhập lý do cần đổi ca..."
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"
+                />
+              </label>
+
+              <div className="flex justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  disabled={shiftChangeBusy}
+                  onClick={() => setShiftChangeModal(null)}
+                  className="rounded-lg border px-4 py-2 hover:bg-slate-50"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  disabled={shiftChangeBusy}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#004282] px-4 py-2 font-semibold text-white hover:bg-[#003366] disabled:opacity-50"
+                >
+                  <Send size={15} />
+                  {shiftChangeBusy ? "Đang gửi..." : "Gửi yêu cầu"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Daily Note Modal */}
       {noteModal && (
@@ -513,7 +1024,7 @@ export default function DoctorSchedule() {
                 />
               </label>
               <p className="text-[11px] text-slate-400">
-                Ghi chú ngày được lưu cục bộ trên trình duyệt hiện tại (áp dụng cho cả ngày quá khứ, hôm nay và tương lai).
+                Ghi chú ngày được lưu riêng trên trình duyệt hiện tại và áp dụng cho cả ngày quá khứ, hôm nay và tương lai.
               </p>
               <div className="flex items-center justify-between pt-1">
                 <div>

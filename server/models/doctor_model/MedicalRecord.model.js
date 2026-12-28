@@ -1,447 +1,423 @@
-const db = require("../../config/db.config.js");
-const { logAudit } = require("../../utils/auditLog");
+const db = require('../../config/db.config.js');
 
-const VALID_DISPOSITIONS = [
-  "OUTPATIENT",
-  "PROCEDURE",
-  "ADMIT",
-  "TRANSFER",
-  "FOLLOW_UP",
-  "NO_DISEASE",
-];
+const createMedicalRecordError = (code, message) => {
+    const error = new Error(message);
+    error.code = code;
+    return error;
+};
 
-const parseJsonSafe = (val) => {
-  if (typeof val !== "string") return val;
-  try {
-    return JSON.parse(val);
-  } catch {
-    return val;
-  }
+const assertRequiredText = (value, fieldName) => {
+    if (typeof value !== "string" || !value.trim()) {
+        throw createMedicalRecordError(
+            "VALIDATION_ERROR",
+            `Thiếu trường bắt buộc: ${fieldName}`,
+        );
+    }
+};
+
+const assertPositiveInteger = (value, fieldName) => {
+    if (!Number.isInteger(Number(value)) || Number(value) <= 0) {
+        throw createMedicalRecordError(
+            "VALIDATION_ERROR",
+            `Thiếu hoặc sai trường bắt buộc: ${fieldName}`,
+        );
+    }
+};
+
+const assertRequiredVitalSigns = (vitalSigns) => {
+    const requiredKeys = [
+        "bpSystolic",
+        "bpDiastolic",
+        "heartRate",
+        "temperature",
+        "spo2",
+        "weight",
+        "height",
+    ];
+    if (!vitalSigns || typeof vitalSigns !== "object" || Array.isArray(vitalSigns)) {
+        throw createMedicalRecordError(
+            "VALIDATION_ERROR",
+            "Thiếu dấu hiệu sinh tồn bắt buộc.",
+        );
+    }
+    const missingKey = requiredKeys.find((key) => {
+        const value = vitalSigns[key];
+        return value === null || value === undefined || value === "" ||
+            typeof value !== "number" || !Number.isFinite(value);
+    });
+    if (missingKey) {
+        throw createMedicalRecordError(
+            "VALIDATION_ERROR",
+            `Thiếu dấu hiệu sinh tồn bắt buộc: ${missingKey}`,
+        );
+    }
+};
+
+const assertAppointmentCanSave = async (connection, appointmentId, currentUserId, patientId = null) => {
+    const [appointments] = await connection.query(
+        `SELECT a.status, a.patient_id, s.staff_id, s.user_id
+         FROM appointments a
+         LEFT JOIN staff s ON s.staff_id = a.doctor_id
+         WHERE a.appointment_id = ?
+         FOR UPDATE`,
+        [appointmentId],
+    );
+    const appointment = appointments[0];
+    if (!appointment) {
+        throw createMedicalRecordError(
+            "APPOINTMENT_NOT_FOUND",
+            "Không tìm thấy lịch hẹn.",
+        );
+    }
+    if (!appointment.user_id || Number(appointment.user_id) !== Number(currentUserId)) {
+        throw createMedicalRecordError(
+            "FORBIDDEN_MEDICAL_RECORD",
+            "Không tìm thấy lịch hẹn thuộc bác sĩ hiện tại.",
+        );
+    }
+    if (patientId !== null && Number(appointment.patient_id) !== Number(patientId)) {
+        throw createMedicalRecordError(
+            "PATIENT_NOT_MATCH_APPOINTMENT",
+            "Bệnh nhân không thuộc cuộc hẹn đã cung cấp.",
+        );
+    }
+    if (["COMPLETED", "CANCELLED"].includes(appointment.status)) {
+        throw createMedicalRecordError(
+            "APPOINTMENT_CLOSED",
+            "Không thể lưu bệnh án khi lịch hẹn đã hoàn tất hoặc đã bị hủy.",
+        );
+    }
+    return { status: appointment.status, staffId: appointment.staff_id };
+};
+
+const markAppointmentInProgress = async (connection, appointmentId, status) => {
+    if (status === "PENDING") {
+        await connection.query(
+            `UPDATE appointments
+             SET status = 'IN_PROGRESS'
+             WHERE appointment_id = ? AND status = 'PENDING'`,
+            [appointmentId],
+        );
+    }
 };
 
 const MedicalRecordModel = {
-  VALID_DISPOSITIONS,
-
-  create: async ({
-    appointment_id,
-    patient_id,
-    doctor_id,
-    user_id,
-    symptoms,
-    preliminary_diagnosis,
-    diagnosis_icd10,
-    secondary_icd10,
-    notes,
-    patient_notes,
-    vital_signs,
-    disposition,
-    follow_up_date,
-    follow_up_note,
-    transfer_destination,
-    transfer_reason,
-    allergies,
-    medical_history,
-  }) => {
-    const connection = await db.getConnection();
-    try {
-      await connection.beginTransaction();
-
-      const [apts] = await connection.query(
-        `SELECT appointment_id, patient_id, doctor_id FROM appointments
-         WHERE appointment_id = ? AND doctor_id = ? LIMIT 1`,
-        [appointment_id, doctor_id],
-      );
-      if (!apts.length) {
-        const err = new Error("Lượt khám không tồn tại hoặc không thuộc bác sĩ hiện tại");
-        err.status = 403;
-        throw err;
-      }
-
-      const actualPatientId = apts[0].patient_id;
-      const [result] = await connection.query(
-        `INSERT INTO medical_records
-          (appointment_id, patient_id, doctor_id, symptoms, preliminary_diagnosis,
-           diagnosis_icd10, secondary_icd10, notes, patient_notes, vital_signs,
-           disposition, follow_up_date, follow_up_note, transfer_destination, transfer_reason)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          appointment_id,
-          patient_id || actualPatientId,
-          doctor_id,
-          symptoms ?? null,
-          preliminary_diagnosis ?? null,
-          diagnosis_icd10 ?? null,
-          secondary_icd10 ?? null,
-          notes ?? null,
-          patient_notes ?? null,
-          vital_signs == null ? null : JSON.stringify(vital_signs),
-          disposition ?? null,
-          follow_up_date ?? null,
-          follow_up_note ?? null,
-          transfer_destination ?? null,
-          transfer_reason ?? null,
-        ],
-      );
-
-      if (allergies !== undefined || medical_history !== undefined) {
-        const pFields = [];
-        const pValues = [];
-        if (allergies !== undefined) {
-          pFields.push("allergies = ?");
-          pValues.push(allergies);
+    create: async ({
+        appointment_id,
+        patient_id,
+        doctor_id,
+        symptoms,
+        preliminary_diagnosis,
+        diagnosis_icd10,
+        exam_notes,
+        diagnosis_details,
+        doctor_advice,
+        notes,
+        patient_notes,
+        vital_signs,
+        currentUserId,
+    }) => {
+        assertPositiveInteger(appointment_id, "appointment_id");
+        assertPositiveInteger(patient_id, "patient_id");
+        assertPositiveInteger(doctor_id, "doctor_id");
+        assertRequiredText(symptoms, "symptoms");
+        assertRequiredText(preliminary_diagnosis, "preliminary_diagnosis");
+        assertRequiredText(diagnosis_icd10, "diagnosis_icd10");
+        assertRequiredText(exam_notes, "exam_notes");
+        if (vital_signs !== undefined && vital_signs !== null &&
+            (typeof vital_signs !== "object" || Array.isArray(vital_signs))) {
+            throw createMedicalRecordError("VALIDATION_ERROR", "vital_signs phải là object JSON");
         }
-        if (medical_history !== undefined) {
-          pFields.push("medical_history = ?");
-          pValues.push(medical_history);
+
+        const connection = await db.getConnection();
+        try {
+            await connection.beginTransaction();
+            const [patients] = await connection.query(
+                `SELECT patient_id
+                 FROM patients
+                 WHERE patient_id = ?
+                 FOR UPDATE`,
+                [patient_id],
+            );
+            if (patients.length === 0) {
+                throw createMedicalRecordError(
+                    "PATIENT_NOT_FOUND",
+                    "Không tìm thấy bệnh nhân với patient_id đã cung cấp.",
+                );
+            }
+
+            const appointmentInfo = await assertAppointmentCanSave(
+                connection,
+                appointment_id,
+                currentUserId,
+                patient_id,
+            );
+
+            const [existingRecords] = await connection.query(
+                `SELECT record_id
+                 FROM medical_records
+                 WHERE appointment_id = ?
+                 FOR UPDATE`,
+                [appointment_id],
+            );
+            if (existingRecords.length > 0) {
+                throw createMedicalRecordError(
+                    "MEDICAL_RECORD_ALREADY_EXISTS",
+                    "Lịch hẹn này đã có bệnh án. Một lịch hẹn chỉ được gắn với một bệnh án.",
+                );
+            }
+
+            const [result] = await connection.query(
+                `INSERT INTO medical_records
+                    (appointment_id, patient_id, doctor_id, symptoms, preliminary_diagnosis,
+                     diagnosis_icd10, exam_notes, diagnosis_details, doctor_advice,
+                     notes, patient_notes, vital_signs)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                [
+                    appointment_id,
+                    patient_id,
+                    appointmentInfo.staffId,
+                    symptoms,
+                    preliminary_diagnosis,
+                    diagnosis_icd10,
+                    exam_notes,
+                    diagnosis_details ?? null,
+                    doctor_advice ?? null,
+                    notes ?? exam_notes,
+                    patient_notes ?? null,
+                    vital_signs == null ? null : JSON.stringify(vital_signs),
+                ],
+            );
+            await markAppointmentInProgress(
+                connection,
+                appointment_id,
+                appointmentInfo.status,
+            );
+            await connection.commit();
+            return result;
+        } catch (error) {
+            await connection.rollback();
+            throw error;
+        } finally {
+            connection.release();
         }
-        pValues.push(actualPatientId);
-        await connection.query(
-          `UPDATE patients SET ${pFields.join(", ")} WHERE patient_id = ?`,
-          pValues,
+    },
+
+    getById: async (record_id) => {
+        const [rows] = await db.query(`SELECT * FROM medical_records WHERE record_id = ?`, [record_id]);
+        return rows[0];
+    },
+
+    getPrintReportById: async (record_id, user_id) => {
+        const [recordRows] = await db.query(
+            `SELECT mr.record_id, mr.appointment_id, mr.patient_id, mr.symptoms,
+                    mr.diagnosis_icd10, mr.notes, mr.patient_notes, mr.vital_signs,
+                    DATE_FORMAT(a.appointment_date, '%Y-%m-%d') AS appointment_date,
+                    p.full_name AS patient_name,
+                    DATE_FORMAT(p.dob, '%Y-%m-%d') AS patient_dob,
+                    p.gender AS patient_gender, u.phone AS patient_phone,
+                    s.full_name AS doctor_name, s.title AS doctor_title
+             FROM medical_records mr
+             JOIN appointments a ON a.appointment_id = mr.appointment_id
+             JOIN patients p ON p.patient_id = mr.patient_id
+             LEFT JOIN users u ON u.user_id = p.user_id
+             JOIN staff s ON s.staff_id = a.doctor_id
+             WHERE mr.record_id = ? AND s.user_id = ?
+             LIMIT 1`,
+            [record_id, user_id],
         );
-      }
+        const record = recordRows[0];
+        if (!record) return null;
 
-      await logAudit(
-        {
-          userId: user_id,
-          action: "CREATE_MEDICAL_RECORD",
-          entityType: "medical_record",
-          entityId: result.insertId,
-          newData: { appointment_id, diagnosis_icd10, disposition },
-        },
-        connection,
-      );
+        if (typeof record.vital_signs === "string") {
+            record.vital_signs = JSON.parse(record.vital_signs);
+        }
 
-      await connection.commit();
-      return result;
-    } catch (error) {
-      await connection.rollback();
-      throw error;
-    } finally {
-      connection.release();
-    }
-  },
+        const [labRequests] = await db.query(
+            `SELECT lr.lab_request_id, lr.test_type, lr.status,
+                    result.result_id, result.result_data, result.attachment_url,
+                    DATE_FORMAT(result.completed_at, '%Y-%m-%d %H:%i:%s') AS completed_at
+             FROM lab_requests lr
+             LEFT JOIN lab_results result ON result.lab_request_id = lr.lab_request_id
+             WHERE lr.record_id = ? AND lr.status <> 'CANCELLED'
+             ORDER BY lr.lab_request_id`,
+            [record_id],
+        );
+        for (const labRequest of labRequests) {
+            if (typeof labRequest.result_data === "string") {
+                labRequest.result_data = JSON.parse(labRequest.result_data);
+            }
+        }
 
-  getById: async (record_id, doctor_id = null) => {
-    const [rows] = await db.query(
-      `SELECT mr.*,
-              DATE_FORMAT(mr.follow_up_date, '%Y-%m-%d') AS follow_up_date,
-              icd.name_vi AS diagnosis_name,
-              p.full_name AS patient_name,
-              p.allergies, p.medical_history,
-              a.status AS appointment_status, a.reason AS appointment_reason
-       FROM medical_records mr
-       JOIN patients p ON p.patient_id = mr.patient_id
-       JOIN appointments a ON a.appointment_id = mr.appointment_id
-       LEFT JOIN icd10_codes icd ON icd.code = mr.diagnosis_icd10
-       WHERE mr.record_id = ?`,
-      [record_id],
-    );
-    const record = rows[0];
-    if (!record) return null;
+        const [prescriptionRows] = await db.query(
+            `SELECT prescription.prescription_id,
+                    DATE_FORMAT(prescription.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+                    detail.detail_id, medicine.name AS medicine_name,
+                    medicine.unit, detail.quantity, detail.dosage, detail.note
+             FROM prescriptions prescription
+             LEFT JOIN prescription_details detail
+               ON detail.prescription_id = prescription.prescription_id
+             LEFT JOIN medicine ON medicine.med_id = detail.med_id
+             WHERE prescription.record_id = ?
+             ORDER BY prescription.prescription_id, detail.detail_id`,
+            [record_id],
+        );
+        const prescriptionMap = new Map();
+        for (const row of prescriptionRows) {
+            let prescription = prescriptionMap.get(row.prescription_id);
+            if (!prescription) {
+                prescription = {
+                    prescription_id: Number(row.prescription_id),
+                    created_at: row.created_at,
+                    details: [],
+                };
+                prescriptionMap.set(row.prescription_id, prescription);
+            }
+            if (row.detail_id) {
+                prescription.details.push({
+                    detail_id: Number(row.detail_id),
+                    medicine_name: row.medicine_name,
+                    unit: row.unit,
+                    quantity: Number(row.quantity),
+                    dosage: row.dosage,
+                    note: row.note,
+                });
+            }
+        }
 
-    if (doctor_id && Number(record.doctor_id) !== Number(doctor_id)) {
-      const [rel] = await db.query(
-        `SELECT 1 FROM appointments WHERE patient_id = ? AND doctor_id = ? LIMIT 1`,
-        [record.patient_id, doctor_id],
-      );
-      if (!rel.length) {
-        const err = new Error("Bạn không có quyền xem bệnh án này");
-        err.status = 403;
-        throw err;
-      }
-    }
-
-    record.vital_signs = parseJsonSafe(record.vital_signs);
-    return record;
-  },
-
-  getPrintReportById: async (record_id, user_id) => {
-    const [recordRows] = await db.query(
-      `SELECT mr.record_id, mr.appointment_id, mr.patient_id, mr.symptoms,
-              mr.preliminary_diagnosis, mr.diagnosis_icd10, icd.name_vi AS diagnosis_name,
-              mr.secondary_icd10, mr.notes, mr.patient_notes, mr.vital_signs,
-              mr.disposition, DATE_FORMAT(mr.follow_up_date, '%Y-%m-%d') AS follow_up_date,
-              mr.follow_up_note, mr.transfer_destination, mr.transfer_reason,
-              DATE_FORMAT(a.appointment_date, '%Y-%m-%d') AS appointment_date,
-              p.full_name AS patient_name,
-              DATE_FORMAT(p.dob, '%Y-%m-%d') AS patient_dob,
-              p.gender AS patient_gender,
-              COALESCE(p.phone, u.phone) AS patient_phone,
-              p.allergies, p.medical_history,
-              s.full_name AS doctor_name, s.title AS doctor_title
-       FROM medical_records mr
-       JOIN appointments a ON a.appointment_id = mr.appointment_id
-       JOIN patients p ON p.patient_id = mr.patient_id
-       LEFT JOIN users u ON u.user_id = p.user_id
-       JOIN staff s ON s.staff_id = a.doctor_id
-       LEFT JOIN icd10_codes icd ON icd.code = mr.diagnosis_icd10
-       WHERE mr.record_id = ? AND s.user_id = ?
-       LIMIT 1`,
-      [record_id, user_id],
-    );
-    const record = recordRows[0];
-    if (!record) return null;
-
-    record.vital_signs = parseJsonSafe(record.vital_signs);
-
-    const [labRequests] = await db.query(
-      `SELECT lr.lab_request_id, lr.test_type, lr.priority, lr.status,
-              result.result_id, result.result_data, result.attachment_url,
-              result.is_critical,
-              DATE_FORMAT(result.completed_at, '%Y-%m-%d %H:%i:%s') AS completed_at
-       FROM lab_requests lr
-       LEFT JOIN lab_results result ON result.lab_request_id = lr.lab_request_id
-       WHERE lr.record_id = ? AND lr.status <> 'CANCELLED'
-       ORDER BY lr.lab_request_id`,
-      [record_id],
-    );
-    for (const labRequest of labRequests) {
-      labRequest.result_data = parseJsonSafe(labRequest.result_data);
-    }
-
-    const [prescriptionRows] = await db.query(
-      `SELECT prescription.prescription_id, prescription.status, prescription.days_supply,
-              DATE_FORMAT(prescription.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
-              detail.detail_id, medicine.name AS medicine_name,
-              medicine.unit, detail.quantity, detail.dosage, detail.note
-       FROM prescriptions prescription
-       LEFT JOIN prescription_details detail
-         ON detail.prescription_id = prescription.prescription_id
-       LEFT JOIN medicine ON medicine.med_id = detail.med_id
-       WHERE prescription.record_id = ? AND prescription.status <> 'CANCELLED'
-       ORDER BY prescription.prescription_id, detail.detail_id`,
-      [record_id],
-    );
-    const prescriptionMap = new Map();
-    for (const row of prescriptionRows) {
-      let prescription = prescriptionMap.get(row.prescription_id);
-      if (!prescription) {
-        prescription = {
-          prescription_id: Number(row.prescription_id),
-          status: row.status,
-          days_supply: row.days_supply,
-          created_at: row.created_at,
-          details: [],
+        return {
+            ...record,
+            record_id: Number(record.record_id),
+            patient_id: Number(record.patient_id),
+            lab_requests: labRequests,
+            prescriptions: Array.from(prescriptionMap.values()),
         };
-        prescriptionMap.set(row.prescription_id, prescription);
-      }
-      if (row.detail_id) {
-        prescription.details.push({
-          detail_id: Number(row.detail_id),
-          medicine_name: row.medicine_name,
-          unit: row.unit,
-          quantity: Number(row.quantity),
-          dosage: row.dosage,
-          note: row.note,
-        });
-      }
-    }
+    },
 
-    return {
-      ...record,
-      record_id: Number(record.record_id),
-      patient_id: Number(record.patient_id),
-      lab_requests: labRequests,
-      prescriptions: Array.from(prescriptionMap.values()),
-    };
-  },
+    // Thêm hàm lấy lịch sử bệnh án theo patient_id
+    getByPatientId: async (patient_id) => {
+        const [rows] = await db.query(
+            `SELECT * FROM medical_records WHERE patient_id = ? ORDER BY created_at DESC`, 
+            [patient_id]
+        );
+        return rows;
+    },
 
-  getByPatientId: async (patient_id, doctor_id = null) => {
-    if (doctor_id) {
-      const [rel] = await db.query(
-        `SELECT 1 FROM appointments WHERE patient_id = ? AND doctor_id = ? LIMIT 1`,
-        [patient_id, doctor_id],
-      );
-      if (!rel.length) {
-        const err = new Error("Bạn không có quyền xem lịch sử bệnh án của bệnh nhân này");
-        err.status = 403;
-        throw err;
-      }
-    }
+    getByName: async (full_name) => {
     const [rows] = await db.query(
-      `SELECT mr.*,
-              DATE_FORMAT(mr.follow_up_date, '%Y-%m-%d') AS follow_up_date,
-              icd.name_vi AS diagnosis_name,
-              s.full_name AS doctor_name,
-              DATE_FORMAT(a.appointment_date, '%Y-%m-%d') AS appointment_date,
-              a.status AS appointment_status,
-              p.allergies, p.medical_history
-       FROM medical_records mr
-       JOIN staff s ON s.staff_id = mr.doctor_id
-       JOIN appointments a ON a.appointment_id = mr.appointment_id
-       JOIN patients p ON p.patient_id = mr.patient_id
-       LEFT JOIN icd10_codes icd ON icd.code = mr.diagnosis_icd10
-       WHERE mr.patient_id = ?
-       ORDER BY mr.created_at DESC`,
-      [patient_id],
-    );
-    return rows.map((r) => ({ ...r, vital_signs: parseJsonSafe(r.vital_signs) }));
-  },
-
-  getByName: async (full_name, doctor_id) => {
-    const [rows] = await db.query(
-      `SELECT mr.*, p.full_name AS patient_name, icd.name_vi AS diagnosis_name
-       FROM medical_records mr
-       JOIN patients p ON p.patient_id = mr.patient_id
-       LEFT JOIN icd10_codes icd ON icd.code = mr.diagnosis_icd10
-       WHERE p.full_name LIKE ?
-         AND EXISTS (
-           SELECT 1 FROM appointments a
-           WHERE a.patient_id = mr.patient_id AND a.doctor_id = ?
+        `SELECT * FROM medical_records 
+         WHERE patient_id IN (
+             SELECT patient_id 
+             FROM patients 
+             WHERE full_name LIKE ?
          )
-       ORDER BY mr.created_at DESC`,
-      [`%${full_name}%`, doctor_id],
-    );
-    return rows.map((r) => ({ ...r, vital_signs: parseJsonSafe(r.vital_signs) }));
-  },
-
-  update: async (record_id, doctor_id, user_id, data) => {
-    const connection = await db.getConnection();
-    try {
-      await connection.beginTransaction();
-
-      const [rows] = await connection.query(
-        `SELECT * FROM medical_records WHERE record_id = ? FOR UPDATE`,
-        [record_id],
-      );
-      if (!rows.length) {
-        const err = new Error("Không tìm thấy bệnh án để cập nhật");
-        err.status = 404;
-        throw err;
-      }
-
-      const current = rows[0];
-      if (Number(current.doctor_id) !== Number(doctor_id)) {
-        const err = new Error("Chỉ bác sĩ phụ trách lượt khám mới được sửa bệnh án này");
-        err.status = 403;
-        throw err;
-      }
-      if (current.is_locked) {
-        const err = new Error("Bệnh án đã được khóa sau khi hoàn tất lượt khám (BR11)");
-        err.status = 409;
-        throw err;
-      }
-
-      const fields = [];
-      const values = [];
-      const updatable = [
-        "symptoms",
-        "preliminary_diagnosis",
-        "diagnosis_icd10",
-        "secondary_icd10",
-        "notes",
-        "patient_notes",
-        "disposition",
-        "follow_up_date",
-        "follow_up_note",
-        "transfer_destination",
-        "transfer_reason",
-      ];
-
-      for (const key of updatable) {
-        if (data[key] !== undefined) {
-          fields.push(`${key} = ?`);
-          values.push(data[key]);
-        }
-      }
-      if (data.vital_signs !== undefined) {
-        fields.push("vital_signs = ?");
-        values.push(data.vital_signs == null ? null : JSON.stringify(data.vital_signs));
-      }
-
-      if (fields.length > 0) {
-        values.push(record_id);
-        await connection.query(
-          `UPDATE medical_records SET ${fields.join(", ")} WHERE record_id = ?`,
-          values,
-        );
-      }
-
-      if (data.allergies !== undefined || data.medical_history !== undefined) {
-        const pFields = [];
-        const pValues = [];
-        if (data.allergies !== undefined) {
-          pFields.push("allergies = ?");
-          pValues.push(data.allergies);
-        }
-        if (data.medical_history !== undefined) {
-          pFields.push("medical_history = ?");
-          pValues.push(data.medical_history);
-        }
-        pValues.push(current.patient_id);
-        await connection.query(
-          `UPDATE patients SET ${pFields.join(", ")} WHERE patient_id = ?`,
-          pValues,
-        );
-      }
-
-      await logAudit(
-        {
-          userId: user_id,
-          action: "UPDATE_MEDICAL_RECORD",
-          entityType: "medical_record",
-          entityId: record_id,
-          oldData: {
-            symptoms: current.symptoms,
-            diagnosis_icd10: current.diagnosis_icd10,
-            disposition: current.disposition,
-          },
-          newData: {
-            symptoms: data.symptoms ?? current.symptoms,
-            diagnosis_icd10: data.diagnosis_icd10 ?? current.diagnosis_icd10,
-            disposition: data.disposition ?? current.disposition,
-          },
-        },
-        connection,
-      );
-
-      await connection.commit();
-      return { affectedRows: 1 };
-    } catch (error) {
-      await connection.rollback();
-      throw error;
-    } finally {
-      connection.release();
-    }
-  },
-
-  createConsentForm: async ({ record_id, doctor_id, user_id, procedure_name, signed_by_name, relationship, notes }) => {
-    const [rows] = await db.query(
-      `SELECT record_id, patient_id, doctor_id FROM medical_records WHERE record_id = ? LIMIT 1`,
-      [record_id],
-    );
-    if (!rows.length || Number(rows[0].doctor_id) !== Number(doctor_id)) {
-      const err = new Error("Không tìm thấy bệnh án thuộc bác sĩ hiện tại");
-      err.status = 403;
-      throw err;
-    }
-    const [res] = await db.query(
-      `INSERT INTO consent_forms (record_id, patient_id, procedure_name, signed_by_name, relationship, notes, created_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [record_id, rows[0].patient_id, procedure_name, signed_by_name, relationship || "Bản thân", notes || null, user_id],
-    );
-    await logAudit({
-      userId: user_id,
-      action: "CREATE_CONSENT_FORM",
-      entityType: "consent_form",
-      entityId: res.insertId,
-      newData: { record_id, procedure_name, signed_by_name, relationship },
-    });
-    return { consent_id: res.insertId };
-  },
-
-  getConsentFormsByRecord: async (record_id) => {
-    const [rows] = await db.query(
-      `SELECT consent_id, record_id, patient_id, procedure_name, signed_by_name, relationship, notes,
-              DATE_FORMAT(signed_at, '%Y-%m-%d %H:%i:%s') AS signed_at
-       FROM consent_forms
-       WHERE record_id = ?
-       ORDER BY consent_id DESC`,
-      [record_id],
+         ORDER BY created_at DESC`,
+        [`%${full_name}%`]
     );
     return rows;
-  },
-};
+    },
 
+    update: async (record_id, { symptoms, preliminary_diagnosis, diagnosis_icd10, exam_notes, diagnosis_details, doctor_advice, notes, patient_notes, vital_signs, currentUserId }) => {
+        assertPositiveInteger(record_id, "record_id");
+        if (symptoms !== undefined) assertRequiredText(symptoms, "symptoms");
+        if (preliminary_diagnosis !== undefined) assertRequiredText(preliminary_diagnosis, "preliminary_diagnosis");
+        if (diagnosis_icd10 !== undefined) assertRequiredText(diagnosis_icd10, "diagnosis_icd10");
+        if (exam_notes !== undefined) assertRequiredText(exam_notes, "exam_notes");
+        if (notes !== undefined) assertRequiredText(notes, "notes");
+        if (patient_notes !== undefined && patient_notes !== null &&
+            typeof patient_notes !== "string") {
+            throw createMedicalRecordError("VALIDATION_ERROR", "patient_notes phải là chuỗi");
+        }
+        if (vital_signs !== undefined && vital_signs !== null &&
+            (typeof vital_signs !== "object" || Array.isArray(vital_signs))) {
+            throw createMedicalRecordError("VALIDATION_ERROR", "vital_signs phải là object JSON");
+        }
+
+        const connection = await db.getConnection();
+        try {
+            await connection.beginTransaction();
+            const [records] = await connection.query(
+                `SELECT mr.appointment_id, mr.doctor_id, s.user_id AS owner_user_id
+                 FROM medical_records mr
+                 JOIN staff s ON s.staff_id = mr.doctor_id
+                 WHERE mr.record_id = ?
+                 FOR UPDATE`,
+                [record_id],
+            );
+            if (!records[0]) {
+                throw createMedicalRecordError(
+                    "MEDICAL_RECORD_NOT_FOUND",
+                    "Không tìm thấy bệnh án để cập nhật.",
+                );
+            }
+            if (Number(records[0].owner_user_id) !== Number(currentUserId)) {
+                throw createMedicalRecordError(
+                    "FORBIDDEN_MEDICAL_RECORD",
+                    "Không tìm thấy bệnh án thuộc bác sĩ hiện tại.",
+                );
+            }
+            const appointmentStatus = await assertAppointmentCanSave(
+                connection,
+                records[0].appointment_id,
+                currentUserId,
+            );
+
+            const fields = [];
+            const values = [];
+            if (symptoms !== undefined) {
+                fields.push("symptoms = ?");
+                values.push(symptoms);
+            }
+            if (preliminary_diagnosis !== undefined) {
+                fields.push("preliminary_diagnosis = ?");
+                values.push(preliminary_diagnosis);
+            }
+            if (diagnosis_icd10 !== undefined) {
+                fields.push("diagnosis_icd10 = ?");
+                values.push(diagnosis_icd10);
+            }
+            if (exam_notes !== undefined) {
+                fields.push("exam_notes = ?");
+                values.push(exam_notes);
+                fields.push("notes = ?");
+                values.push(exam_notes);
+            }
+            if (diagnosis_details !== undefined) {
+                fields.push("diagnosis_details = ?");
+                values.push(diagnosis_details);
+            }
+            if (doctor_advice !== undefined) {
+                fields.push("doctor_advice = ?");
+                values.push(doctor_advice);
+            }
+            if (notes !== undefined) {
+                fields.push("notes = ?");
+                values.push(notes);
+            }
+            if (patient_notes !== undefined) {
+                fields.push("patient_notes = ?");
+                values.push(patient_notes);
+            }
+            if (vital_signs !== undefined) {
+                fields.push("vital_signs = ?");
+                values.push(vital_signs == null ? null : JSON.stringify(vital_signs));
+            }
+            values.push(record_id);
+            const query = `UPDATE medical_records SET ${fields.join(", ")} WHERE record_id = ?`;
+            const [result] = await connection.query(query, values);
+            await markAppointmentInProgress(
+                connection,
+                records[0].appointment_id,
+                appointmentStatus.status,
+            );
+            await connection.commit();
+            return { ...result, affectedRows: result.affectedRows || 1 };
+        } catch (error) {
+            await connection.rollback();
+            throw error;
+        } finally {
+            connection.release();
+        }
+    }
+};
 module.exports = MedicalRecordModel;

@@ -1,12 +1,14 @@
 const db = require("../config/db.config");
-const { logAudit } = require("../utils/auditLog");
+const {
+  getVietnamDateTime,
+  isPastAppointment,
+} = require("../utils/vietnamTime");
+const MAX_PATIENTS_PER_SLOT = 3;
 
 const timeToMinutes = (value) => {
   const [hours, minutes] = String(value).slice(0, 5).split(":").map(Number);
   return hours * 60 + minutes;
 };
-
-const generateBookingCode = (id) => `APT-${String(id).padStart(6, "0")}`;
 
 const getBookingOptions = async () => {
   const [departments] = await db.query(
@@ -18,7 +20,6 @@ const getBookingOptions = async () => {
      WHERE u.role = 'DOCTOR'
        AND u.is_active = TRUE
        AND r.room_type = 'CLINIC'
-       AND r.is_active = TRUE
      ORDER BY d.department_name`,
   );
   const [doctors] = await db.query(
@@ -34,7 +35,6 @@ const getBookingOptions = async () => {
      WHERE u.role = 'DOCTOR'
        AND u.is_active = TRUE
        AND r.room_type = 'CLINIC'
-       AND r.is_active = TRUE
      GROUP BY s.staff_id, s.full_name, s.title, f.fee_amount,
               default_fee.fee_amount,
               d.department_id, d.department_name
@@ -51,7 +51,7 @@ const getBookingOptions = async () => {
      FROM rooms r
      JOIN departments d ON d.department_id = r.department_id
      JOIN building b ON b.building_id = r.building_id
-     WHERE r.room_type = 'CLINIC' AND r.is_active = TRUE
+     WHERE r.room_type = 'CLINIC'
      ORDER BY d.department_name, b.building_name, r.room_number`,
   );
 
@@ -68,60 +68,6 @@ const getBookingOptions = async () => {
   };
 };
 
-const verifyDoctorShiftSlot = async (connection, { doctor_id, room_id, appointment_date, appointment_time }) => {
-  const [shifts] = await connection.query(
-    `SELECT ss.staff_shift_id, ss.max_patients, sh.start_time, sh.end_time, r.department_id
-     FROM staff_shifts ss
-     JOIN shifts sh ON sh.shift_id = ss.shift_id
-     JOIN rooms r ON r.room_id = ss.room_id
-     JOIN staff s ON s.staff_id = ss.staff_id
-     JOIN users u ON u.user_id = s.user_id
-     WHERE ss.staff_id = ?
-       AND ss.room_id = ?
-       AND r.room_type = 'CLINIC'
-       AND r.is_active = TRUE
-       AND u.role = 'DOCTOR'
-       AND u.is_active = TRUE
-       AND (
-         (ss.work_date = ?
-           AND sh.start_time < sh.end_time
-           AND ? >= sh.start_time AND ? < sh.end_time)
-         OR
-         (ss.work_date = ?
-           AND sh.start_time > sh.end_time
-           AND ? >= sh.start_time)
-         OR
-         (ss.work_date = DATE_SUB(?, INTERVAL 1 DAY)
-           AND sh.start_time > sh.end_time
-           AND ? < sh.end_time)
-       )
-     LIMIT 1`,
-    [
-      doctor_id,
-      room_id,
-      appointment_date,
-      appointment_time,
-      appointment_time,
-      appointment_date,
-      appointment_time,
-      appointment_date,
-      appointment_time,
-    ],
-  );
-  const requestedMinute = timeToMinutes(appointment_time);
-  const matchedShift = shifts.find((shift) => {
-    const start = timeToMinutes(shift.start_time);
-    const end = timeToMinutes(shift.end_time);
-    return (
-      end > start &&
-      requestedMinute >= start &&
-      requestedMinute + 15 <= end &&
-      (requestedMinute - start) % 15 === 0
-    );
-  });
-  return matchedShift || null;
-};
-
 const createAppointment = async ({
   patient_id,
   user_id,
@@ -131,6 +77,12 @@ const createAppointment = async ({
   appointment_time,
   patient_reason,
 }) => {
+  if (isPastAppointment(appointment_date, appointment_time)) {
+    const error = new Error("Không thể đặt lịch cho khung giờ đã qua");
+    error.code = "APPOINTMENT_TIME_PAST";
+    throw error;
+  }
+
   const connection = await db.getConnection();
   try {
     await connection.beginTransaction();
@@ -138,8 +90,9 @@ const createAppointment = async ({
     const [patients] = await connection.query(
       `SELECT patient_id
        FROM patients
-       WHERE patient_id = ? AND user_id = ? AND merged_into_patient_id IS NULL
-       LIMIT 1`,
+       WHERE patient_id = ? AND user_id = ?
+       LIMIT 1
+       FOR UPDATE`,
       [patient_id, user_id],
     );
     if (patients.length === 0) {
@@ -148,114 +101,151 @@ const createAppointment = async ({
       throw error;
     }
 
-    await connection.query("SELECT staff_id FROM staff WHERE staff_id = ? FOR UPDATE", [doctor_id]);
-    await connection.query("SELECT room_id FROM rooms WHERE room_id = ? FOR UPDATE", [room_id]);
+    const [dailyAppointments] = await connection.query(
+      `SELECT appointment_id
+       FROM appointments
+       WHERE patient_id = ?
+         AND appointment_date = ?
+         AND status <> 'CANCELLED'
+       LIMIT 1
+       FOR UPDATE`,
+      [patient_id, appointment_date],
+    );
+    if (dailyAppointments.length > 0) {
+      const error = new Error("PATIENT_DAILY_APPOINTMENT");
+      error.code = "PATIENT_DAILY_APPOINTMENT";
+      throw error;
+    }
 
-    const matchedShift = await verifyDoctorShiftSlot(connection, {
-      doctor_id,
-      room_id,
-      appointment_date,
-      appointment_time,
+    // Serialize bookings for the doctor and room so concurrent requests cannot
+    // claim the same available slot.
+    await connection.query(
+      "SELECT staff_id FROM staff WHERE staff_id = ? FOR UPDATE",
+      [doctor_id],
+    );
+    await connection.query(
+      "SELECT room_id FROM rooms WHERE room_id = ? FOR UPDATE",
+      [room_id],
+    );
+
+    const [shifts] = await connection.query(
+      `SELECT ss.staff_shift_id, ss.room_id, sh.start_time, sh.end_time
+       FROM staff_shifts ss
+       JOIN shifts sh ON sh.shift_id = ss.shift_id
+       JOIN rooms r ON r.room_id = ss.room_id
+       JOIN staff s ON s.staff_id = ss.staff_id
+       JOIN users u ON u.user_id = s.user_id
+       WHERE ss.staff_id = ?
+         AND r.room_type = 'CLINIC'
+         AND u.role = 'DOCTOR'
+         AND u.is_active = TRUE
+           AND ss.work_date = ?
+         FOR UPDATE`,
+      [
+        doctor_id,
+        appointment_date,
+      ],
+    );
+    const requestedMinute = timeToMinutes(appointment_time);
+    const selectedRoomShifts = shifts.filter(
+      (shift) => Number(shift.room_id) === Number(room_id),
+    );
+    const matchesSlotGrid = selectedRoomShifts.some((shift) => {
+      const start = timeToMinutes(shift.start_time);
+      const end = timeToMinutes(shift.end_time);
+      return (
+        end > start &&
+        requestedMinute >= start &&
+        requestedMinute + 15 <= end &&
+        (requestedMinute - start) % 15 === 0
+      );
     });
-    if (!matchedShift) {
+    if (!matchesSlotGrid) {
       const error = new Error("DOCTOR_SLOT_UNAVAILABLE");
       error.code = "DOCTOR_SLOT_UNAVAILABLE";
       throw error;
     }
 
-    // Chặn bệnh nhân đặt trùng khung giờ hoặc cùng chuyên khoa trong ngày
-    const [patientConflicts] = await connection.query(
-      `SELECT a.appointment_id
-       FROM appointments a
-       JOIN rooms r ON r.room_id = a.room_id
-       WHERE a.patient_id = ?
-         AND a.appointment_date = ?
-         AND a.status NOT IN ('CANCELLED', 'NO_SHOW', 'LEFT_EARLY')
-         AND (a.appointment_time = ? OR r.department_id = ?)
-       LIMIT 1
-       FOR UPDATE`,
-      [patient_id, appointment_date, appointment_time, matchedShift.department_id],
-    );
-    if (patientConflicts.length > 0) {
-      const error = new Error("PATIENT_DOUBLE_BOOKING");
-      error.code = "PATIENT_DOUBLE_BOOKING";
-      throw error;
-    }
-
-    const [occupiedSlots] = await connection.query(
-      `SELECT appointment_id
+    const [slotBookings] = await connection.query(
+      `SELECT appointment_id, doctor_id, room_id
        FROM appointments
        WHERE appointment_date = ?
-         AND appointment_time = ?
-         AND status NOT IN ('CANCELLED', 'NO_SHOW', 'LEFT_EARLY')
-         AND (doctor_id = ? OR room_id = ?)
-       LIMIT 1
-       FOR UPDATE`,
-      [appointment_date, appointment_time, doctor_id, room_id],
+           AND TIME_FORMAT(appointment_time, '%H:%i') = TIME_FORMAT(?, '%H:%i')
+         AND status <> 'CANCELLED'
+         FOR UPDATE`,
+      [appointment_date, appointment_time],
     );
-    if (occupiedSlots.length > 0) {
+    const doctorSlotCount = slotBookings.filter(
+      (booking) => Number(booking.doctor_id) === doctor_id,
+    ).length;
+    const roomSlotCount = slotBookings.filter(
+      (booking) => Number(booking.room_id) === room_id,
+    ).length;
+    if (
+      doctorSlotCount >= MAX_PATIENTS_PER_SLOT ||
+      roomSlotCount >= MAX_PATIENTS_PER_SLOT
+    ) {
       const error = new Error("APPOINTMENT_SLOT_TAKEN");
       error.code = "APPOINTMENT_SLOT_TAKEN";
       throw error;
     }
 
-    const [noShowRows] = await connection.query(
-      `SELECT COUNT(*) AS cnt
-       FROM appointments
-       WHERE patient_id = ?
-         AND status = 'NO_SHOW'
-         AND appointment_date >= DATE_SUB(CURDATE(), INTERVAL 90 DAY)`,
-      [patient_id],
+    const uniqueDailySlots = new Set();
+    shifts.forEach((shift) => {
+      const start = timeToMinutes(shift.start_time);
+      const end = timeToMinutes(shift.end_time);
+      for (let minute = start; minute + 15 <= end; minute += 15) {
+          uniqueDailySlots.add(minute);
+      }
+    });
+    const dailyCapacity = uniqueDailySlots.size * MAX_PATIENTS_PER_SLOT;
+    const [dailyBookings] = await connection.query(
+      `SELECT COUNT(*) AS booking_count
+         FROM appointments
+         WHERE doctor_id = ?
+           AND appointment_date = ?
+           AND status <> 'CANCELLED'
+         FOR UPDATE`,
+      [doctor_id, appointment_date],
     );
+    const dailyCount = Number(dailyBookings[0]?.booking_count || 0);
+    if (dailyCount >= dailyCapacity) {
+      const error = new Error("DOCTOR_DAILY_LIMIT");
+      error.code = "DOCTOR_DAILY_LIMIT";
+      throw error;
+    }
 
-    // Không tạo sẵn medical_records khi mới đặt lịch online
+    const orderedDailyMinutes = Array.from(uniqueDailySlots).sort(
+      (a, b) => a - b,
+    );
+    const slotIndex = orderedDailyMinutes.indexOf(requestedMinute);
+    if (slotIndex < 0) {
+      const error = new Error("DOCTOR_SLOT_UNAVAILABLE");
+      error.code = "DOCTOR_SLOT_UNAVAILABLE";
+      throw error;
+    }
+    const queueNumber =
+      slotIndex * MAX_PATIENTS_PER_SLOT + doctorSlotCount + 1;
+
     const [result] = await connection.query(
       `INSERT INTO appointments
-        (patient_id, doctor_id, room_id, visit_type, priority_level,
-         appointment_date, appointment_time, status, reason, booked_by_user_id)
-       VALUES (?, ?, ?, 'BOOKED', 1, ?, ?, 'BOOKED', ?, ?)`,
-      [
-        patient_id,
-        doctor_id,
-        room_id,
-        appointment_date,
-        appointment_time,
-        patient_reason,
-        user_id,
-      ],
+        (patient_id, doctor_id, room_id, appointment_date, appointment_time,
+         status, queue_number, visit_type)
+       VALUES (?, ?, ?, ?, ?, 'PENDING', ?, 'BOOKED')`,
+      [patient_id, doctor_id, room_id, appointment_date, appointment_time, queueNumber],
     );
-
-    const bookingCode = generateBookingCode(result.insertId);
-    await connection.query(`UPDATE appointments SET booking_code = ? WHERE appointment_id = ?`, [
-      bookingCode,
-      result.insertId,
-    ]);
-
-    await logAudit(
-      {
-        userId: user_id,
-        action: "BOOK_APPOINTMENT",
-        entityType: "appointment",
-        entityId: result.insertId,
-        newData: {
-          booking_code: bookingCode,
-          patient_id,
-          doctor_id,
-          room_id,
-          appointment_date,
-          appointment_time,
-        },
-      },
-      connection,
+    await connection.query(
+      `INSERT INTO medical_records
+        (appointment_id, patient_id, doctor_id, patient_notes)
+       VALUES (?, ?, ?, ?)`,
+      [result.insertId, patient_id, doctor_id, patient_reason],
     );
 
     const [appointments] = await connection.query(
-      `SELECT a.appointment_id, a.booking_code, a.patient_id, p.full_name AS patient_name,
+      `SELECT a.appointment_id, a.patient_id, p.full_name AS patient_name,
               a.doctor_id, s.full_name AS doctor_name, a.room_id, r.room_name,
-              a.visit_type, a.priority_level, a.reason AS patient_reason,
-              DATE_FORMAT(a.appointment_date, '%Y-%m-%d') AS appointment_date,
-              TIME_FORMAT(a.appointment_time, '%H:%i') AS appointment_time,
-              a.status, a.created_at
+              a.appointment_date, a.appointment_time, a.status, a.queue_number,
+              a.visit_type, a.created_at
        FROM appointments a
        JOIN patients p ON p.patient_id = a.patient_id
        JOIN staff s ON s.staff_id = a.doctor_id
@@ -265,13 +255,7 @@ const createAppointment = async ({
     );
 
     await connection.commit();
-    return {
-      ...appointments[0],
-      no_show_warning:
-        Number(noShowRows[0]?.cnt || 0) >= 3
-          ? "Hồ sơ này đã vắng mặt từ 3 lần trở lên trong 90 ngày gần đây. Vui lòng đến đúng giờ hoặc hủy trước ít nhất 2 giờ."
-          : null,
-    };
+    return appointments[0] || null;
   } catch (error) {
     await connection.rollback();
     throw error;
@@ -280,192 +264,54 @@ const createAppointment = async ({
   }
 };
 
-const cancelAppointmentByPatient = async ({ appointment_id, user_id, cancel_reason }) => {
+const cancelAppointment = async ({ appointment_id, user_id }) => {
   const connection = await db.getConnection();
   try {
     await connection.beginTransaction();
 
-    const [rows] = await connection.query(
-      `SELECT a.appointment_id, a.status,
-              DATE_FORMAT(a.appointment_date, '%Y-%m-%d') AS appointment_date,
-              TIME_FORMAT(a.appointment_time, '%H:%i:%s') AS appointment_time
+    const [appointments] = await connection.query(
+      `SELECT a.appointment_id, a.status
        FROM appointments a
        JOIN patients p ON p.patient_id = a.patient_id
        WHERE a.appointment_id = ? AND p.user_id = ?
-       FOR UPDATE`,
-      [appointment_id, user_id],
-    );
-    if (!rows.length) {
-      const err = new Error("APPOINTMENT_NOT_FOUND");
-      err.code = "APPOINTMENT_NOT_FOUND";
-      throw err;
-    }
-
-    const apt = rows[0];
-    if (!["BOOKED", "PENDING"].includes(apt.status)) {
-      const err = new Error("CANNOT_CANCEL_STATUS");
-      err.code = "CANNOT_CANCEL_STATUS";
-      throw err;
-    }
-
-    if (apt.appointment_time) {
-      const scheduledAt = new Date(`${apt.appointment_date}T${apt.appointment_time}`);
-      if (scheduledAt.getTime() - Date.now() < 2 * 60 * 60 * 1000) {
-        const err = new Error("CANCEL_TOO_LATE");
-        err.code = "CANCEL_TOO_LATE";
-        throw err;
-      }
-    }
-
-    await connection.query(
-      `UPDATE appointments
-       SET status = 'CANCELLED',
-           cancel_reason = ?,
-           cancelled_by = ?,
-           cancelled_at = CURRENT_TIMESTAMP
-       WHERE appointment_id = ?`,
-      [cancel_reason || "Bệnh nhân hủy lịch", user_id, appointment_id],
-    );
-
-    await logAudit(
-      {
-        userId: user_id,
-        action: "CANCEL_APPOINTMENT",
-        entityType: "appointment",
-        entityId: appointment_id,
-        oldData: { status: apt.status },
-        newData: { status: "CANCELLED" },
-        reason: cancel_reason || "Bệnh nhân hủy lịch",
-      },
-      connection,
-    );
-
-    await connection.commit();
-    return { appointment_id, status: "CANCELLED" };
-  } catch (error) {
-    await connection.rollback();
-    throw error;
-  } finally {
-    connection.release();
-  }
-};
-
-const rescheduleAppointmentByPatient = async ({
-  appointment_id,
-  user_id,
-  doctor_id,
-  room_id,
-  appointment_date,
-  appointment_time,
-}) => {
-  const connection = await db.getConnection();
-  try {
-    await connection.beginTransaction();
-
-    const [rows] = await connection.query(
-      `SELECT a.appointment_id, a.patient_id, a.doctor_id, a.room_id, a.status,
-              DATE_FORMAT(a.appointment_date, '%Y-%m-%d') AS appointment_date,
-              TIME_FORMAT(a.appointment_time, '%H:%i:%s') AS appointment_time
-       FROM appointments a
-       JOIN patients p ON p.patient_id = a.patient_id
-       WHERE a.appointment_id = ? AND p.user_id = ?
-       FOR UPDATE`,
-      [appointment_id, user_id],
-    );
-    if (!rows.length) {
-      const err = new Error("APPOINTMENT_NOT_FOUND");
-      err.code = "APPOINTMENT_NOT_FOUND";
-      throw err;
-    }
-
-    const current = rows[0];
-    if (!["BOOKED", "PENDING"].includes(current.status)) {
-      const err = new Error("CANNOT_RESCHEDULE_STATUS");
-      err.code = "CANNOT_RESCHEDULE_STATUS";
-      throw err;
-    }
-
-    if (current.appointment_time) {
-      const scheduledAt = new Date(`${current.appointment_date}T${current.appointment_time}`);
-      if (scheduledAt.getTime() - Date.now() < 2 * 60 * 60 * 1000) {
-        const err = new Error("RESCHEDULE_TOO_LATE");
-        err.code = "RESCHEDULE_TOO_LATE";
-        throw err;
-      }
-    }
-
-    const nextDoctorId = doctor_id || current.doctor_id;
-    const nextRoomId = room_id || current.room_id;
-
-    await connection.query("SELECT staff_id FROM staff WHERE staff_id = ? FOR UPDATE", [nextDoctorId]);
-    await connection.query("SELECT room_id FROM rooms WHERE room_id = ? FOR UPDATE", [nextRoomId]);
-
-    const matchedShift = await verifyDoctorShiftSlot(connection, {
-      doctor_id: nextDoctorId,
-      room_id: nextRoomId,
-      appointment_date,
-      appointment_time,
-    });
-    if (!matchedShift) {
-      const err = new Error("DOCTOR_SLOT_UNAVAILABLE");
-      err.code = "DOCTOR_SLOT_UNAVAILABLE";
-      throw err;
-    }
-
-    const [occupied] = await connection.query(
-      `SELECT appointment_id FROM appointments
-       WHERE appointment_id <> ?
-         AND appointment_date = ?
-         AND appointment_time = ?
-         AND status NOT IN ('CANCELLED', 'NO_SHOW', 'LEFT_EARLY')
-         AND (doctor_id = ? OR room_id = ? OR patient_id = ?)
        LIMIT 1
        FOR UPDATE`,
-      [appointment_id, appointment_date, appointment_time, nextDoctorId, nextRoomId, current.patient_id],
+      [appointment_id, user_id],
     );
-    if (occupied.length > 0) {
-      const err = new Error("APPOINTMENT_SLOT_TAKEN");
-      err.code = "APPOINTMENT_SLOT_TAKEN";
-      throw err;
+
+    if (appointments.length === 0) {
+      const error = new Error(
+        "Không tìm thấy lịch hẹn thuộc tài khoản này.",
+      );
+      error.code = "APPOINTMENT_NOT_FOUND";
+      throw error;
     }
 
-    await connection.query(
-      `UPDATE appointments
-       SET doctor_id = ?, room_id = ?, appointment_date = ?, appointment_time = ?, status = 'BOOKED'
-       WHERE appointment_id = ?`,
-      [nextDoctorId, nextRoomId, appointment_date, appointment_time, appointment_id],
-    );
+    if (appointments[0].status !== "PENDING") {
+      const error = new Error(
+        `Không thể hủy lịch hẹn khi trạng thái là ${appointments[0].status}.`,
+      );
+      error.code = "INVALID_STATUS_TRANSITION";
+      throw error;
+    }
 
-    await logAudit(
-      {
-        userId: user_id,
-        action: "RESCHEDULE_APPOINTMENT",
-        entityType: "appointment",
-        entityId: appointment_id,
-        oldData: {
-          doctor_id: current.doctor_id,
-          room_id: current.room_id,
-          appointment_date: current.appointment_date,
-          appointment_time: current.appointment_time,
-        },
-        newData: {
-          doctor_id: nextDoctorId,
-          room_id: nextRoomId,
-          appointment_date,
-          appointment_time,
-        },
-      },
-      connection,
+    const [result] = await connection.query(
+      `UPDATE appointments
+       SET status = 'CANCELLED'
+       WHERE appointment_id = ?
+         AND status = 'PENDING'`,
+      [appointment_id],
     );
+    if (result.affectedRows === 0) {
+      const error = new Error("Không thể hủy lịch hẹn.");
+      error.code = "INVALID_STATUS_TRANSITION";
+      throw error;
+    }
 
     await connection.commit();
     return {
       appointment_id,
-      doctor_id: nextDoctorId,
-      room_id: nextRoomId,
-      appointment_date,
-      appointment_time: appointment_time.slice(0, 5),
-      status: "BOOKED",
+      status: "CANCELLED",
     };
   } catch (error) {
     await connection.rollback();
@@ -490,14 +336,16 @@ const getDoctorAvailabilityByDate = async (appointment_date, filters = {}) => {
     conditions.push("ss.room_id = ?");
     values.push(filters.room_id);
   }
-  const filterSql = conditions.length ? ` AND ${conditions.join(" AND ")}` : "";
+  const filterSql = conditions.length
+    ? ` AND ${conditions.join(" AND ")}`
+    : "";
   const [shifts] = await db.query(
     `SELECT ss.staff_shift_id, ss.staff_id AS doctor_id,
             s.full_name AS doctor_name,
             s.title AS doctor_title,
             COALESCE(f.fee_amount, default_fee.fee_amount) AS consultation_fee,
             d.department_id, d.department_name,
-            ss.room_id, ss.max_patients,
+            ss.room_id,
             r.room_name, r.room_number, b.building_name,
             CASE
               WHEN r.room_number REGEXP '^[A-Za-z][0-9]'
@@ -516,7 +364,6 @@ const getDoctorAvailabilityByDate = async (appointment_date, filters = {}) => {
      LEFT JOIN consultation_fees default_fee ON default_fee.title = 'DEFAULT'
      WHERE ss.work_date = ?
        AND r.room_type = 'CLINIC'
-       AND r.is_active = TRUE
        AND u.role = 'DOCTOR'
        AND u.is_active = TRUE${filterSql}
      ORDER BY d.department_name, r.room_name, s.full_name, sh.start_time`,
@@ -527,43 +374,127 @@ const getDoctorAvailabilityByDate = async (appointment_date, filters = {}) => {
     `SELECT doctor_id, room_id, TIME_FORMAT(appointment_time, '%H:%i') AS appointment_time
      FROM appointments
      WHERE appointment_date = ?
-       AND appointment_time IS NOT NULL
-       AND status NOT IN ('CANCELLED', 'NO_SHOW', 'LEFT_EARLY')`,
+       AND status <> 'CANCELLED'`,
     [appointment_date],
   );
-  const bookedDoctors = new Set(
-    appointments.map((appointment) => `${appointment.doctor_id}:${appointment.appointment_time}`),
-  );
-  const bookedRooms = new Set(
-    appointments.map((appointment) => `${appointment.room_id}:${appointment.appointment_time}`),
-  );
-  const now = new Date();
-  const today = [
-    now.getFullYear(),
-    String(now.getMonth() + 1).padStart(2, "0"),
-    String(now.getDate()).padStart(2, "0"),
-  ].join("-");
-  const currentMinute = now.getHours() * 60 + now.getMinutes();
+  const doctorSlotCounts = new Map();
+  const roomSlotCounts = new Map();
+  const dailyDoctorCounts = new Map();
+  appointments.forEach((appointment) => {
+    const doctorSlotKey =
+      `${appointment.doctor_id}:${appointment.appointment_time}`;
+    const roomSlotKey =
+      `${appointment.room_id}:${appointment.appointment_time}`;
+    doctorSlotCounts.set(
+      doctorSlotKey,
+      (doctorSlotCounts.get(doctorSlotKey) || 0) + 1,
+    );
+    roomSlotCounts.set(
+      roomSlotKey,
+      (roomSlotCounts.get(roomSlotKey) || 0) + 1,
+    );
+    dailyDoctorCounts.set(
+      Number(appointment.doctor_id),
+      (dailyDoctorCounts.get(Number(appointment.doctor_id)) || 0) + 1,
+    );
+  });
+  const vietnamNow = getVietnamDateTime();
+  const today = vietnamNow.date;
+  const currentMinute = vietnamNow.minute;
 
   return shifts.map((shift) => {
-    const [startHour, startMinute] = String(shift.start_time).slice(0, 5).split(":").map(Number);
-    const [endHour, endMinute] = String(shift.end_time).slice(0, 5).split(":").map(Number);
+    const [startHour, startMinute] = String(shift.start_time)
+      .slice(0, 5)
+      .split(":")
+      .map(Number);
+    const [endHour, endMinute] = String(shift.end_time)
+      .slice(0, 5)
+      .split(":")
+      .map(Number);
     const start = startHour * 60 + startMinute;
     const end = endHour * 60 + endMinute;
+    const slotEnd = end > start ? end : 1440;
     const available_slots = [];
+    const doctorShifts = shifts.filter(
+      (item) => Number(item.doctor_id) === Number(shift.doctor_id),
+    );
+    const uniqueDailyMinutes = new Set();
+    doctorShifts.forEach((item) => {
+      const itemStart = timeToMinutes(item.start_time);
+      const itemEnd = timeToMinutes(item.end_time);
+      const itemSlotEnd = itemEnd > itemStart ? itemEnd : 1440;
+      if (itemSlotEnd > itemStart) {
+        for (
+          let minute = itemStart;
+          minute + 15 <= itemSlotEnd;
+          minute += 15
+        ) {
+          uniqueDailyMinutes.add(minute);
+        }
+      }
+    });
+    const dailyCapacity =
+      uniqueDailyMinutes.size * MAX_PATIENTS_PER_SLOT;
+    const dailyCount =
+      dailyDoctorCounts.get(Number(shift.doctor_id)) || 0;
+    if (dailyCount >= dailyCapacity) {
+      return {
+        ...shift,
+        consultation_fee:
+          shift.consultation_fee === null
+            ? null
+            : Number(shift.consultation_fee),
+        available_slots,
+        remaining_daily_slots: Math.max(
+          0,
+          dailyCapacity - dailyCount,
+        ),
+        remaining_daily_slots: 0,
+      };
+    }
 
-    for (let minute = start; minute + 15 <= end && minute < 1440; minute += 15) {
-      if (appointment_date === today && minute <= currentMinute) continue;
-      const time = `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
-      const occupied =
-        bookedDoctors.has(`${shift.doctor_id}:${time}`) ||
-        bookedRooms.has(`${shift.room_id}:${time}`);
-      if (!occupied) available_slots.push(time);
+    for (
+      let minute = start;
+      minute + 15 <= slotEnd && minute < 1440;
+      minute += 15
+    ) {
+      const isPast =
+        appointment_date === today && minute <= currentMinute;
+      const time = `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(
+        minute % 60,
+      ).padStart(2, "0")}`;
+      const doctorCount =
+        doctorSlotCounts.get(`${shift.doctor_id}:${time}`) || 0;
+      const roomCount =
+        roomSlotCounts.get(`${shift.room_id}:${time}`) || 0;
+      const remaining =
+        MAX_PATIENTS_PER_SLOT -
+        Math.max(doctorCount, roomCount);
+      if (remaining > 0) {
+        const orderedDailyMinutes = Array.from(uniqueDailyMinutes).sort(
+          (a, b) => a - b,
+        );
+        const slotIndex = orderedDailyMinutes.indexOf(minute);
+        const predictedQueueNumber =
+          slotIndex < 0
+            ? doctorCount + 1
+            : slotIndex * MAX_PATIENTS_PER_SLOT + doctorCount + 1;
+        available_slots.push({
+          time,
+          remaining,
+          predicted_queue_number: predictedQueueNumber,
+          is_past: isPast,
+          disabled: isPast,
+        });
+      }
     }
 
     return {
       ...shift,
-      consultation_fee: shift.consultation_fee === null ? null : Number(shift.consultation_fee),
+      consultation_fee:
+        shift.consultation_fee === null
+          ? null
+          : Number(shift.consultation_fee),
       available_slots,
     };
   });
@@ -571,8 +502,7 @@ const getDoctorAvailabilityByDate = async (appointment_date, filters = {}) => {
 
 module.exports = {
   createAppointment,
-  cancelAppointmentByPatient,
-  rescheduleAppointmentByPatient,
+  cancelAppointment,
   getBookingOptions,
   getDoctorAvailabilityByDate,
 };

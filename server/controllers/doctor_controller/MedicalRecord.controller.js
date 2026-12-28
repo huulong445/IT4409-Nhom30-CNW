@@ -1,245 +1,311 @@
-const MedicalRecordModel = require("../../models/doctor_model/MedicalRecord.model.js");
+const MedicalRecordModel = require('../../models/doctor_model/MedicalRecord.model.js');
 
-const validateRecordFields = (body) => {
-  if (
-    body.patient_notes !== undefined &&
-    body.patient_notes !== null &&
-    typeof body.patient_notes !== "string"
-  ) {
-    return "patient_notes phải là chuỗi";
-  }
-  if (
-    body.vital_signs !== undefined &&
-    body.vital_signs !== null &&
-    (typeof body.vital_signs !== "object" || Array.isArray(body.vital_signs))
-  ) {
-    return "vital_signs phải là object JSON";
-  }
-  if (
-    body.disposition !== undefined &&
-    body.disposition !== null &&
-    body.disposition !== "" &&
-    !MedicalRecordModel.VALID_DISPOSITIONS.includes(body.disposition)
-  ) {
-    return `disposition phải thuộc: ${MedicalRecordModel.VALID_DISPOSITIONS.join(", ")}`;
-  }
-  if (
-    body.follow_up_date !== undefined &&
-    body.follow_up_date !== null &&
-    body.follow_up_date !== "" &&
-    !/^\d{4}-\d{2}-\d{2}$/.test(body.follow_up_date)
-  ) {
-    return "follow_up_date phải đúng định dạng YYYY-MM-DD";
-  }
-  return null;
+const REQUIRED_VITAL_KEYS = [
+    "bpSystolic",
+    "bpDiastolic",
+    "heartRate",
+    "temperature",
+    "spo2",
+    "weight",
+    "height",
+];
+
+const getMissingVitalSigns = (vitalSigns) => {
+    if (!vitalSigns || typeof vitalSigns !== "object" || Array.isArray(vitalSigns)) {
+        return REQUIRED_VITAL_KEYS;
+    }
+    return REQUIRED_VITAL_KEYS.filter((key) => {
+        const value = vitalSigns[key];
+        return value === null || value === undefined || value === "" ||
+            (typeof value !== "number" || !Number.isFinite(value));
+    });
 };
 
+// POST /api/medical-records
 exports.CreateMedicalRecord = async (req, res) => {
-  try {
-    const doctor_id = req.user.staff_id;
-    if (!doctor_id) {
-      return res.status(403).json({
-        success: false,
-        message: "Tài khoản bác sĩ chưa liên kết hồ sơ nhân viên",
-      });
+    try {
+        const {
+            appointment_id,
+            patient_id,
+            doctor_id,
+            symptoms,
+            preliminary_diagnosis,
+            diagnosis_icd10,
+            exam_notes,
+            diagnosis_details,
+            doctor_advice,
+            notes,
+            patient_notes,
+            vital_signs
+        } = req.body;
+        const effectiveExamNotes = exam_notes ?? notes;
+
+        const missingFields = [];
+        if (!Number.isInteger(Number(appointment_id)) || Number(appointment_id) <= 0) {
+            missingFields.push("appointment_id");
+        }
+        if (!Number.isInteger(Number(patient_id)) || Number(patient_id) <= 0) {
+            missingFields.push("patient_id");
+        }
+        if (!Number.isInteger(Number(doctor_id)) || Number(doctor_id) <= 0) {
+            missingFields.push("doctor_id");
+        }
+        if (typeof symptoms !== "string" || !symptoms.trim()) {
+            missingFields.push("symptoms");
+        }
+        if (typeof diagnosis_icd10 !== "string" || !diagnosis_icd10.trim()) {
+            missingFields.push("diagnosis_icd10");
+        }
+        if (typeof preliminary_diagnosis !== "string" || !preliminary_diagnosis.trim()) {
+            missingFields.push("preliminary_diagnosis");
+        }
+        if (typeof effectiveExamNotes !== "string" || !effectiveExamNotes.trim()) {
+            missingFields.push("exam_notes");
+        }
+        if (missingFields.length > 0) {
+            return res.status(400).json({
+                success: false,
+                message: "Thiếu hoặc sai các trường bắt buộc.",
+                missing_fields: missingFields,
+            });
+        }
+
+        if (
+            (patient_notes !== undefined && patient_notes !== null && typeof patient_notes !== "string") ||
+            (vital_signs !== undefined && vital_signs !== null &&
+                (typeof vital_signs !== "object" || Array.isArray(vital_signs)))
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "patient_notes phải là chuỗi và vital_signs phải là object JSON",
+            });
+        }
+
+        const result = await MedicalRecordModel.create({
+            appointment_id,
+            patient_id,
+            doctor_id,
+            symptoms,
+            preliminary_diagnosis,
+            diagnosis_icd10,
+            exam_notes: effectiveExamNotes,
+            diagnosis_details,
+            doctor_advice,
+            notes: effectiveExamNotes,
+            patient_notes,
+            vital_signs,
+            currentUserId: req.user.user_id,
+        });
+
+        return res.status(201).json({
+            success: true,
+            message: "Tạo bệnh án điện tử thành công",
+            record_id: result.insertId
+        });
+    } catch (error) {
+        if (error.code === "VALIDATION_ERROR") {
+            return res.status(400).json({ success: false, message: error.message });
+        }
+        if (error.code === "PATIENT_NOT_FOUND") {
+            return res.status(404).json({ success: false, message: error.message });
+        }
+        if (error.code === "PATIENT_NOT_MATCH_APPOINTMENT") {
+            return res.status(404).json({ success: false, message: error.message });
+        }
+        if (
+            error.code === "ER_NO_REFERENCED_ROW_2" ||
+            error.code === "ER_NO_REFERENCED_ROW"
+        ) {
+            return res.status(404).json({
+                success: false,
+                message: "Không tìm thấy bệnh nhân hoặc lịch hẹn đã cung cấp.",
+            });
+        }
+        if (error.code === "FORBIDDEN_MEDICAL_RECORD") {
+            return res.status(404).json({ success: false, message: error.message });
+        }
+        if (
+            error.code === "MEDICAL_RECORD_ALREADY_EXISTS" ||
+            error.code === "ER_DUP_ENTRY"
+        ) {
+            return res.status(409).json({
+                success: false,
+                message: "Lịch hẹn này đã có bệnh án. Một lịch hẹn chỉ được gắn với một bệnh án.",
+            });
+        }
+        if (error.code === "APPOINTMENT_CLOSED") {
+            return res.status(409).json({ success: false, message: error.message });
+        }
+        if (error.code === "APPOINTMENT_NOT_FOUND") {
+            return res.status(404).json({ success: false, message: error.message });
+        }
+        return res.status(500).json({ success: false, message: error.message });
     }
-
-    const errMsg = validateRecordFields(req.body || {});
-    if (errMsg) return res.status(400).json({ success: false, message: errMsg });
-
-    const {
-      appointment_id,
-      patient_id,
-      symptoms,
-      preliminary_diagnosis,
-      diagnosis_icd10,
-      secondary_icd10,
-      notes,
-      patient_notes,
-      vital_signs,
-      disposition,
-      follow_up_date,
-      follow_up_note,
-      transfer_destination,
-      transfer_reason,
-      allergies,
-      medical_history,
-    } = req.body;
-
-    if (!appointment_id) {
-      return res.status(400).json({ success: false, message: "Thiếu appointment_id" });
-    }
-
-    const result = await MedicalRecordModel.create({
-      appointment_id,
-      patient_id,
-      doctor_id,
-      user_id: req.user.user_id,
-      symptoms,
-      preliminary_diagnosis,
-      diagnosis_icd10,
-      secondary_icd10,
-      notes,
-      patient_notes,
-      vital_signs,
-      disposition: disposition || null,
-      follow_up_date: follow_up_date || null,
-      follow_up_note: follow_up_note || null,
-      transfer_destination: transfer_destination || null,
-      transfer_reason: transfer_reason || null,
-      allergies,
-      medical_history,
-    });
-
-    return res.status(201).json({
-      success: true,
-      message: "Tạo bệnh án điện tử thành công",
-      record_id: result.insertId,
-    });
-  } catch (error) {
-    return res.status(error.status || 500).json({ success: false, message: error.message });
-  }
 };
 
+// GET /api/medical-records/
 exports.GetMedicalRecordById = async (req, res) => {
-  try {
-    const { record_id } = req.query;
-    const record = await MedicalRecordModel.getById(record_id, req.user.staff_id);
-    if (!record) return res.status(404).json({ success: false, message: "Không tìm thấy bệnh án" });
-    return res.status(200).json({ success: true, data: record });
-  } catch (error) {
-    return res.status(error.status || 500).json({ success: false, message: error.message });
-  }
+    try {
+        const { record_id } = req.query;
+        const record = await MedicalRecordModel.getById(record_id);
+
+        if (!record) {
+            return res.status(404).json({ success: false, message: "Không tìm thấy bệnh án" });
+        }
+
+        return res.status(200).json({ success: true, data: record });
+    } catch (error) {
+        return res.status(500).json({ success: false, message: error.message });
+    }
 };
 
 exports.GetMedicalRecordPrintReport = async (req, res) => {
-  const recordId = Number(req.query.record_id);
-  if (!Number.isSafeInteger(recordId) || recordId <= 0) {
-    return res.status(400).json({ success: false, message: "record_id không hợp lệ" });
-  }
-
-  try {
-    const report = await MedicalRecordModel.getPrintReportById(recordId, req.user.user_id);
-    if (!report) {
-      return res.status(404).json({
-        success: false,
-        message: "Không tìm thấy bệnh án thuộc bác sĩ hiện tại",
-      });
+    const recordId = Number(req.query.record_id);
+    if (!Number.isSafeInteger(recordId) || recordId <= 0) {
+        return res.status(400).json({
+            success: false,
+            message: "record_id không hợp lệ",
+        });
     }
-    return res.status(200).json({ success: true, data: report });
-  } catch (error) {
-    console.error("GetMedicalRecordPrintReport:", error.message);
-    return res.status(500).json({ success: false, message: "Lỗi server khi tải kết quả khám để in" });
-  }
+
+    try {
+        const report = await MedicalRecordModel.getPrintReportById(
+            recordId,
+            req.user.user_id,
+        );
+        if (!report) {
+            return res.status(404).json({
+                success: false,
+                message: "Không tìm thấy bệnh án thuộc bác sĩ hiện tại",
+            });
+        }
+        return res.status(200).json({ success: true, data: report });
+    } catch (error) {
+        console.error("GetMedicalRecordPrintReport:", error.message);
+        return res.status(500).json({
+            success: false,
+            message: "Lỗi server khi tải kết quả khám để in",
+        });
+    }
 };
 
+// GET /api/medical-records/patient/:patient_id
 exports.GetMedicalRecordsByPatient = async (req, res) => {
-  try {
-    const { patient_id } = req.query;
-    const records = await MedicalRecordModel.getByPatientId(patient_id, req.user.staff_id);
-    return res.status(200).json({ success: true, count: records.length, data: records });
-  } catch (error) {
-    return res.status(error.status || 500).json({ success: false, message: error.message });
-  }
-};
+    try {
+        const { patient_id } = req.query;
+        const records = await MedicalRecordModel.getByPatientId(patient_id);
 
-exports.GetMedicalRecordsByName = async (req, res) => {
-  try {
-    const { full_name } = req.query;
-    const records = await MedicalRecordModel.getByName(full_name || "", req.user.staff_id);
-    return res.status(200).json({ success: true, count: records.length, data: records });
-  } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
-  }
-};
-
-exports.UpdateMedicalRecord = async (req, res) => {
-  try {
-    const { record_id } = req.query;
-    const doctor_id = req.user.staff_id;
-    if (!doctor_id) return res.status(403).json({ success: false, message: "Thiếu thông tin bác sĩ" });
-
-    const errMsg = validateRecordFields(req.body || {});
-    if (errMsg) return res.status(400).json({ success: false, message: errMsg });
-
-    const {
-      symptoms,
-      preliminary_diagnosis,
-      diagnosis_icd10,
-      secondary_icd10,
-      notes,
-      patient_notes,
-      vital_signs,
-      disposition,
-      follow_up_date,
-      follow_up_note,
-      transfer_destination,
-      transfer_reason,
-      allergies,
-      medical_history,
-    } = req.body;
-
-    await MedicalRecordModel.update(record_id, doctor_id, req.user.user_id, {
-      symptoms,
-      preliminary_diagnosis,
-      diagnosis_icd10,
-      secondary_icd10,
-      notes,
-      patient_notes,
-      vital_signs,
-      disposition: disposition === "" ? null : disposition,
-      follow_up_date: follow_up_date === "" ? null : follow_up_date,
-      follow_up_note,
-      transfer_destination,
-      transfer_reason,
-      allergies,
-      medical_history,
-    });
-
-    return res.status(200).json({ success: true, message: "Cập nhật bệnh án thành công" });
-  } catch (error) {
-    return res.status(error.status || 500).json({ success: false, message: error.message });
-  }
-};
-
-exports.DeleteMedicalRecord = async (_req, res) => {
-  return res.status(403).json({
-    success: false,
-    message: "Không được phép xóa vật lý bệnh án điện tử theo quy định lưu trữ hồ sơ y tế (BR11)",
-  });
-};
-
-exports.CreateConsentForm = async (req, res) => {
-  try {
-    const { record_id, procedure_name, signed_by_name, relationship, notes } = req.body || {};
-    if (!record_id || !procedure_name?.trim() || !signed_by_name?.trim()) {
-      return res.status(400).json({
-        success: false,
-        message: "Cần cung cấp record_id, tên thủ thuật và tên người ký đồng ý",
-      });
+        return res.status(200).json({ 
+            success: true, 
+            count: records.length, 
+            data: records 
+        });
+    } catch (error) {
+        return res.status(500).json({ success: false, message: error.message });
     }
-    const data = await MedicalRecordModel.createConsentForm({
-      record_id: Number(record_id),
-      doctor_id: req.user.staff_id,
-      user_id: req.user.user_id,
-      procedure_name: procedure_name.trim(),
-      signed_by_name: signed_by_name.trim(),
-      relationship: typeof relationship === "string" ? relationship.trim() : "Bản thân",
-      notes: typeof notes === "string" ? notes.trim() : null,
-    });
-    return res.status(201).json({ success: true, message: "Đã lưu phiếu đồng ý thủ thuật", data });
-  } catch (error) {
-    return res.status(error.status || 500).json({ success: false, message: error.message });
-  }
 };
 
-exports.GetConsentForms = async (req, res) => {
-  try {
-    const record_id = Number(req.query.record_id);
-    if (!record_id) return res.status(400).json({ success: false, message: "Cần cung cấp record_id" });
-    const data = await MedicalRecordModel.getConsentFormsByRecord(record_id);
-    return res.status(200).json({ success: true, data });
-  } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
-  }
+// GET /api/medical-records/patient/
+exports.GetMedicalRecordsByName = async (req, res) => {
+    try {
+        const { full_name } = req.query;
+        const records = await MedicalRecordModel.getByName(full_name);
+
+        return res.status(200).json({ 
+            success: true, 
+            count: records.length, 
+            data: records 
+        });
+    } catch (error) {
+        return res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+// PUT /api/medical-records/:record_id
+exports.UpdateMedicalRecord = async (req, res) => {
+    try {
+        const { record_id } = req.query;
+        const {
+            symptoms,
+            preliminary_diagnosis,
+            diagnosis_icd10,
+            exam_notes,
+            diagnosis_details,
+            doctor_advice,
+            notes,
+            patient_notes,
+            vital_signs
+        } = req.body;
+        const effectiveExamNotes = exam_notes ?? notes;
+        if (!Number.isInteger(Number(record_id)) || Number(record_id) <= 0) {
+            return res.status(400).json({
+                success: false,
+                message: "record_id không hợp lệ",
+                missing_fields: ["record_id"],
+            });
+        }
+        if (
+            Object.keys(req.body).length === 0 ||
+            (symptoms !== undefined && (typeof symptoms !== "string" || !symptoms.trim())) ||
+            (diagnosis_icd10 !== undefined && (typeof diagnosis_icd10 !== "string" || !diagnosis_icd10.trim())) ||
+            (preliminary_diagnosis !== undefined && (typeof preliminary_diagnosis !== "string" || !preliminary_diagnosis.trim())) ||
+            (exam_notes !== undefined && (typeof exam_notes !== "string" || !exam_notes.trim())) ||
+            (notes !== undefined && (typeof notes !== "string" || !notes.trim()))
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Thiếu hoặc sai các trường bắt buộc.",
+                missing_fields: Object.keys(req.body).length === 0
+                    ? ["symptoms", "diagnosis_icd10", "notes", "patient_notes", "vital_signs"]
+                    : [],
+            });
+        }
+
+        if (
+            (patient_notes !== undefined && patient_notes !== null && typeof patient_notes !== "string") ||
+            (vital_signs !== undefined && vital_signs !== null &&
+                (typeof vital_signs !== "object" || Array.isArray(vital_signs)))
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "patient_notes phải là chuỗi và vital_signs phải là object JSON",
+            });
+        }
+
+        const result = await MedicalRecordModel.update(record_id, {
+            symptoms,
+            preliminary_diagnosis,
+            diagnosis_icd10,
+            exam_notes: effectiveExamNotes,
+            diagnosis_details,
+            doctor_advice,
+            notes,
+            patient_notes,
+            vital_signs,
+            currentUserId: req.user.user_id,
+        });
+
+        if (result.affectedRows === 0) {
+            return res.status(404).json({ success: false, message: "Không tìm thấy bệnh án để cập nhật" });
+        }
+
+        return res.status(200).json({ success: true, message: "Cập nhật bệnh án thành công" });
+    } catch (error) {
+        if (error.code === "VALIDATION_ERROR") {
+            return res.status(400).json({ success: false, message: error.message });
+        }
+        if (error.code === "FORBIDDEN_MEDICAL_RECORD") {
+            return res.status(404).json({ success: false, message: error.message });
+        }
+        if (error.code === "APPOINTMENT_CLOSED") {
+            return res.status(409).json({ success: false, message: error.message });
+        }
+        if (
+            error.code === "APPOINTMENT_NOT_FOUND" ||
+            error.code === "MEDICAL_RECORD_NOT_FOUND"
+        ) {
+            return res.status(404).json({ success: false, message: error.message });
+        }
+        return res.status(500).json({ success: false, message: error.message });
+    }
 };

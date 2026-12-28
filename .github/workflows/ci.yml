@@ -1,0 +1,32 @@
+name: CI - Test and build
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+jobs:
+  check-and-build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Lay ma nguon
+        uses: actions/checkout@v4
+
+      - name: Cai dat Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Kiem tra Backend
+        working-directory: ./server
+        run: |
+          npm install
+          node --check server.js
+
+      - name: Build Frontend
+        working-directory: ./client
+        run: |
+          npm install
+          npm run build

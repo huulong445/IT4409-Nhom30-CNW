@@ -49,6 +49,13 @@ const saveAssignment = async (req, res, creating) => {
       if (data[field] !== undefined && !(await scheduleModel.exists(table, data[field]))) return fail(res, 404, `Không tìm thấy ${field}`);
     }
     const current = creating ? {} : await scheduleModel.getById(id);
+    if (
+      data.staff_id !== undefined &&
+      (creating || Number(data.staff_id) !== Number(current.staff_id)) &&
+      !(await scheduleModel.isDoctor(data.staff_id))
+    ) {
+      return fail(res, 400, "Nhân viên được chọn không phải bác sĩ");
+    }
     const merged = { staff_id: data.staff_id ?? current.staff_id, shift_id: data.shift_id ?? current.shift_id, work_date: data.work_date ?? (typeof current.work_date === "string" ? current.work_date.slice(0, 10) : current.work_date.toISOString().slice(0, 10)) };
     if (await scheduleModel.hasConflict({ ...merged, excludeId: id })) return fail(res, 409, "Nhân viên đã có ca làm bị trùng thời gian trong ngày này");
     const row = creating ? await scheduleModel.create(data) : await scheduleModel.update(id, data);

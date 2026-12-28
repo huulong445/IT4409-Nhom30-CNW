@@ -23,7 +23,6 @@ exports.GetMedicines = async (req, res) => {
         const pageSize = Number(limit);
         const result = await medicineModel.getAll({
             search: search.trim(),
-            onlyActive: true,
             limit: pageSize,
             offset: (pageNumber - 1) * pageSize,
         });
