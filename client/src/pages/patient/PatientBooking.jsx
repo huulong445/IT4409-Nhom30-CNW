@@ -43,8 +43,8 @@ const isPastSlot = (appointmentDate, time) =>
 const periods = [
   ["Rạng sáng", 0, 6],
   ["Buổi sáng", 6, 12],
-  ["Buổi chiều", 12, 17],
-  ["Buổi tối", 17, 24],
+  ["Buổi chiều", 12, 18],
+  ["Buổi tối", 18, 24],
 ];
 
 const initialPatientForm = {

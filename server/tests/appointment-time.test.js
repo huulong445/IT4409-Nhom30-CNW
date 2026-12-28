@@ -85,6 +85,64 @@ describe("Appointment time validation", () => {
     });
     expect(availability[0].available_slots.at(-1).time).toBe("23:45");
   });
+
+  it("cho phép đặt lịch trong ca đêm qua ngày", async () => {
+    vi.setSystemTime(new Date("2026-12-28T10:00:00Z"));
+    const connection = {
+      beginTransaction: vi.fn(),
+      commit: vi.fn(),
+      rollback: vi.fn(),
+      release: vi.fn(),
+      query: vi
+        .fn()
+        .mockResolvedValueOnce([[{ patient_id: 1 }]])
+        .mockResolvedValueOnce([[]])
+        .mockResolvedValueOnce([[]])
+        .mockResolvedValueOnce([[]])
+        .mockResolvedValueOnce([
+          [
+            {
+              staff_shift_id: 3,
+              room_id: 9,
+              start_time: "18:00:00",
+              end_time: "06:00:00",
+            },
+          ],
+        ])
+        .mockResolvedValueOnce([[]])
+        .mockResolvedValueOnce([[{ booking_count: 0 }]])
+        .mockResolvedValueOnce([[{ insertId: 55 }]])
+        .mockResolvedValueOnce([[]])
+        .mockResolvedValueOnce([
+          [
+            {
+              appointment_id: 55,
+              patient_id: 1,
+              doctor_id: 8,
+              room_id: 9,
+              appointment_date: "2026-12-28",
+              appointment_time: "18:00:00",
+              status: "PENDING",
+            },
+          ],
+        ]),
+    };
+    vi.spyOn(db, "getConnection").mockResolvedValue(connection);
+
+    const appointment = await appointmentModel.createAppointment({
+      patient_id: 1,
+      user_id: 2,
+      doctor_id: 8,
+      room_id: 9,
+      appointment_date: "2026-12-28",
+      appointment_time: "18:00",
+      patient_reason: "Khám bệnh",
+    });
+
+    expect(appointment.appointment_id).toBe(55);
+    expect(connection.commit).toHaveBeenCalledOnce();
+    expect(connection.rollback).not.toHaveBeenCalled();
+  });
 });
 
 describe("Overnight booking across New Year", () => {
