@@ -641,22 +641,18 @@ const DoctorQueue = () => {
                             onClick={() => handleStartExam(item, isLabReady)}
                             disabled={updatingStatusId !== null || isInactive}
                             className={`px-3 py-1 rounded-lg font-semibold shadow-sm transition disabled:opacity-50 ${
-                              isLabReady
-                                ? "bg-emerald-700 hover:bg-emerald-800 text-white"
-                                : isInProgress
+                              isLabReady || isInProgress
                                   ? "bg-blue-600 hover:bg-blue-700 text-white"
                                   : item.rawStatus === "COMPLETED"
                                     ? "bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200"
                                     : "bg-[#004282] hover:bg-[#002f5e] text-white"
                             }`}
                           >
-                            {isLabReady
-                              ? "Khám kết luận"
-                              : isInProgress
-                                ? "Tiếp tục"
-                                : item.rawStatus === "COMPLETED"
-                                  ? "Xem lại"
-                                  : "Khám"}
+                            {isLabReady || isInProgress
+                              ? "Tiếp tục"
+                              : item.rawStatus === "COMPLETED"
+                                ? "Xem lại"
+                                : "Khám"}
                           </button>
                         </div>
                       </td>
