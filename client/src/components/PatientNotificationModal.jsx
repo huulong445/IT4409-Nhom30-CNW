@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { useEffect, useMemo } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -122,7 +123,6 @@ export default function PatientNotificationModal({
           )}
 
           {!loading &&
-            !error &&
             events.map((event) => {
               const config = EVENT_CONFIG[event.type];
               if (!config) return null;
@@ -148,6 +148,19 @@ export default function PatientNotificationModal({
                     <time className="mt-1 block text-xs text-slate-400">
                       {formatEventTime(event.reference_time)}
                     </time>
+                    <Link
+                      className="mt-2 inline-block text-sm font-medium text-blue-700 hover:underline"
+                      onClick={onClose}
+                      to={event.type === "MEDICAL_RESULT"
+                        ? `/patient/results/${event.reference_id}`
+                        : event.type === "LAB_RESULT"
+                          ? "/patient/lab-results"
+                          : "/patient/appointments"}
+                    >
+                      {event.type === "MEDICAL_RESULT" ? "Xem kết quả khám"
+                        : event.type === "LAB_RESULT" ? "Xem kết quả xét nghiệm"
+                          : "Xem lịch hẹn"}
+                    </Link>
                   </div>
                 </article>
               );

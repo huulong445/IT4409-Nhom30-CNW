@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useRef } from "react";
 import api from "../services/api";
 
 const SEEN_STORAGE_PREFIX = "patient-notifications-seen:";
-const POLLING_INTERVAL_MS = 30_000;
+const POLLING_INTERVAL_MS = 8_000;
 
 const getReferenceTime = (event) => {
   const value = event?.reference_time || event?.created_at;
@@ -46,119 +46,97 @@ const saveSeenIds = (storageKey, eventIds) => {
 };
 
 export default function usePatientNotifications(userId) {
-  const [events, setEvents] = useState([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-  const [hasUnread, setHasUnread] = useState(false);
-
-  const storageKey = userId
-    ? `${SEEN_STORAGE_PREFIX}${userId}`
-    : null;
-
-  const loadEvents = useCallback(
-    async (showLoading = false) => {
-      if (!storageKey) return;
-      if (showLoading) setLoading(true);
-      setError("");
-
-      try {
-        const [notificationResponse, appointmentResponse] = await Promise.all([
-          api.get("/patients/notifications", { params: { limit: 50 } }),
-          api.get("/patients/appointments"),
-        ]);
-
-        if (
-          !notificationResponse.data?.success ||
-          !Array.isArray(notificationResponse.data.data)
-        ) {
-          throw new Error(
-            notificationResponse.data?.message ||
-              "Phản hồi thông báo không hợp lệ.",
-          );
-        }
-        if (
-          !appointmentResponse.data?.success ||
-          !Array.isArray(appointmentResponse.data.data)
-        ) {
-          throw new Error(
-            appointmentResponse.data?.message ||
-              "Phản hồi lịch hẹn không hợp lệ.",
-          );
-        }
-
-        const notifications = notificationResponse.data.data.filter(
-          (event) =>
-            event?.type === "YOUR_TURN" ||
-            event?.type === "LAB_RESULT" ||
-            event?.type === "MEDICAL_RESULT",
-        );
-        const nextEvents = [
-          ...buildRegistrationEvents(appointmentResponse.data.data),
-          ...notifications,
-        ].sort((a, b) => getReferenceTime(b) - getReferenceTime(a));
-
-        setEvents(nextEvents);
-
-        const seenIds = getSeenIds(storageKey);
-        if (seenIds === null) {
-          saveSeenIds(
-            storageKey,
-            nextEvents.map((event) => event.notification_id),
-          );
-          setHasUnread(false);
-        } else {
-          const seenSet = new Set(seenIds);
-          setHasUnread(
-            nextEvents.some(
-              (event) => !seenSet.has(event.notification_id),
-            ),
-          );
-        }
-      } catch (requestError) {
-        setError(
-          requestError.response?.data?.message ||
-            requestError.message ||
-            "Không thể tải thông báo.",
-        );
-      } finally {
-        if (showLoading) setLoading(false);
-      }
-    },
-    [storageKey],
-  );
+  const storageKey = userId ? SEEN_STORAGE_PREFIX + userId : null;
+  const memory = useRef(null);
+  const [feed, setFeed] = useState(null);
+  const [dismissed, setDismissed] = useState(null);
+  const current = feed?.key === storageKey ? feed : null;
 
   useEffect(() => {
-    if (!storageKey) return undefined;
+    if (!storageKey) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    let busy = false;
+    let registrations = [];
+    let lastRegistrationFetch = 0;
+    let clinical = [];
 
-    const initialLoad = window.setTimeout(() => loadEvents(true), 0);
-    const interval = window.setInterval(
-      () => loadEvents(false),
-      POLLING_INTERVAL_MS,
-    );
-    const refreshOnFocus = () => loadEvents(false);
-    window.addEventListener("focus", refreshOnFocus);
 
-    return () => {
-      window.clearTimeout(initialLoad);
-      window.clearInterval(interval);
-      window.removeEventListener("focus", refreshOnFocus);
+    const refresh = async () => {
+      if (busy || signal.aborted || document.hidden) return;
+      busy = true;
+      try {
+        const updateRegistrations = Date.now() - lastRegistrationFetch >= 30_000;
+        const [alerts, appointments] = await Promise.allSettled([
+          api.get("/patients/notifications", { params: { limit: 50 }, signal, timeout: 10000 }),
+          updateRegistrations
+            ? api.get("/patients/appointments", { signal, timeout: 8000 })
+            : null,
+        ]);
+        if (signal.aborted) return;
+        const data = alerts.value?.data;
+        const valid = data?.success && Array.isArray(data.data);
+        if (valid) {
+          clinical = data.data.filter((item) =>
+            ["YOUR_TURN", "LAB_RESULT", "MEDICAL_RESULT"].includes(item?.type),
+          );
+        }
+        const bookings = appointments.value?.data;
+        if (bookings?.success && Array.isArray(bookings.data)) {
+          registrations = buildRegistrationEvents(bookings.data);
+          lastRegistrationFetch = Date.now();
+        }
+        const stored = getSeenIds(storageKey);
+        const seen = new Set(stored ?? (memory.current?.key === storageKey ? memory.current.ids : []));
+        const events = [...clinical, ...registrations].sort((a, b) =>
+          Number(b.type === "YOUR_TURN") - Number(a.type === "YOUR_TURN") ||
+          getReferenceTime(b) - getReferenceTime(a),
+        );
+        setFeed({
+          key: storageKey,
+          events,
+          seen,
+          error: valid ? "" : "Chưa cập nhật được thông báo. Hệ thống sẽ tự thử lại.",
+        });
+      } finally {
+        busy = false;
+      }
     };
-  }, [loadEvents, storageKey]);
+
+    const timer = window.setInterval(refresh, POLLING_INTERVAL_MS);
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    refresh();
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [storageKey]);
 
   const markAsSeen = useCallback(() => {
-    if (!storageKey) return;
-    saveSeenIds(
-      storageKey,
-      events.map((event) => event.notification_id),
-    );
-    setHasUnread(false);
-  }, [events, storageKey]);
+    if (!current) return;
+    const ids = current.events.map((event) => event.notification_id);
+    memory.current = { key: storageKey, ids };
+    saveSeenIds(storageKey, ids);
+    setFeed((prev) => prev?.key === storageKey
+      ? { ...prev, seen: new Set(ids) }
+      : prev);
+  }, [current, storageKey]);
 
+  const unread = current?.events.filter((event) =>
+    !current.seen.has(event.notification_id),
+  ) || [];
+  const notice = unread.find((item) => item.type !== "APPOINTMENT_REGISTERED");
+  const noticeKey = notice && storageKey + ":" + notice.notification_id;
   return {
-    events,
-    loading,
-    error,
-    hasUnread,
+    events: current?.events || [],
+    loading: Boolean(storageKey && !current),
+    error: current?.error || "",
+    hasUnread: unread.length > 0,
+    notice: noticeKey === dismissed ? null : notice,
+    dismissNotice: () => setDismissed(noticeKey),
     markAsSeen,
   };
 }
