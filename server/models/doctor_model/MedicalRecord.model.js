@@ -1,5 +1,17 @@
 const db = require('../../config/db.config.js');
 
+// Only the treating doctor can use the current encounter to open earlier visits.
+const earlierVisit = `a.status = 'COMPLETED' AND mr.patient_id = a.patient_id
+    AND EXISTS (
+        SELECT 1 FROM appointments cur
+        JOIN staff treating ON treating.staff_id = cur.doctor_id
+        WHERE cur.appointment_id = ? AND treating.user_id = ?
+          AND cur.patient_id = a.patient_id
+          AND cur.status IN ('IN_PROGRESS','COMPLETED')
+          AND (a.appointment_date, a.appointment_time) <
+              (cur.appointment_date, cur.appointment_time)
+    )`;
+
 const createMedicalRecordError = (code, message) => {
     const error = new Error(message);
     error.code = code;
@@ -208,10 +220,26 @@ const MedicalRecordModel = {
         return rows[0];
     },
 
-    getPrintReportById: async (record_id, user_id) => {
+    listEarlierVisits: async (appointmentId, userId) => {
+        const [rows] = await db.query(
+            `SELECT mr.record_id, mr.diagnosis_icd10, s.full_name AS doctor_name,
+                    DATE_FORMAT(a.appointment_date, '%d/%m/%Y') AS visit_date
+             FROM appointments a
+             JOIN medical_records mr ON mr.appointment_id = a.appointment_id
+             JOIN staff s ON s.staff_id = a.doctor_id
+             WHERE ${earlierVisit}
+             ORDER BY a.appointment_date DESC, a.appointment_time DESC`,
+            [appointmentId, userId],
+        );
+        return rows;
+    },
+
+    getPrintReportById: async (record_id, user_id, contextId = null) => {
         const [recordRows] = await db.query(
             `SELECT mr.record_id, mr.appointment_id, mr.patient_id, mr.symptoms,
                     mr.diagnosis_icd10, mr.notes, mr.patient_notes, mr.vital_signs,
+                    mr.preliminary_diagnosis, mr.exam_notes, mr.diagnosis_details, mr.doctor_advice,
+                    r.room_number, d.department_name, TIME_FORMAT(a.appointment_time, '%H:%i') AS visit_time,
                     DATE_FORMAT(a.appointment_date, '%Y-%m-%d') AS appointment_date,
                     p.full_name AS patient_name,
                     DATE_FORMAT(p.dob, '%Y-%m-%d') AS patient_dob,
@@ -222,9 +250,11 @@ const MedicalRecordModel = {
              JOIN patients p ON p.patient_id = mr.patient_id
              LEFT JOIN users u ON u.user_id = p.user_id
              JOIN staff s ON s.staff_id = a.doctor_id
-             WHERE mr.record_id = ? AND s.user_id = ?
+             LEFT JOIN rooms r ON r.room_id = a.room_id
+             LEFT JOIN departments d ON d.department_id = r.department_id
+             WHERE mr.record_id = ? AND ${contextId ? earlierVisit : "s.user_id = ?"}
              LIMIT 1`,
-            [record_id, user_id],
+            contextId ? [record_id, contextId, user_id] : [record_id, user_id],
         );
         const record = recordRows[0];
         if (!record) return null;

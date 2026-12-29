@@ -309,3 +309,25 @@ exports.UpdateMedicalRecord = async (req, res) => {
         return res.status(500).json({ success: false, message: error.message });
     }
 };
+
+exports.visitHistory = async (req, res) => {
+    const { appointment_id, record_id } = req.query;
+    const valid = value => typeof value === "string" && /^[1-9]\d*$/.test(value)
+        && Number.isSafeInteger(Number(value));
+    if (!valid(appointment_id) || (record_id !== undefined && !valid(record_id))) {
+        return res.status(400).json({ success: false, message: "Mã lượt khám không hợp lệ." });
+    }
+    try {
+        const data = record_id
+            ? await MedicalRecordModel.getPrintReportById(record_id, req.user.user_id, appointment_id)
+            : await MedicalRecordModel.listEarlierVisits(appointment_id, req.user.user_id);
+        if (!data) return res.status(404).json({ success: false, message: "Không tìm thấy lần khám phù hợp." });
+        if (record_id) {
+            delete data.patient_phone;
+            delete data.patient_dob;
+        }
+        res.set("Cache-Control", "no-store").json({ success: true, data });
+    } catch {
+        res.status(500).json({ success: false, message: "Không tải được lịch sử khám." });
+    }
+};
