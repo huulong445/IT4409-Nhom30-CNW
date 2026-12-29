@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from "react";
+import api from "../services/api";
+import React, { useMemo, useState, useCallback, useEffect, useRef } from "react";
 import {
   AlertCircle,
   CalendarOff,
@@ -23,7 +24,7 @@ const formatTime = (value) => (value ? String(value).slice(0, 5) : "");
 
 export default function StaffLeavePanel({
   user,
-  shifts = [],
+  shifts = null,
   externalOpenRequest = null,
   onClearExternalOpen = null,
   onLeaveListChange = null,
@@ -31,21 +32,35 @@ export default function StaffLeavePanel({
   const todayYmd = useMemo(() => getTodayYmd(), []);
   const tomorrowYmd = useMemo(() => addDaysYmd(todayYmd, 1), [todayYmd]);
 
-  const [requests, setRequests] = useState(readLeaveRequests);
+  const [requests, setRequests] = useState([]);
   const [modalOpen, setModalOpen] = useState(false);
   const [formError, setFormError] = useState("");
   const [notice, setNotice] = useState("");
 
+  const [ownShifts, setOwnShifts] = useState([]);
+  const [scheduleError, setScheduleError] = useState("");
+  const needsShifts = shifts === null;
+  useEffect(() => {
+    if (!needsShifts) return;
+    const controller = new AbortController();
+    api.get("/leave-requests/schedules", { signal: controller.signal })
+      .then(({ data }) => setOwnShifts(data.data))
+      .catch(() => {
+        if (!controller.signal.aborted) setScheduleError("Không tải được ca trực. Bạn vẫn có thể xin nghỉ theo ngày.");
+      });
+    return () => controller.abort();
+  }, [needsShifts, user?.user_id]);
+
   const upcomingShifts = useMemo(
     () =>
-      shifts
+      (shifts ?? ownShifts)
         .filter((item) => formatDate(item.work_date) > todayYmd)
         .sort((a, b) =>
           `${formatDate(a.work_date)} ${a.start_time}`.localeCompare(
             `${formatDate(b.work_date)} ${b.start_time}`,
           ),
         ),
-    [shifts, todayYmd],
+    [shifts, ownShifts, todayYmd],
   );
 
   const [form, setForm] = useState(() => ({
@@ -59,7 +74,28 @@ export default function StaffLeavePanel({
   }));
 
   const currentUserId = user?.user_id ?? user?.id ?? null;
-  const currentStaffId = user?.staff_id ?? upcomingShifts[0]?.staff_id ?? null;
+  const [loadError, setLoadError] = useState("");
+  const version = useRef(0);
+  const refresh = useCallback(async () => {
+    const ticket = ++version.current;
+    try {
+      const rows = await readLeaveRequests();
+      if (version.current !== ticket) return;
+      setRequests(rows);
+      onLeaveListChange?.(rows);
+      setLoadError("");
+    } catch (err) {
+      if (ticket === version.current) setLoadError(err.response?.data?.message || "Không tải được đơn nghỉ.");
+    }
+  }, [onLeaveListChange]);
+  useEffect(() => {
+    refresh();
+    window.addEventListener("focus", refresh);
+    return () => {
+      version.current++;
+      window.removeEventListener("focus", refresh);
+    };
+  }, [refresh, currentUserId]);
 
   const myRequests = useMemo(
     () =>
@@ -101,8 +137,16 @@ export default function StaffLeavePanel({
     if (onClearExternalOpen) onClearExternalOpen();
   };
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
+    try {
+      await submit();
+    } catch (err) {
+      setFormError(err.response?.data?.message || "Không gửi được đơn nghỉ.");
+    }
+  };
+
+  const submit = async () => {
     setFormError("");
     setNotice("");
 
@@ -121,27 +165,12 @@ export default function StaffLeavePanel({
         return;
       }
 
-      const nextList = createLeaveRequest({
-        user_id: currentUserId,
-        staff_id: targetShift.staff_id ?? currentStaffId,
-        requester_name:
-          user?.fullName || user?.name || user?.username || "Nhân viên",
-        requester_username: user?.username || "",
-        requester_role: user?.role || "",
-        department_name: user?.departmentName || "",
-        mode: "SHIFT",
-        staff_shift_id: targetShift.staff_shift_id,
-        shift_work_date: formatDate(targetShift.work_date),
-        shift_label: `${targetShift.shift_name} (${formatTime(targetShift.start_time)}–${formatTime(targetShift.end_time)})`,
-        room_label: targetShift.room_number
-          ? `${targetShift.room_number} - ${targetShift.room_name}`
-          : targetShift.room_name || "",
-        leave_type: form.leave_type,
-        suggested_replacement: form.suggested_replacement.trim(),
+      await createLeaveRequest({
+        mode: "SHIFT", staff_shift_id: targetShift.staff_shift_id,
+        leave_type: form.leave_type, suggested_replacement: form.suggested_replacement,
         reason: trimmedReason,
       });
-      setRequests(nextList);
-      if (onLeaveListChange) onLeaveListChange(nextList);
+      await refresh();
       closeModal();
       setNotice("Đã ghi nhận đơn xin nghỉ ca trực, đang chờ duyệt.");
       return;
@@ -160,32 +189,25 @@ export default function StaffLeavePanel({
       return;
     }
 
-    const nextList = createLeaveRequest({
-      user_id: currentUserId,
-      staff_id: currentStaffId,
-      requester_name:
-        user?.fullName || user?.name || user?.username || "Nhân viên",
-      requester_username: user?.username || "",
-      requester_role: user?.role || "",
-      department_name: user?.departmentName || "",
-      mode: "RANGE",
-      from_date: form.from_date,
-      to_date: form.to_date,
-      leave_type: form.leave_type,
-      suggested_replacement: form.suggested_replacement.trim(),
+    await createLeaveRequest({
+      mode: "RANGE", from_date: form.from_date, to_date: form.to_date,
+      leave_type: form.leave_type, suggested_replacement: form.suggested_replacement,
       reason: trimmedReason,
     });
-    setRequests(nextList);
-    if (onLeaveListChange) onLeaveListChange(nextList);
+    await refresh();
     closeModal();
     setNotice("Đã ghi nhận đơn xin nghỉ phép, đang chờ duyệt.");
   };
 
-  const handleCancel = (leaveId) => {
+  const handleCancel = async (leaveId) => {
     if (!window.confirm("Bạn chắc chắn muốn hủy đơn xin nghỉ này?")) return;
-    const nextList = cancelLeaveRequest(leaveId);
-    setRequests(nextList);
-    if (onLeaveListChange) onLeaveListChange(nextList);
+    try {
+      await cancelLeaveRequest(leaveId);
+      await refresh();
+    } catch (err) {
+      setLoadError(err.response?.data?.message || "Không hủy được đơn.");
+      return;
+    }
     setNotice(`Đã hủy đơn xin nghỉ #${leaveId}.`);
   };
 
@@ -221,6 +243,9 @@ export default function StaffLeavePanel({
         </span>
       </div> */}
 
+      <button type="button" className="text-sm text-blue-700" onClick={refresh}>Tải lại đơn nghỉ</button>
+      {scheduleError && <p role="alert">{scheduleError}</p>}
+      {loadError && <p className="text-red-700" role="alert">{loadError}</p>}
       {notice && (
         <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs text-emerald-800 flex items-center gap-2">
           <CheckCircle2 size={15} className="shrink-0" />

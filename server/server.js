@@ -33,6 +33,7 @@ const adminRoutes = require("./routes/admin_routes/admin.routes");
 const labServiceRoutes = require("./routes/labService.routes");
 const receptionRoutes = require("./routes/reception.routes");
 // Mount Routes
+app.use("/api/v1/leave-requests", require("./routes/leave.routes"));
 app.use("/api/v1/auth", authRoutes);
 app.use("/api/v1/users", userRoutes);
 app.use("/api/v1/patients", patientRoutes);

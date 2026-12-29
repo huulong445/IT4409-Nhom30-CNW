@@ -61,6 +61,7 @@ const saveAssignment = async (req, res, creating) => {
     const row = creating ? await scheduleModel.create(data) : await scheduleModel.update(id, data);
     return res.status(creating ? 201 : 200).json({ success: true, message: creating ? "Tạo lịch làm việc thành công" : "Cập nhật lịch làm việc thành công", data: row });
   } catch (error) {
+    if (error.status === 409) return fail(res, 409, error.message);
     if (error.code === "ER_DUP_ENTRY") return fail(res, 409, "Lịch làm việc này đã tồn tại");
     console.error("AdminSchedule:", error.message); return fail(res, 500, "Lỗi server khi lưu lịch làm việc");
   }
