@@ -1,3 +1,4 @@
+const { guardShift } = require("./leave.model");
 const db = require("../config/db.config");
 
 const fail = (status, message) => {
@@ -470,6 +471,7 @@ const review = (id, adminId, status, note) =>
       await validateChanges(connection, changes);
 
       for (const { old, next } of changes) {
+        await guardShift(connection, old.staff_id, next.shift_id, next.work_date);
         await connection.query(
           `UPDATE staff_shifts
            SET shift_id = ?, room_id = ?, work_date = ?

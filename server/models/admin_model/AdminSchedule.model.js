@@ -1,3 +1,4 @@
+const leave = require("../leave.model");
 const db = require("../../config/db.config");
 
 const SELECT_ASSIGNMENT = `
@@ -77,13 +78,28 @@ const hasConflict = async ({ staff_id, shift_id, work_date, excludeId }) => {
 };
 
 const create = async ({ staff_id, shift_id, room_id, work_date }) => {
-  const [result] = await db.query("INSERT INTO staff_shifts (staff_id, shift_id, room_id, work_date) VALUES (?, ?, ?, ?)", [staff_id, shift_id, room_id, work_date]);
-  return getById(result.insertId);
+  const key = await leave.transaction(async conn => {
+    await leave.guardShift(conn, staff_id, shift_id, work_date);
+    const [result] = await conn.query(
+      "INSERT INTO staff_shifts (staff_id, shift_id, room_id, work_date) VALUES (?, ?, ?, ?)",
+      [staff_id, shift_id, room_id, work_date]);
+    return result.insertId;
+  });
+  return getById(key);
 };
 
 const update = async (id, data) => {
   const fields = Object.keys(data);
-  await db.query(`UPDATE staff_shifts SET ${fields.map((field) => `${field} = ?`).join(", ")} WHERE staff_shift_id = ?`, [...fields.map((field) => data[field]), id]);
+  await leave.transaction(async conn => {
+    const [[row]] = await conn.query(
+      `SELECT staff_id, shift_id, DATE_FORMAT(work_date,'%Y-%m-%d') AS work_date
+       FROM staff_shifts WHERE staff_shift_id=? FOR UPDATE`, [id]);
+    if (!row) throw Object.assign(new Error("Ca trực đã thay đổi."), { status: 409 });
+    const next = { ...row, ...data };
+    await leave.guardShift(conn, next.staff_id, next.shift_id, next.work_date);
+    await conn.query(`UPDATE staff_shifts SET ${fields.map(field => `${field} = ?`).join(", ")} WHERE staff_shift_id = ?`,
+      [...fields.map(field => data[field]), id]);
+  });
   return getById(id);
 };
 

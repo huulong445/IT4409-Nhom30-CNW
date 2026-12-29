@@ -21,7 +21,6 @@ import StaffLeavePanel from "../../components/StaffLeavePanel";
 import {
   getApprovedLeavesForDate,
   isShiftPastOrToday,
-  readLeaveRequests,
 } from "../../utils/leaveRequests";
 import {
   addDaysYmd,
@@ -78,7 +77,7 @@ export default function DoctorSchedule() {
   const [selectedShift, setSelectedShift] = useState(null);
   const [dayNotes, setDayNotes] = useState(readDayNotesFromStorage);
   const [noteModal, setNoteModal] = useState(null); // { ymd, text }
-  const [leaveRequests, setLeaveRequests] = useState(readLeaveRequests);
+  const [leaveRequests, setLeaveRequests] = useState([]);
   const [leavePrefillShift, setLeavePrefillShift] = useState(null);
   const [shiftChangeRequests, setShiftChangeRequests] = useState([]);
   const [shiftChangeLoading, setShiftChangeLoading] = useState(false);

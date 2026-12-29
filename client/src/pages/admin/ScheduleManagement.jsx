@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useRef } from "react";
 import {
   AlertCircle,
   ArrowLeftRight,
@@ -134,9 +134,30 @@ export default function ScheduleManagement() {
   const [dayNotes, setDayNotes] = useState(readDayNotesFromStorage);
   const [noteModal, setNoteModal] = useState(null); // { ymd, text, scopeLabel }
 
-  // Leave request management (stored in localStorage until BE adds leave endpoints)
+  // Leave requests are shared across staff and admin sessions.
   const [activeTab, setActiveTab] = useState("CALENDAR"); // 'CALENDAR' | 'LEAVES' | 'SHIFT_CHANGES'
-  const [leaveRequests, setLeaveRequests] = useState(readLeaveRequests);
+  const [leaveRequests, setLeaveRequests] = useState([]);
+  const leaveVersion = useRef(0);
+  const [leaveError, setLeaveError] = useState("");
+  const refreshLeaves = useCallback(async () => {
+    const ticket = ++leaveVersion.current;
+    try {
+      const rows = await readLeaveRequests();
+      if (ticket !== leaveVersion.current) return;
+      setLeaveRequests(rows);
+      setLeaveError("");
+    } catch (err) {
+      if (ticket === leaveVersion.current) setLeaveError(getError(err, "Không tải được đơn xin nghỉ."));
+    }
+  }, []);
+  useEffect(() => {
+    refreshLeaves();
+    window.addEventListener("focus", refreshLeaves);
+    return () => {
+      leaveVersion.current++;
+      window.removeEventListener("focus", refreshLeaves);
+    };
+  }, [refreshLeaves]);
   const [leaveStatusFilter, setLeaveStatusFilter] = useState("ALL");
   const [reviewModal, setReviewModal] = useState(null); // { item, action: 'APPROVED' | 'REJECTED', replacement_staff_name, admin_note }
   const [shiftChanges, setShiftChanges] = useState([]);
@@ -652,6 +673,7 @@ export default function ScheduleManagement() {
     const conflictingLeaveDate = previewDates.find(
       (d) =>
         getApprovedLeavesForDate(leaveRequests, {
+          shiftId: form.shift_id,
           staffId: chosenStaff?.staff_id ?? Number(form.staff_id),
           userId: chosenStaff?.user_id,
           ymd: d,
@@ -819,17 +841,19 @@ export default function ScheduleManagement() {
     });
   };
 
-  const handleConfirmReview = (e) => {
+  const handleConfirmReview = async (e) => {
     e.preventDefault();
     if (!reviewModal) return;
     const { item, action, replacement_staff_name, admin_note } = reviewModal;
-    const nextList = reviewLeaveRequest(item.leave_id, {
-      status: action,
-      replacement_staff_name: action === "APPROVED" ? replacement_staff_name : "",
-      admin_note,
-      reviewed_by: "Admin",
-    });
-    setLeaveRequests(nextList);
+    try {
+      await reviewLeaveRequest(item.leave_id, {
+        status: action, replacement_staff_name, admin_note,
+      });
+      await refreshLeaves();
+    } catch (err) {
+      setReviewModal(prev => prev && ({ ...prev, error: getError(err, "Không thể xử lý đơn.") }));
+      return;
+    }
     setReviewModal(null);
     setNotice(
       action === "APPROVED"
@@ -919,7 +943,7 @@ export default function ScheduleManagement() {
             <button
               type="button"
               onClick={() => {
-                setLeaveRequests(readLeaveRequests());
+                refreshLeaves();
                 setActiveTab("LEAVES");
               }}
               className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition ${
@@ -959,7 +983,7 @@ export default function ScheduleManagement() {
           <button
             type="button"
             onClick={() => {
-              setLeaveRequests(readLeaveRequests());
+              refreshLeaves();
               if (activeTab === "SHIFT_CHANGES") loadShiftChanges();
               else reload();
             }}
@@ -1729,6 +1753,7 @@ export default function ScheduleManagement() {
       )}
 
       {/* ================= REVIEW LEAVE REQUEST MODAL ================= */}
+      {leaveError && <p role="alert" className="text-red-700">{leaveError}</p>}
       {reviewModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4">
           <div className="w-full max-w-md rounded-2xl bg-white shadow-xl">
@@ -1757,6 +1782,8 @@ export default function ScheduleManagement() {
                   Nhân viên: <strong>{reviewModal.item.requester_name}</strong>
                 </div>
                 <div>Lý do: {reviewModal.item.reason}</div>
+                {reviewModal.error && <p role="alert" className="text-red-700">{reviewModal.error}</p>}
+                {reviewModal.action === "APPROVED" && <p className="text-amber-800">Tên người thay chỉ là ghi chú. Nếu còn ca trùng, hãy phân lại ca trước khi duyệt.</p>}
               </div>
 
               {reviewModal.action === "APPROVED" && (
