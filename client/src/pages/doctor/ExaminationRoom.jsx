@@ -2729,12 +2729,12 @@ const ExaminationRoom = () => {
               </div>
             </div>
 
-            {!recordId && (
+            {/* {!recordId && (
               <p className="text-xs text-amber-700">
                 Cần lưu bệnh án để có mã bệnh án trước khi gửi đơn thuốc (POST
                 /doctor/prescriptions).
               </p>
-            )}
+            )} */}
             {prescriptions.length === 0 ? (
               <div className="text-xs text-slate-400 py-4 text-center italic">
                 Chưa có thuốc nào trong đơn nháp.
