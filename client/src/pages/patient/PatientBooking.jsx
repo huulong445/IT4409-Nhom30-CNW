@@ -37,14 +37,15 @@ const localDate = (date = new Date()) => {
   return `${parts.year}-${parts.month}-${parts.day}`;
 };
 
-const isPastSlot = (appointmentDate, time) => {
-  if (appointmentDate !== localDate()) return false;
-  const [hours, minutes] = String(time).slice(0, 5).split(":").map(Number);
-  const now = new Date();
-  return (
-    hours * 60 + minutes <= now.getHours() * 60 + now.getMinutes()
-  );
-};
+const isPastSlot = (appointmentDate, time) =>
+  Date.parse(`${appointmentDate}T${String(time).slice(0, 5)}:00+07:00`) <= Date.now();
+
+const periods = [
+  ["Rạng sáng", 0, 6],
+  ["Buổi sáng", 6, 12],
+  ["Buổi chiều", 12, 18],
+  ["Buổi tối", 18, 24],
+];
 
 const initialPatientForm = {
   full_name: "",
@@ -1259,20 +1260,11 @@ export default function PatientBooking({ mode = "patient" }) {
                               </p>
                             </div>
                             <div className="space-y-4 p-4">
-                              {["morning", "afternoon", "evening"].map((period) => {
-                                const periodShifts = group.shifts.filter(
-                                  (shift) => {
-                                    const hour = Number(
-                                      String(shift.start_time).slice(0, 2),
-                                    );
-                                    if (period === "morning") return hour < 12;
-                                    if (period === "afternoon")
-                                      return hour >= 12 && hour < 18;
-                                    return hour >= 18;
-                                  },
-                                );
-                                if (!periodShifts.length) return null;
-                                const slots = periodShifts.flatMap((shift) =>
+                              {!group.shifts.some((shift) => shift.available_slots?.length) && (
+                                <p className="text-xs text-slate-500">Đã kín lịch trong ngày.</p>
+                              )}
+                              {periods.map(([period, from, to]) => {
+                                const slots = group.shifts.flatMap((shift) =>
                                   (shift.available_slots || [])
                                     .map((slot) => ({
                                       ...shift,
@@ -1293,12 +1285,13 @@ export default function PatientBooking({ mode = "patient" }) {
                                           ? false
                                           : Boolean(slot.is_past || slot.disabled),
                                     }))
-                                    .filter(
-                                      (slot) =>
-                                        slot.remaining === null ||
-                                        Number(slot.remaining) > 0,
-                                    ),
-                                );
+                                    .filter((slot) => {
+                                      const hour = Number(slot.time.slice(0, 2));
+                                      return hour >= from && hour < to &&
+                                        (slot.remaining === null || Number(slot.remaining) > 0);
+                                    }),
+                                ).sort((a, b) => a.time.localeCompare(b.time));
+                                if (!slots.length) return null;
                                 return (
                                   <div key={period}>
                                     <h4 className="mb-2 flex items-center gap-2 text-xs font-semibold text-slate-700">
@@ -1306,63 +1299,53 @@ export default function PatientBooking({ mode = "patient" }) {
                                         size={14}
                                         className="text-emerald-700"
                                       />
-                                      {period === "morning"
-                                        ? "Buổi sáng"
-                                        : period === "afternoon"
-                                          ? "Buổi chiều"
-                                          : "Buổi tối"}
+                                      {period}
                                     </h4>
-                                    {slots.length ? (
-                                      <div className="flex flex-wrap gap-2">
-                                        {slots.map((slot) => {
-                                          const past =
-                                            slot.is_past ||
-                                            isPastSlot(appointmentDate, slot.time);
-                                          const active =
-                                            selectedSlot?.doctor_id ===
-                                              slot.doctor_id &&
-                                            selectedSlot?.room_id ===
-                                              slot.room_id &&
-                                            selectedSlot?.time === slot.time;
-                                          return (
-                                            <button
-                                              key={`${slot.shift_id}:${slot.time}`}
-                                              type="button"
-                                              aria-pressed={active}
-                                              aria-disabled={past}
-                                              disabled={past}
-                                              onClick={() => {
-                                                if (past) return;
-                                                setSelectedSlot(slot);
-                                                setError("");
-                                                setSuccess("");
-                                              }}
-                                              className={`min-h-[44px] min-w-[76px] rounded-lg border px-3 py-2 text-sm font-semibold transition ${
-                                                past
-                                                  ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400"
-                                                  : active
-                                                  ? "border-[#004282] bg-[#004282] text-white"
-                                                  : "border-slate-200 text-slate-700 hover:border-blue-400 hover:bg-blue-50"
-                                              }`}
-                                            >
-                                              <span>
-                                                {formatTime(slot.time)}
+                                    <div className="flex flex-wrap gap-2">
+                                      {slots.map((slot) => {
+                                        const past =
+                                          slot.is_past ||
+                                          isPastSlot(appointmentDate, slot.time);
+                                        const active =
+                                          selectedSlot?.doctor_id ===
+                                            slot.doctor_id &&
+                                          selectedSlot?.room_id ===
+                                            slot.room_id &&
+                                          selectedSlot?.time === slot.time;
+                                        return (
+                                          <button
+                                            key={`${slot.shift_id}:${slot.time}`}
+                                            type="button"
+                                            aria-pressed={active}
+                                            aria-disabled={past}
+                                            disabled={past}
+                                            onClick={() => {
+                                              if (past) return;
+                                              setSelectedSlot(slot);
+                                              setError("");
+                                              setSuccess("");
+                                            }}
+                                            className={`min-h-[44px] min-w-[76px] rounded-lg border px-3 py-2 text-sm font-semibold transition ${
+                                              past
+                                                ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400"
+                                                : active
+                                                ? "border-[#004282] bg-[#004282] text-white"
+                                                : "border-slate-200 text-slate-700 hover:border-blue-400 hover:bg-blue-50"
+                                            }`}
+                                          >
+                                            <span>
+                                              {formatTime(slot.time)}
+                                            </span>
+                                            {slot.remaining && (
+                                              <span className="block text-[10px] font-medium opacity-80">
+                                                Còn {slot.remaining} · STT #
+                                                {slot.predicted_queue_number}
                                               </span>
-                                              {slot.remaining && (
-                                                <span className="block text-[10px] font-medium opacity-80">
-                                                  Còn {slot.remaining} · STT #
-                                                  {slot.predicted_queue_number}
-                                                </span>
-                                              )}
-                                            </button>
-                                          );
-                                        })}
-                                      </div>
-                                    ) : (
-                                      <p className="text-xs text-slate-500">
-                                        Ca này đã kín giờ.
-                                      </p>
-                                    )}
+                                            )}
+                                          </button>
+                                        );
+                                      })}
+                                    </div>
                                   </div>
                                 );
                               })}

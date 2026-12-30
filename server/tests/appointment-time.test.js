@@ -144,3 +144,60 @@ describe("Appointment time validation", () => {
     expect(connection.rollback).not.toHaveBeenCalled();
   });
 });
+
+describe("Overnight booking across New Year", () => {
+  const shift = {
+    doctor_id: 4, room_id: 3, shift_date: "2098-12-31",
+    start_time: "18:00:00", end_time: "06:00:00",
+  };
+  const nextDay = "2099-01-01";
+
+  it("chỉ trả về phần rạng sáng của ca hôm trước và bỏ giờ đã kín", async () => {
+    const query = vi.spyOn(db, "query")
+      .mockResolvedValueOnce([[shift]])
+      .mockResolvedValueOnce([Array(3).fill({
+        doctor_id: 4, room_id: 3, appointment_time: "01:00",
+      })]);
+    const [result] = await appointmentModel.getDoctorAvailabilityByDate(nextDay);
+    expect(query.mock.calls[0][1]).toEqual([nextDay, nextDay]);
+    const times = result.available_slots.map((slot) => slot.time);
+    expect(times).toHaveLength(23);
+    expect(times[0]).toBe("00:00");
+    expect(times.at(-1)).toBe("05:45");
+    expect(times).not.toContain("01:00");
+  });
+
+  it.each([
+    [shift.shift_date, "23:45", true],
+    [nextDay, "00:00", true],
+    [nextDay, "05:45", true],
+    [nextDay, "06:00", false],
+  ])("kiểm tra ghi lịch %s %s", async (date, time, valid) => {
+    const connection = {
+      beginTransaction: vi.fn(), commit: vi.fn(), rollback: vi.fn(), release: vi.fn(),
+      query: vi.fn(async (sql) => {
+        if (sql.includes("FROM patients")) return [[{ patient_id: 1 }]];
+        if (sql.includes("FROM staff_shifts")) return [[shift]];
+        if (sql.includes("COUNT(*)")) return [[{ booking_count: 0 }]];
+        if (sql.includes("INSERT INTO appointments")) return [{ insertId: 1 }];
+        return [[]];
+      }),
+    };
+    vi.spyOn(db, "getConnection").mockResolvedValue(connection);
+    const booking = appointmentModel.createAppointment({
+      user_id: 1, patient_id: 1, doctor_id: 4, room_id: 3,
+      appointment_date: date, appointment_time: time, patient_reason: "",
+    });
+    if (!valid) {
+      await expect(booking).rejects.toMatchObject({ code: "DOCTOR_SLOT_UNAVAILABLE" });
+      expect(connection.rollback).toHaveBeenCalled();
+      return;
+    }
+    await booking;
+    const insert = connection.query.mock.calls.find(([sql]) =>
+      sql.includes("INSERT INTO appointments"),
+    );
+    expect(insert[1].slice(3, 5)).toEqual([date, time]);
+    expect(connection.commit).toHaveBeenCalled();
+  });
+});
