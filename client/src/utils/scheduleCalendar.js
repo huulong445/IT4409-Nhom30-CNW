@@ -12,32 +12,9 @@ export const WEEKDAYS_MON_FIRST = [
 
 export const pad2 = (n) => String(n).padStart(2, "0");
 
-export const getTodayYmd = (now = new Date()) =>
-  `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
-
-export const getCurrentTimeHms = (now = new Date()) =>
-  `${pad2(now.getHours())}:${pad2(now.getMinutes())}:${pad2(now.getSeconds())}`;
-
-export const normalizeTimeHms = (timeStr = "") => {
-  const raw = String(timeStr || "").trim();
-  if (!raw) return "";
-  return raw.length === 5 ? `${raw}:00` : raw.slice(0, 8);
-};
-
-/**
- * Check whether a shift on `workDate` (YYYY-MM-DD) starting at `startTime` (HH:MM or HH:MM:SS)
- * has already started or belongs to a past date.
- * Upcoming shifts on the current day (startTime > current time) return false.
- */
-export const isShiftInPast = (workDate, startTime, now = new Date()) => {
-  const ymd = workDate ? String(workDate).slice(0, 10) : "";
-  if (!ymd) return false;
-  const todayYmd = getTodayYmd(now);
-  if (ymd < todayYmd) return true;
-  if (ymd > todayYmd) return false;
-  const normalizedStart = normalizeTimeHms(startTime);
-  if (!normalizedStart) return false;
-  return normalizedStart <= getCurrentTimeHms(now);
+export const getTodayYmd = () => {
+  const now = new Date();
+  return `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
 };
 
 export const parseYmd = (ymd) => {

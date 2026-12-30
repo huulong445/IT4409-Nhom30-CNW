@@ -36,7 +36,6 @@ import {
   getMonthRange,
   getShiftBadgeStyle,
   getTodayYmd,
-  isShiftInPast,
   pad2,
 } from "../../utils/scheduleCalendar";
 
@@ -127,7 +126,6 @@ export default function ScheduleManagement() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [editingOriginalDate, setEditingOriginalDate] = useState("");
-  const [editingOriginalStartTime, setEditingOriginalStartTime] = useState("");
   const [form, setForm] = useState(createDefaultForm);
   const [formError, setFormError] = useState("");
   const [batchReport, setBatchReport] = useState(null);
@@ -179,14 +177,8 @@ export default function ScheduleManagement() {
 
   const todayYmd = useMemo(() => getTodayYmd(), []);
   const minAssignableDate = todayYmd;
-  const hasUpcomingShiftToday = useMemo(
-    () => shifts.some((sh) => !isShiftInPast(todayYmd, sh.start_time)),
-    [shifts, todayYmd]
-  );
   const isEditingLocked =
-    editingId !== null &&
-    Boolean(editingOriginalDate) &&
-    isShiftInPast(editingOriginalDate, editingOriginalStartTime);
+    editingId !== null && Boolean(editingOriginalDate) && editingOriginalDate <= todayYmd;
 
   // Load catalogs (shifts, rooms, departments, all staff)
   useEffect(() => {
@@ -474,16 +466,7 @@ export default function ScheduleManagement() {
       setError("Không thể phân ca cho các ngày trong quá khứ.");
       return;
     }
-    if (prefillDate === todayYmd && shifts.length > 0 && !hasUpcomingShiftToday) {
-      setError("Tất cả các ca trực trong ngày hôm nay đã bắt đầu. Vui lòng chọn từ ngày mai trở đi.");
-      return;
-    }
-    const defaultAssignableDate =
-      shifts.length > 0 && !hasUpcomingShiftToday
-        ? addDaysYmd(todayYmd, 1)
-        : minAssignableDate;
-    const baseDate =
-      prefillDate && prefillDate >= todayYmd ? prefillDate : defaultAssignableDate;
+    const baseDate = prefillDate && prefillDate >= todayYmd ? prefillDate : minAssignableDate;
     const activeDeptId =
       selectedDeptId ||
       (calendarScope === "STAFF"
@@ -510,12 +493,8 @@ export default function ScheduleManagement() {
         ? selectedStaffId
         : "";
 
-    const defaultShift =
-      shifts.find((sh) => !isShiftInPast(baseDate, sh.start_time)) || shifts[0];
-
     setEditingId(null);
     setEditingOriginalDate("");
-    setEditingOriginalStartTime("");
     setFormError("");
     setBatchReport(null);
     setForm({
@@ -523,7 +502,7 @@ export default function ScheduleManagement() {
       department_id: activeDeptId,
       room_id: defaultRoom,
       staff_id: defaultStaff,
-      shift_id: defaultShift ? String(defaultShift.shift_id) : "",
+      shift_id: shifts[0] ? String(shifts[0].shift_id) : "",
       work_date: baseDate,
       start_date: baseDate,
       end_date: addDaysYmd(baseDate, 13),
@@ -548,7 +527,6 @@ export default function ScheduleManagement() {
 
       setEditingId(item.staff_shift_id);
       setEditingOriginalDate(workDate);
-      setEditingOriginalStartTime(item.start_time || "");
       setForm({
         ...createDefaultForm(),
         department_id: String(deptId),
@@ -612,26 +590,18 @@ export default function ScheduleManagement() {
       return;
     }
 
-    const selectedShift = shifts.find(
-      (sh) => String(sh.shift_id) === String(form.shift_id)
-    );
-
     // Edit single assignment
     if (editingId !== null) {
       if (isEditingLocked) {
-        setFormError("Không thể chỉnh sửa ca trực đã bắt đầu hoặc thuộc các ngày trong quá khứ.");
+        setFormError("Không thể chỉnh sửa ca trực của ngày hiện tại hoặc các ngày trong quá khứ.");
         return;
       }
       if (!form.work_date) {
         setFormError("Vui lòng chọn ngày làm việc.");
         return;
       }
-      if (form.work_date < todayYmd) {
-        setFormError("Không thể chuyển ca trực về các ngày trong quá khứ.");
-        return;
-      }
-      if (isShiftInPast(form.work_date, selectedShift?.start_time)) {
-        setFormError("Không thể chọn ca trực đã bắt đầu hoặc đã qua trong ngày hôm nay.");
+      if (form.work_date <= todayYmd) {
+        setFormError("Ngày làm việc mới phải lớn hơn ngày hiện tại (từ ngày mai trở đi).");
         return;
       }
       setBusy(true);
@@ -674,12 +644,6 @@ export default function ScheduleManagement() {
     if (previewDates.some((d) => d < todayYmd)) {
       setFormError(
         "Không được phân ca cho các ngày trong quá khứ. Vui lòng chọn từ ngày hiện tại trở đi."
-      );
-      return;
-    }
-    if (previewDates.some((d) => isShiftInPast(d, selectedShift?.start_time))) {
-      setFormError(
-        "Không thể phân ca đã bắt đầu hoặc đã qua trong ngày hôm nay. Vui lòng chọn các ca tiếp theo hoặc từ ngày mai trở đi."
       );
       return;
     }
@@ -757,10 +721,10 @@ export default function ScheduleManagement() {
     }
   };
 
-  const handleDelete = async (id, label = `#${id}`, workDate = "", startTime = "") => {
+  const handleDelete = async (id, label = `#${id}`, workDate = "") => {
     if (busy) return;
-    if (workDate && isShiftInPast(workDate, startTime)) {
-      setError("Không thể xóa ca trực đã bắt đầu hoặc thuộc các ngày trong quá khứ.");
+    if (workDate && workDate <= todayYmd) {
+      setError("Không thể xóa ca trực của ngày hiện tại hoặc các ngày trong quá khứ.");
       return;
     }
     if (!window.confirm(`Xóa lịch trực ${label}?`)) return;
@@ -1214,8 +1178,7 @@ export default function ScheduleManagement() {
                   const dayItems = schedulesByDate.get(cell.ymd) || [];
                   const isToday = cell.ymd === todayYmd;
                   const isPast = cell.ymd < todayYmd;
-                  const isTodayFullyLocked =
-                    isToday && shifts.length > 0 && !hasUpcomingShiftToday;
+                  const isPastOrToday = cell.ymd <= todayYmd;
                   const dayNoteText = dayNotes[getDayNoteKey(cell.ymd)] || "";
                   const approvedLeaves =
                     calendarScope === "STAFF" && selectedStaffObj
@@ -1263,13 +1226,9 @@ export default function ScheduleManagement() {
                           )}
                         </div>
 
-                        {isPast || isTodayFullyLocked ? (
+                        {isPast ? (
                           <span
-                            title={
-                              isPast
-                                ? "Ngày quá khứ đã khóa phân ca"
-                                : "Tất cả các ca hôm nay đã bắt đầu"
-                            }
+                            title="Ngày quá khứ đã khóa phân ca"
                             className="p-1 text-slate-300"
                           >
                             <Lock size={12} />
@@ -1298,7 +1257,6 @@ export default function ScheduleManagement() {
                         )}
                         {dayItems.map((item) => {
                           const badge = getShiftBadgeStyle(item.shift_name, item.start_time);
-                          const shiftLocked = isShiftInPast(cell.ymd, item.start_time);
                           return (
                             <button
                               key={item.staff_shift_id}
@@ -1306,8 +1264,8 @@ export default function ScheduleManagement() {
                               onClick={() => openEditModal(item.staff_shift_id)}
                               className={`w-full text-left rounded-lg border px-2 py-1 text-[11px] leading-tight transition ${badge.wrapper}`}
                               title={
-                                shiftLocked
-                                  ? "Nhấn để xem chi tiết (ca đã bắt đầu, đã khóa chỉnh sửa)"
+                                isPastOrToday
+                                  ? "Nhấn để xem chi tiết (đã khóa chỉnh sửa)"
                                   : "Nhấn để sửa hoặc xóa ca trực"
                               }
                             >
@@ -1892,7 +1850,7 @@ export default function ScheduleManagement() {
                 <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 flex items-center gap-2">
                   <Lock size={14} className="shrink-0 text-amber-600" />
                   <span>
-                    Ca trực đã bắt đầu hoặc thuộc các ngày trong quá khứ chỉ được xem, không cho phép chỉnh sửa hay xóa.
+                    Ca trực của ngày hiện tại ({todayYmd}) hoặc các ngày trong quá khứ chỉ được xem, không cho phép chỉnh sửa hay xóa.
                   </span>
                 </div>
               )}
@@ -1989,21 +1947,11 @@ export default function ScheduleManagement() {
                     className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 disabled:bg-slate-100 disabled:text-slate-500"
                   >
                     <option value="">Chọn ca trực</option>
-                    {shifts.map((sh) => {
-                      const shiftDisabled =
-                        !isEditingLocked &&
-                        previewDates.some((d) => isShiftInPast(d, sh.start_time));
-                      return (
-                        <option
-                          key={sh.shift_id}
-                          value={sh.shift_id}
-                          disabled={shiftDisabled}
-                        >
-                          {sh.shift_name} ({formatTime(sh.start_time)} - {formatTime(sh.end_time)})
-                          {shiftDisabled ? " (Đã qua)" : ""}
-                        </option>
-                      );
-                    })}
+                    {shifts.map((sh) => (
+                      <option key={sh.shift_id} value={sh.shift_id}>
+                        {sh.shift_name} ({formatTime(sh.start_time)} - {formatTime(sh.end_time)})
+                      </option>
+                    ))}
                   </select>
                 </label>
               </div>
@@ -2183,14 +2131,7 @@ export default function ScheduleManagement() {
                     <button
                       type="button"
                       disabled={busy}
-                      onClick={() =>
-                        handleDelete(
-                          editingId,
-                          `#${editingId}`,
-                          editingOriginalDate,
-                          editingOriginalStartTime
-                        )
-                      }
+                      onClick={() => handleDelete(editingId, `#${editingId}`, editingOriginalDate)}
                       className="flex items-center gap-1.5 rounded-lg border border-red-200 px-3.5 py-2 text-red-700 hover:bg-red-50 disabled:opacity-50"
                     >
                       <Trash2 size={15} /> Xóa ca này
