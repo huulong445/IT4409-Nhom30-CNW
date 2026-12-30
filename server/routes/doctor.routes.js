@@ -20,7 +20,6 @@ const { authenticate } = require("../middlewares/auth.middleware");
 const { authorization } = require("../middlewares/rbac.middleware");
 const { ROLES } = require("../config/roles");
 router.use(authenticate, authorization(ROLES.DOCTOR));
-router.get("/visit-history", medicalRecordController.visitHistory);
 
 // ==========================================
 // 1. ROUTES CHO LAB REQUESTS (Cận lâm sàng)
