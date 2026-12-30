@@ -92,12 +92,12 @@ b, Lấy chỉ định
 c, Update chỉ định
 - API: PUT /api/v1/doctor/lab-requests/
 - Input: lab_request_id ở query và {test_type,status} ở request body
-
+  
 d, Xóa chỉ định
 - API: DELETE /api/v1/doctor/lab-requests/
 - Input: lab_request_id ở query
 
-4. Kê đơn thuốc
+1. Kê đơn thuốc
 a, Tạo đơn thuốc: click appointment => tạo đơn thuốc 
 - API: POST /api/v1/doctor/prescriptions
 - input: 

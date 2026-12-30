@@ -5,10 +5,7 @@ const {
 } = require("../utils/vietnamTime");
 const MAX_PATIENTS_PER_SLOT = 3;
 
-const timeToMinutes = (value) => {
-  const [hours, minutes] = String(value).slice(0, 5).split(":").map(Number);
-  return hours * 60 + minutes;
-};
+const { shiftDateCondition, timeToMinutes, dailySlots, slotMinutes } = require("../utils/shiftSlots");
 
 const getBookingOptions = async () => {
   const [departments] = await db.query(
@@ -129,7 +126,8 @@ const createAppointment = async ({
     );
 
     const [shifts] = await connection.query(
-      `SELECT ss.staff_shift_id, ss.room_id, sh.start_time, sh.end_time
+      `SELECT ss.staff_shift_id, ss.room_id, sh.start_time, sh.end_time,
+            DATE_FORMAT(ss.work_date, '%Y-%m-%d') AS shift_date
        FROM staff_shifts ss
        JOIN shifts sh ON sh.shift_id = ss.shift_id
        JOIN rooms r ON r.room_id = ss.room_id
@@ -139,28 +137,17 @@ const createAppointment = async ({
          AND r.room_type = 'CLINIC'
          AND u.role = 'DOCTOR'
          AND u.is_active = TRUE
-           AND ss.work_date = ?
+         AND ${shiftDateCondition}
          FOR UPDATE`,
-      [
-        doctor_id,
-        appointment_date,
-      ],
+      [doctor_id, appointment_date, appointment_date],
     );
     const requestedMinute = timeToMinutes(appointment_time);
     const selectedRoomShifts = shifts.filter(
       (shift) => Number(shift.room_id) === Number(room_id),
     );
-    const matchesSlotGrid = selectedRoomShifts.some((shift) => {
-      const start = timeToMinutes(shift.start_time);
-      const end = timeToMinutes(shift.end_time);
-      const slotEnd = end > start ? end : 1440;
-      return (
-        slotEnd > start &&
-        requestedMinute >= start &&
-        requestedMinute + 15 <= slotEnd &&
-        (requestedMinute - start) % 15 === 0
-      );
-    });
+    const matchesSlotGrid = selectedRoomShifts.some((shift) =>
+      slotMinutes(shift, appointment_date).includes(requestedMinute),
+    );
     if (!matchesSlotGrid) {
       const error = new Error("DOCTOR_SLOT_UNAVAILABLE");
       error.code = "DOCTOR_SLOT_UNAVAILABLE";
@@ -191,15 +178,7 @@ const createAppointment = async ({
       throw error;
     }
 
-    const uniqueDailySlots = new Set();
-    shifts.forEach((shift) => {
-      const start = timeToMinutes(shift.start_time);
-      const end = timeToMinutes(shift.end_time);
-      const slotEnd = end > start ? end : 1440;
-      for (let minute = start; minute + 15 <= slotEnd; minute += 15) {
-          uniqueDailySlots.add(minute);
-      }
-    });
+    const uniqueDailySlots = dailySlots(shifts, appointment_date);
     const dailyCapacity = uniqueDailySlots.size * MAX_PATIENTS_PER_SLOT;
     const [dailyBookings] = await connection.query(
       `SELECT COUNT(*) AS booking_count
@@ -325,7 +304,7 @@ const cancelAppointment = async ({ appointment_id, user_id }) => {
 
 const getDoctorAvailabilityByDate = async (appointment_date, filters = {}) => {
   const conditions = [];
-  const values = [appointment_date];
+  const values = [appointment_date, appointment_date];
   if (filters.department_id) {
     conditions.push("d.department_id = ?");
     values.push(filters.department_id);
@@ -354,7 +333,8 @@ const getDoctorAvailabilityByDate = async (appointment_date, filters = {}) => {
                 THEN CAST(SUBSTRING(r.room_number, 2, 1) AS UNSIGNED)
               ELSE NULL
             END AS floor_number,
-            sh.shift_id, sh.shift_name, sh.start_time, sh.end_time
+            sh.shift_id, sh.shift_name, sh.start_time, sh.end_time,
+            DATE_FORMAT(ss.work_date, '%Y-%m-%d') AS shift_date
      FROM staff_shifts ss
      JOIN shifts sh ON sh.shift_id = ss.shift_id
      JOIN rooms r ON r.room_id = ss.room_id
@@ -364,7 +344,7 @@ const getDoctorAvailabilityByDate = async (appointment_date, filters = {}) => {
      JOIN users u ON u.user_id = s.user_id
      LEFT JOIN consultation_fees f ON f.title = s.title
      LEFT JOIN consultation_fees default_fee ON default_fee.title = 'DEFAULT'
-     WHERE ss.work_date = ?
+     WHERE ${shiftDateCondition}
        AND r.room_type = 'CLINIC'
        AND u.role = 'DOCTOR'
        AND u.is_active = TRUE${filterSql}
@@ -405,36 +385,11 @@ const getDoctorAvailabilityByDate = async (appointment_date, filters = {}) => {
   const currentMinute = vietnamNow.minute;
 
   return shifts.map((shift) => {
-    const [startHour, startMinute] = String(shift.start_time)
-      .slice(0, 5)
-      .split(":")
-      .map(Number);
-    const [endHour, endMinute] = String(shift.end_time)
-      .slice(0, 5)
-      .split(":")
-      .map(Number);
-    const start = startHour * 60 + startMinute;
-    const end = endHour * 60 + endMinute;
-    const slotEnd = end > start ? end : 1440;
     const available_slots = [];
     const doctorShifts = shifts.filter(
       (item) => Number(item.doctor_id) === Number(shift.doctor_id),
     );
-    const uniqueDailyMinutes = new Set();
-    doctorShifts.forEach((item) => {
-      const itemStart = timeToMinutes(item.start_time);
-      const itemEnd = timeToMinutes(item.end_time);
-      const itemSlotEnd = itemEnd > itemStart ? itemEnd : 1440;
-      if (itemSlotEnd > itemStart) {
-        for (
-          let minute = itemStart;
-          minute + 15 <= itemSlotEnd;
-          minute += 15
-        ) {
-          uniqueDailyMinutes.add(minute);
-        }
-      }
-    });
+    const uniqueDailyMinutes = dailySlots(doctorShifts, appointment_date);
     const dailyCapacity =
       uniqueDailyMinutes.size * MAX_PATIENTS_PER_SLOT;
     const dailyCount =
@@ -447,19 +402,11 @@ const getDoctorAvailabilityByDate = async (appointment_date, filters = {}) => {
             ? null
             : Number(shift.consultation_fee),
         available_slots,
-        remaining_daily_slots: Math.max(
-          0,
-          dailyCapacity - dailyCount,
-        ),
         remaining_daily_slots: 0,
       };
     }
 
-    for (
-      let minute = start;
-      minute + 15 <= slotEnd && minute < 1440;
-      minute += 15
-    ) {
+    for (const minute of slotMinutes(shift, appointment_date)) {
       const isPast =
         appointment_date === today && minute <= currentMinute;
       const time = `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(

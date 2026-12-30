@@ -39,16 +39,20 @@ describe("updateAppointmentStatus", () => {
         );
     });
 
-    it("không cho phép trạng thái WAITING chuyển sang IN_PROGRESS", async () => {
-        connection.query.mockResolvedValueOnce([[{ status: "WAITING" }]]);
+    it("cho phép trạng thái WAITING của vãng lai chuyển sang IN_PROGRESS", async () => {
+        connection.query
+            .mockResolvedValueOnce([[{ status: "WAITING" }]])
+            .mockResolvedValueOnce([{ affectedRows: 1 }]);
 
         await expect(
             updateAppointmentStatus(10, 2, "IN_PROGRESS"),
-        ).rejects.toMatchObject({
-            code: "INVALID_STATUS_TRANSITION",
-        });
+        ).resolves.toEqual({ affectedRows: 1 });
 
-        expect(connection.rollback).toHaveBeenCalledOnce();
+        expect(connection.query).toHaveBeenNthCalledWith(
+            2,
+            expect.stringContaining("UPDATE appointments"),
+            ["IN_PROGRESS", 10, 2, "WAITING"],
+        );
     });
 
     it("cho phép trạng thái IN_PROGRESS chuyển sang COMPLETED", async () => {

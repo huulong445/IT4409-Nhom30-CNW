@@ -37,14 +37,15 @@ const localDate = (date = new Date()) => {
   return `${parts.year}-${parts.month}-${parts.day}`;
 };
 
-const isPastSlot = (appointmentDate, time) => {
-  if (appointmentDate !== localDate()) return false;
-  const [hours, minutes] = String(time).slice(0, 5).split(":").map(Number);
-  const now = new Date();
-  return (
-    hours * 60 + minutes <= now.getHours() * 60 + now.getMinutes()
-  );
-};
+const isPastSlot = (appointmentDate, time) =>
+  Date.parse(`${appointmentDate}T${String(time).slice(0, 5)}:00+07:00`) <= Date.now();
+
+const periods = [
+  ["Rạng sáng", 0, 6],
+  ["Buổi sáng", 6, 12],
+  ["Buổi chiều", 12, 18],
+  ["Buổi tối", 18, 24],
+];
 
 const initialPatientForm = {
   full_name: "",
@@ -270,8 +271,8 @@ export default function PatientBooking({ mode = "patient" }) {
         if (!cancelled) {
           setError(
             requestError.response?.data?.message ||
-              requestError.message ||
-              "Không thể tải hồ sơ bệnh nhân",
+            requestError.message ||
+            "Không thể tải hồ sơ bệnh nhân",
           );
         }
       } finally {
@@ -308,8 +309,8 @@ export default function PatientBooking({ mode = "patient" }) {
         if (!cancelled) {
           setError(
             requestError.response?.data?.message ||
-              requestError.message ||
-              "Không thể tải danh mục khoa, bác sĩ và phòng khám",
+            requestError.message ||
+            "Không thể tải danh mục khoa, bác sĩ và phòng khám",
           );
         }
       } finally {
@@ -349,8 +350,8 @@ export default function PatientBooking({ mode = "patient" }) {
         if (!cancelled) {
           setError(
             requestError.response?.data?.message ||
-              requestError.message ||
-              "Không thể tải lịch khám còn trống",
+            requestError.message ||
+            "Không thể tải lịch khám còn trống",
           );
         }
       } finally {
@@ -387,8 +388,8 @@ export default function PatientBooking({ mode = "patient" }) {
     } catch (requestError) {
       setError(
         requestError.response?.data?.message ||
-          requestError.message ||
-          "Không thể tra cứu bệnh nhân",
+        requestError.message ||
+        "Không thể tra cứu bệnh nhân",
       );
     } finally {
       setSearchingPatients(false);
@@ -404,12 +405,12 @@ export default function PatientBooking({ mode = "patient" }) {
       const payload = isWalkIn
         ? patientForm
         : {
-            full_name: patientForm.full_name,
-            dob: patientForm.dob,
-            gender: patientForm.gender,
-            address: patientForm.address,
-            identity_card: patientForm.identity_card,
-          };
+          full_name: patientForm.full_name,
+          dob: patientForm.dob,
+          gender: patientForm.gender,
+          address: patientForm.address,
+          identity_card: patientForm.identity_card,
+        };
       const response = await api.post(
         isWalkIn ? "/reception/patients" : "/patients",
         payload,
@@ -430,8 +431,8 @@ export default function PatientBooking({ mode = "patient" }) {
     } catch (requestError) {
       setError(
         requestError.response?.data?.message ||
-          requestError.message ||
-          "Không thể tạo hồ sơ bệnh nhân",
+        requestError.message ||
+        "Không thể tạo hồ sơ bệnh nhân",
       );
     } finally {
       setSavingPatient(false);
@@ -463,22 +464,22 @@ export default function PatientBooking({ mode = "patient" }) {
         isWalkIn ? "/reception/walk-in" : "/patients/appointments",
         isWalkIn
           ? {
-              patient_id: selectedPatient.patient_id,
-              department_id: selectedOption.department_id,
-              doctor_id: selectedSlot.doctor_id,
-              room_id: selectedSlot.room_id,
-              appointment_date: appointmentDate,
-              appointment_time: selectedSlot.time,
-              reason: patientReason.trim(),
-            }
+            patient_id: selectedPatient.patient_id,
+            department_id: selectedOption.department_id,
+            doctor_id: selectedSlot.doctor_id,
+            room_id: selectedSlot.room_id,
+            appointment_date: appointmentDate,
+            appointment_time: selectedSlot.time,
+            reason: patientReason.trim(),
+          }
           : {
-              patient_id: selectedPatient.patient_id,
-              doctor_id: selectedSlot.doctor_id,
-              room_id: selectedSlot.room_id,
-              appointment_date: appointmentDate,
-              appointment_time: selectedSlot.time,
-              patient_reason: patientReason.trim(),
-            },
+            patient_id: selectedPatient.patient_id,
+            doctor_id: selectedSlot.doctor_id,
+            room_id: selectedSlot.room_id,
+            appointment_date: appointmentDate,
+            appointment_time: selectedSlot.time,
+            patient_reason: patientReason.trim(),
+          },
       );
       if (!response.data?.success || !response.data?.data?.appointment_id) {
         throw new Error(response.data?.message || "Không tạo được lịch hẹn");
@@ -491,8 +492,8 @@ export default function PatientBooking({ mode = "patient" }) {
     } catch (requestError) {
       setError(
         requestError.response?.data?.message ||
-          requestError.message ||
-          "Không thể đặt lịch khám",
+        requestError.message ||
+        "Không thể đặt lịch khám",
       );
     } finally {
       setBooking(false);
@@ -611,18 +612,16 @@ export default function PatientBooking({ mode = "patient" }) {
                       setStep(stepNumber);
                     }}
                     aria-current={active ? "step" : undefined}
-                    className={`flex items-center gap-2 whitespace-nowrap text-left text-sm ${
-                      active || complete
-                        ? "font-semibold text-[#004282]"
-                        : "text-slate-500"
-                    }`}
+                    className={`flex items-center gap-2 whitespace-nowrap text-left text-sm ${active || complete
+                      ? "font-semibold text-[#004282]"
+                      : "text-slate-500"
+                      }`}
                   >
                     <span
-                      className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
-                        complete || active
-                          ? "bg-[#004282] text-white"
-                          : "bg-slate-100 text-slate-500"
-                      }`}
+                      className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold ${complete || active
+                        ? "bg-[#004282] text-white"
+                        : "bg-slate-100 text-slate-500"
+                        }`}
                     >
                       {complete ? <Check size={15} /> : stepNumber}
                     </span>
@@ -631,9 +630,8 @@ export default function PatientBooking({ mode = "patient" }) {
                   {stepNumber < steps.length && (
                     <span
                       aria-hidden="true"
-                      className={`mx-3 h-px flex-1 ${
-                        complete ? "bg-[#004282]" : "bg-slate-200"
-                      }`}
+                      className={`mx-3 h-px flex-1 ${complete ? "bg-[#004282]" : "bg-slate-200"
+                        }`}
                     />
                   )}
                 </li>
@@ -753,18 +751,16 @@ export default function PatientBooking({ mode = "patient" }) {
                             setError("");
                             setSuccess("");
                           }}
-                          className={`flex items-start gap-3 rounded-xl border p-4 text-left transition ${
-                            selected
-                              ? "border-[#004282] bg-blue-50/60 ring-1 ring-[#004282]"
-                              : "border-slate-200 hover:border-blue-300 hover:bg-slate-50"
-                          }`}
+                          className={`flex items-start gap-3 rounded-xl border p-4 text-left transition ${selected
+                            ? "border-[#004282] bg-blue-50/60 ring-1 ring-[#004282]"
+                            : "border-slate-200 hover:border-blue-300 hover:bg-slate-50"
+                            }`}
                         >
                           <span
-                            className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${
-                              selected
-                                ? "bg-[#004282] text-white"
-                                : "bg-slate-100 text-slate-500"
-                            }`}
+                            className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${selected
+                              ? "bg-[#004282] text-white"
+                              : "bg-slate-100 text-slate-500"
+                              }`}
                           >
                             {selected ? (
                               <Check size={17} />
@@ -954,20 +950,18 @@ export default function PatientBooking({ mode = "patient" }) {
                             type="button"
                             aria-pressed={active}
                             onClick={() => selectMethod(id)}
-                            className={`rounded-xl border p-4 text-left transition ${
-                              active
-                                ? "border-[#004282] bg-blue-50/60 ring-1 ring-[#004282]"
-                                : "border-slate-200 hover:border-blue-300 hover:bg-slate-50"
-                            }`}
+                            className={`rounded-xl border p-4 text-left transition ${active
+                              ? "border-[#004282] bg-blue-50/60 ring-1 ring-[#004282]"
+                              : "border-slate-200 hover:border-blue-300 hover:bg-slate-50"
+                              }`}
                           >
                             <span className="flex items-center justify-between gap-2">
                               <span className="flex items-center gap-2 font-semibold text-slate-900">
                                 <span
-                                  className={`rounded-lg p-2 ${
-                                    active
-                                      ? "bg-[#004282] text-white"
-                                      : "bg-blue-50 text-[#004282]"
-                                  }`}
+                                  className={`rounded-lg p-2 ${active
+                                    ? "bg-[#004282] text-white"
+                                    : "bg-blue-50 text-[#004282]"
+                                    }`}
                                 >
                                   <Icon size={17} />
                                 </span>
@@ -1047,11 +1041,10 @@ export default function PatientBooking({ mode = "patient" }) {
                                 setError("");
                                 setSuccess("");
                               }}
-                              className={`min-h-[86px] rounded-xl border p-3 text-left transition ${
-                                active
-                                  ? "border-[#004282] bg-blue-50/60"
-                                  : "border-slate-200 hover:border-blue-300 hover:bg-slate-50"
-                              }`}
+                              className={`min-h-[86px] rounded-xl border p-3 text-left transition ${active
+                                ? "border-[#004282] bg-blue-50/60"
+                                : "border-slate-200 hover:border-blue-300 hover:bg-slate-50"
+                                }`}
                             >
                               <span className="flex items-start justify-between gap-2">
                                 <span className="font-semibold text-slate-800">
@@ -1126,13 +1119,12 @@ export default function PatientBooking({ mode = "patient" }) {
                   <p className="mt-1 pl-8 text-sm text-slate-500">
                     {selectedPatient?.full_name || "Người khám"}
                     {selectedOption
-                      ? ` · ${
-                          method === "specialty"
-                            ? `Chuyên khoa: ${selectedOption.department_name}`
-                            : method === "doctor"
-                              ? `Bác sĩ: ${selectedOption.doctor_name}`
-                              : `Phòng khám: ${selectedOption.room_name}`
-                        }`
+                      ? ` · ${method === "specialty"
+                        ? `Chuyên khoa: ${selectedOption.department_name}`
+                        : method === "doctor"
+                          ? `Bác sĩ: ${selectedOption.doctor_name}`
+                          : `Phòng khám: ${selectedOption.room_name}`
+                      }`
                       : ""}
                   </p>
                 </div>
@@ -1157,11 +1149,10 @@ export default function PatientBooking({ mode = "patient" }) {
                             setError("");
                             setSuccess("");
                           }}
-                          className={`min-w-[82px] rounded-xl border px-3 py-2 text-center transition ${
-                            active
-                              ? "border-[#004282] bg-[#004282] text-white"
-                              : "border-slate-200 bg-white text-slate-700 hover:border-blue-300"
-                          }`}
+                          className={`min-w-[82px] rounded-xl border px-3 py-2 text-center transition ${active
+                            ? "border-[#004282] bg-[#004282] text-white"
+                            : "border-slate-200 bg-white text-slate-700 hover:border-blue-300"
+                            }`}
                         >
                           <span className="block text-xs">
                             {index === 0
@@ -1169,10 +1160,10 @@ export default function PatientBooking({ mode = "patient" }) {
                               : index === 1
                                 ? "Ngày mai"
                                 : new Date(
-                                    `${date}T12:00:00`,
-                                  ).toLocaleDateString("vi-VN", {
-                                    weekday: "short",
-                                  })}
+                                  `${date}T12:00:00`,
+                                ).toLocaleDateString("vi-VN", {
+                                  weekday: "short",
+                                })}
                           </span>
                           <span className="mt-0.5 block text-sm font-bold">
                             {formatDate(date, {
@@ -1259,19 +1250,11 @@ export default function PatientBooking({ mode = "patient" }) {
                               </p>
                             </div>
                             <div className="space-y-4 p-4">
-                              {["morning", "afternoon", "night"].map((period) => {
-                                const periodShifts = group.shifts.filter(
-                                  (shift) => {
-                                    const hour = Number(
-                                      String(shift.start_time).slice(0, 2),
-                                    );
-                                    if (period === "morning") return hour >= 6 && hour < 12;
-                                    if (period === "afternoon") return hour >= 12 && hour < 18;
-                                    return hour >= 18 || hour < 6;
-                                  },
-                                );
-                                if (!periodShifts.length) return null;
-                                const slots = periodShifts.flatMap((shift) =>
+                              {!group.shifts.some((shift) => shift.available_slots?.length) && (
+                                <p className="text-xs text-slate-500">Đã kín lịch trong ngày.</p>
+                              )}
+                              {periods.map(([period, from, to]) => {
+                                const slots = group.shifts.flatMap((shift) =>
                                   (shift.available_slots || [])
                                     .map((slot) => ({
                                       ...shift,
@@ -1292,12 +1275,13 @@ export default function PatientBooking({ mode = "patient" }) {
                                           ? false
                                           : Boolean(slot.is_past || slot.disabled),
                                     }))
-                                    .filter(
-                                      (slot) =>
-                                        slot.remaining === null ||
-                                        Number(slot.remaining) > 0,
-                                    ),
-                                );
+                                    .filter((slot) => {
+                                      const hour = Number(slot.time.slice(0, 2));
+                                      return hour >= from && hour < to &&
+                                        (slot.remaining === null || Number(slot.remaining) > 0);
+                                    }),
+                                ).sort((a, b) => a.time.localeCompare(b.time));
+                                if (!slots.length) return null;
                                 return (
                                   <div key={period}>
                                     <h4 className="mb-2 flex items-center gap-2 text-xs font-semibold text-slate-700">
@@ -1305,63 +1289,52 @@ export default function PatientBooking({ mode = "patient" }) {
                                         size={14}
                                         className="text-emerald-700"
                                       />
-                                      {period === "morning"
-                                        ? "Buổi sáng"
-                                        : period === "afternoon"
-                                          ? "Buổi chiều"
-                                          : "Buổi đêm"}
+                                      {period}
                                     </h4>
-                                    {slots.length ? (
-                                      <div className="flex flex-wrap gap-2">
-                                        {slots.map((slot) => {
-                                          const past =
-                                            slot.is_past ||
-                                            isPastSlot(appointmentDate, slot.time);
-                                          const active =
-                                            selectedSlot?.doctor_id ===
-                                              slot.doctor_id &&
-                                            selectedSlot?.room_id ===
-                                              slot.room_id &&
-                                            selectedSlot?.time === slot.time;
-                                          return (
-                                            <button
-                                              key={`${slot.shift_id}:${slot.time}`}
-                                              type="button"
-                                              aria-pressed={active}
-                                              aria-disabled={past}
-                                              disabled={past}
-                                              onClick={() => {
-                                                if (past) return;
-                                                setSelectedSlot(slot);
-                                                setError("");
-                                                setSuccess("");
-                                              }}
-                                              className={`min-h-[44px] min-w-[76px] rounded-lg border px-3 py-2 text-sm font-semibold transition ${
-                                                past
-                                                  ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400"
-                                                  : active
-                                                  ? "border-[#004282] bg-[#004282] text-white"
-                                                  : "border-slate-200 text-slate-700 hover:border-blue-400 hover:bg-blue-50"
+                                    <div className="flex flex-wrap gap-2">
+                                      {slots.map((slot) => {
+                                        const past =
+                                          slot.is_past ||
+                                          isPastSlot(appointmentDate, slot.time);
+                                        const active =
+                                          selectedSlot?.doctor_id ===
+                                          slot.doctor_id &&
+                                          selectedSlot?.room_id ===
+                                          slot.room_id &&
+                                          selectedSlot?.time === slot.time;
+                                        return (
+                                          <button
+                                            key={`${slot.shift_id}:${slot.time}`}
+                                            type="button"
+                                            aria-pressed={active}
+                                            aria-disabled={past}
+                                            disabled={past}
+                                            onClick={() => {
+                                              if (past) return;
+                                              setSelectedSlot(slot);
+                                              setError("");
+                                              setSuccess("");
+                                            }}
+                                            className={`min-h-[44px] min-w-[76px] rounded-lg border px-3 py-2 text-sm font-semibold transition ${past
+                                              ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400"
+                                              : active
+                                                ? "border-[#004282] bg-[#004282] text-white"
+                                                : "border-slate-200 text-slate-700 hover:border-blue-400 hover:bg-blue-50"
                                               }`}
-                                            >
-                                              <span>
-                                                {formatTime(slot.time)}
+                                          >
+                                            <span>
+                                              {formatTime(slot.time)}
+                                            </span>
+                                            {slot.remaining && (
+                                              <span className="block text-[10px] font-medium opacity-80">
+                                                Còn {slot.remaining} · STT #
+                                                {slot.predicted_queue_number}
                                               </span>
-                                              {slot.remaining && (
-                                                <span className="block text-[10px] font-medium opacity-80">
-                                                  Còn {slot.remaining} · STT #
-                                                  {slot.predicted_queue_number}
-                                                </span>
-                                              )}
-                                            </button>
-                                          );
-                                        })}
-                                      </div>
-                                    ) : (
-                                      <p className="text-xs text-slate-500">
-                                        Ca này đã kín giờ.
-                                      </p>
-                                    )}
+                                            )}
+                                          </button>
+                                        );
+                                      })}
+                                    </div>
                                   </div>
                                 );
                               })}
@@ -1583,8 +1556,8 @@ export default function PatientBooking({ mode = "patient" }) {
                 <dd className="font-semibold text-emerald-700">
                   {selectedSlot?.consultation_fee != null
                     ? `${Number(selectedSlot.consultation_fee).toLocaleString(
-                        "vi-VN",
-                      )}đ`
+                      "vi-VN",
+                    )}đ`
                     : "Chưa có dữ liệu"}
                 </dd>
               </div>
