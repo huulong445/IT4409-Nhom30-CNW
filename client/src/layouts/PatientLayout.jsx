@@ -25,6 +25,8 @@ export default function PatientLayout() {
     loading: notificationsLoading,
     error: notificationsError,
     hasUnread,
+    notice,
+    dismissNotice,
     markAsSeen,
   } = usePatientNotifications(isPatient ? user?.user_id : null);
   const patientHomeRoutes = [
@@ -171,6 +173,18 @@ export default function PatientLayout() {
         <Outlet />
       </main>
 
+      {isPatient && notice && !notificationOpen && (
+        <aside role="status" className="fixed inset-x-4 bottom-4 z-40 mx-auto max-w-sm rounded-xl border border-blue-200 bg-white p-4 shadow-lg sm:left-auto sm:right-6">
+          <strong className="text-sm text-blue-900">{notice.title}</strong>
+          <div className="mt-2 flex gap-5 text-sm">
+            <button type="button" className="font-semibold text-blue-700" onClick={() => {
+              setNotificationOpen(true);
+              markAsSeen();
+            }}>Xem thông báo</button>
+            <button type="button" className="text-slate-600" onClick={dismissNotice}>Đóng</button>
+          </div>
+        </aside>
+      )}
       {isPatient && (
         <PatientNotificationModal
           isOpen={notificationOpen}
