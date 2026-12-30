@@ -611,13 +611,6 @@ const ExaminationRoom = () => {
         }
         if (cancelled) return;
 
-        // Các lần khám trước (loại trừ lịch hẹn hiện tại)
-        setHistory(
-          res.data.data.filter(
-            (r) => Number(r.appointment_id) !== appointmentIdForLookup,
-          ),
-        );
-
         const matching = res.data.data.find(
           (record) => Number(record.appointment_id) === appointmentIdForLookup,
         );
@@ -781,13 +774,39 @@ const ExaminationRoom = () => {
   }, [recordLookupState, recordId, rxRefreshKey]);
 
   // Xem chi tiết một lần khám cũ
+  const historyRequest = useRef(null);
+  const [historyError, setHistoryError] = useState("");
+  useEffect(() => {
+    const controller = new AbortController();
+    setHistoryError("");
+    if (appointmentIdForLookup > 0) {
+      api.get("/doctor/visit-history", {
+        params: { appointment_id: appointmentIdForLookup },
+        signal: controller.signal,
+      }).then(({ data }) => {
+        if (!controller.signal.aborted) setHistory(data.data);
+      }).catch(() => {
+        if (!controller.signal.aborted) setHistoryError("Không tải được lịch sử khám.");
+      });
+    }
+    return () => {
+      controller.abort();
+      historyRequest.current?.abort();
+    };
+  }, [appointmentIdForLookup, recordRefreshKey]);
+
   const handleViewHistory = async (id) => {
+    historyRequest.current?.abort();
+    const controller = new AbortController();
+    historyRequest.current = controller;
     setHistoryDetail(null);
     setHistoryDetailState("loading");
     try {
-      const res = await api.get("/doctor/medical-records", {
-        params: { record_id: id },
+      const res = await api.get("/doctor/visit-history", {
+        params: { record_id: id, appointment_id: appointmentIdForLookup },
+        signal: controller.signal,
       });
+      if (controller.signal.aborted) return;
       if (!res.data?.success || !res.data?.data) {
         throw new Error(
           res.data?.message || "Không lấy được chi tiết bệnh án.",
@@ -795,12 +814,8 @@ const ExaminationRoom = () => {
       }
       setHistoryDetail(res.data.data);
       setHistoryDetailState("ready");
-    } catch (err) {
-      setHistoryDetailState("error");
-      setSaveError(
-        "Không tải được chi tiết lần khám: " +
-          (err.response?.data?.message || err.message),
-      );
+    } catch {
+      if (!controller.signal.aborted) setHistoryDetailState("error");
     }
   };
 
@@ -2496,7 +2511,7 @@ const ExaminationRoom = () => {
             <h4 className="text-sm font-bold text-slate-800">
               Lịch sử khám ({history.length})
             </h4>
-            {history.length === 0 ? (
+            {historyError ? <p role="alert">{historyError}</p> : history.length === 0 ? (
               <p className="mt-2 text-xs text-slate-500">
                 Chưa có lần khám trước.
               </p>
@@ -2511,9 +2526,7 @@ const ExaminationRoom = () => {
                     >
                       <span className="font-semibold">{h.diagnosis_icd10}</span>
                       <span className="ml-2 text-slate-500">
-                        {h.created_at
-                          ? new Date(h.created_at).toLocaleDateString("vi-VN")
-                          : ""}
+                        {h.visit_date} · {h.doctor_name}
                       </span>
                     </button>
                   </li>
@@ -2525,18 +2538,9 @@ const ExaminationRoom = () => {
                 Đang tải chi tiết...
               </p>
             )}
+            {historyDetailState === "error" && <p role="alert">Không tải được chi tiết. Hãy chọn lại lần khám.</p>}
             {historyDetailState === "ready" && historyDetail && (
-              <div className="mt-3 space-y-1 rounded-lg bg-slate-50 p-3 text-xs">
-                <p>
-                  <strong>Triệu chứng:</strong> {historyDetail.symptoms}
-                </p>
-                <p>
-                  <strong>ICD-10:</strong> {historyDetail.diagnosis_icd10}
-                </p>
-                <p className="whitespace-pre-wrap">
-                  <strong>Ghi chú:</strong> {historyDetail.notes}
-                </p>
-              </div>
+              <PreviousVisit record={historyDetail} close={() => setHistoryDetail(null)} />
             )}
           </div>
         </div>
@@ -3074,3 +3078,51 @@ const ExaminationRoom = () => {
 };
 
 export default ExaminationRoom;
+
+function PreviousVisit({ record, close }) {
+  const dialog = useRef(null);
+  useEffect(() => {
+    const node = dialog.current;
+    node.showModal();
+    return () => node.close();
+  }, []);
+  const v = record.vital_signs || {};
+  const drugs = record.prescriptions.flatMap(p => p.details);
+  const bmi = v.weight > 0 && v.height > 0 ? (v.weight / (v.height / 100) ** 2).toFixed(1) : null;
+  return (
+    <dialog ref={dialog} onCancel={close} aria-labelledby="past-title"
+      className="m-auto max-h-[88vh] w-[94vw] max-w-3xl rounded-2xl bg-white text-sm text-slate-800 shadow-xl backdrop:bg-slate-900/50">
+      <header className="sticky top-0 z-10 flex items-center justify-between bg-blue-900 p-4 text-white">
+        <h2 id="past-title" className="font-bold">Lần khám ngày {record.appointment_date.split("-").reverse().join("/")} · {record.visit_time}</h2>
+        <button type="button" onClick={close} className="rounded-lg border px-3 py-1">Đóng</button>
+      </header>
+      <div className="space-y-4 p-5">
+        <p className="rounded-xl bg-blue-50 p-3"><strong>{record.patient_name}</strong> · BS. {record.doctor_name} · {record.department_name} · Phòng {record.room_number}</p>
+        <h3 className="font-bold text-blue-900">Sinh hiệu</h3>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          {Object.entries({ ...v, BMI: bmi }).filter(([,x]) => x != null && x !== "").map(([k,x]) =>
+            <p key={k} className="rounded-lg bg-slate-50 p-2">{VITAL_LABELS[k] || k} <strong>{String(x)}</strong></p>)}
+          {!Object.keys(v).length && <p>Chưa ghi nhận.</p>}
+        </div>
+        <dl className="space-y-2">
+          {[["Lý do khám",record.patient_notes],["Triệu chứng",record.symptoms],
+            ["Khám lâm sàng",record.exam_notes || record.notes],["Chẩn đoán ban đầu",record.preliminary_diagnosis],
+            ["Chẩn đoán", [record.diagnosis_icd10,record.diagnosis_details].filter(Boolean).join(" · ")],
+            ["Lời dặn",record.doctor_advice]].map(([label,value]) =>
+            <div key={label} className="grid gap-1 border-b border-slate-100 pb-2 sm:grid-cols-[10rem_1fr]">
+              <dt className="font-semibold">{label}</dt><dd className="whitespace-pre-wrap break-words">{value || "Chưa ghi nhận"}</dd>
+            </div>)}
+        </dl>
+        <h3 className="font-bold text-blue-900">Kết quả cận lâm sàng</h3>
+        {!record.lab_requests.length && <p>Không có chỉ định.</p>}
+        {record.lab_requests.map(lab => <section key={lab.lab_request_id} className="rounded-xl border p-3">
+          <strong>{lab.test_type}</strong>
+          {lab.result_data ? <LabResultView data={lab.result_data} /> : <p>Chưa có dữ liệu kết quả.</p>}
+        </section>)}
+        <h3 className="font-bold text-blue-900">Đơn thuốc</h3>
+        {!drugs.length && <p>Không có thuốc được kê.</p>}
+        {drugs.map(drug => <p key={drug.detail_id}><strong>{drug.medicine_name}</strong> · {drug.quantity} {drug.unit} · {drug.dosage} {drug.note}</p>)}
+      </div>
+    </dialog>
+  );
+}
